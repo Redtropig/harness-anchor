@@ -161,7 +161,7 @@ const quoted = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replac
  */
 function shellFor(command) {
     if (process.platform !== 'win32') return ['bash', ['-o', 'pipefail', '-c', command], {}];
-    const [, top] = /^(.*)[\\/](?:mingw\w+|clang\w+|usr)[\\/]lib(?:exec)?[\\/]git-core$/.exec(git('--exec-path') ?? '') ?? [];
+    const [, top] = /^(.*)[\\/]\w+[\\/]lib(?:exec)?[\\/]git-core$/.exec(git('--exec-path') ?? '') ?? [];   // …/Git/mingw64/libexec/git-core
     const bash = [process.env.CLAUDE_CODE_GIT_BASH_PATH, top && `${top}/bin/bash.exe`, top && `${top}/usr/bin/bash.exe`].find((path) => path && existsSync(path));
     return bash ? [bash, ['-o', 'pipefail', '-c', command], {}] : [command, [], { shell: true }];
 }
