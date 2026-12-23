@@ -38,13 +38,18 @@ five-subsystem model.
 
 ## Warn-only by design
 
-PostToolUse / Stop / UserPromptSubmit / PreCompact hooks **never block**. Each
-surfaces its reminder through whatever channel its event actually has:
-PostToolUse and UserPromptSubmit — and SessionStart — inject `additionalContext`
-the agent can self-correct from; Stop has no such channel, so its reminder uses
-`systemMessage`; PreCompact reaches only the user, via a marker file plus
-`systemMessage`, because no agent turn exists before compaction runs. The shape
-follows Anthropic's "feedback loops > gates" guidance.
+No hook ever blocks. Each speaks through the channel its event has:
+
+- SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add
+  `additionalContext`, which the agent can act on.
+- PreCompact's plain output becomes part of the instructions for the summary. The
+  agent gets no turn before compaction, and Claude Code discards the event's
+  `systemMessage`.
+- Stop uses `systemMessage`, which only the user sees. It could answer with
+  `additionalContext` too, but that makes the agent go on working, and ending a turn
+  is not a mistake to correct.
+
+The shape follows Anthropic's "feedback loops > gates" guidance.
 
 The rejected alternative is the obvious one: make the hooks refuse. A `deny`
 decision on a scope-creep warning would stop the wrong edits and also the right
@@ -143,9 +148,9 @@ Lessons, decisions, and milestones are written to disk in the turn they're
 recognized — rough golden-rule stubs are legitimate (origin quotes the evidence
 at hand; Check starts `manual review`). Four warn-only sentinels back the
 contract at the danger moments: context filling (PostToolUse two-stage watermark
-— per-stage once, any tool), compaction imminent (PreCompact forensics marker +
-user notice), just-compacted (SessionStart caution line, forensics-enriched),
-stopping (Stop nudge).
+— per-stage once, any tool), compaction imminent (PreCompact tells the summary what
+to keep), just-compacted (SessionStart caution line, forensics-enriched), and a
+handoff that has fallen behind the commits (Stop, once per session).
 
 Deferring the write to session end was the alternative, and
 `capturing-golden-rules` rejects it explicitly: `/session-end`'s reflection is

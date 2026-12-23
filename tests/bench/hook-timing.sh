@@ -113,9 +113,14 @@ s=$(now_ms)
 e=$(now_ms)
 report "user-prompt-submit" $((e - s))
 
-# ---- stop (no stdin; cwd inside fixture → in-progress reminder path) ----
+# ---- stop (stdin = Stop event; the handoff is 3 commits behind → the reminder path) ----
+for i in 1 2 3; do
+    echo "$i" >> "$FIXTURE_DIR/work.txt"; git -C "$FIXTURE_DIR" add work.txt 2>/dev/null
+    git -C "$FIXTURE_DIR" -c user.name=t -c user.email=t@e.com commit -qm "work $i" 2>/dev/null
+done
+stop_input=$(printf '{"session_id":"bench","cwd":"%s","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[],"session_crons":[]}' "$FIXTURE_DIR")
 s=$(now_ms)
-( cd "$FIXTURE_DIR" && bash "$PLUGIN_ROOT/hooks/stop" >/dev/null 2>&1 ) || true
+printf '%s' "$stop_input" | bash "$PLUGIN_ROOT/hooks/stop" >/dev/null 2>&1 || true
 e=$(now_ms)
 report "stop" $((e - s))
 

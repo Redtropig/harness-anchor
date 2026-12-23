@@ -463,7 +463,7 @@ if [ -f "$LIB" ]; then
             continue
         fi
         if grep -q 'scripts/lib/portable\.sh' "$h"; then ok "$h sources portable.sh"; else fail "$h does not source portable.sh (engine chain unwired)"; fi
-        if grep -q 'ha_platform_init' "$h"; then ok "$h calls ha_platform_init"; else fail "$h missing ha_platform_init call"; fi
+        if grep -q '^ha_platform_init hook$' "$h"; then ok "$h calls ha_platform_init hook"; else fail "$h missing the call 'ha_platform_init hook'"; fi
         # CLAUDE.md invariant #7: hooks must time out in <=5s. Sourcing the lib is
         # what CREATES the exposure — ha_json_engine_init probes by running
         # `python3 -c` for real, so a wedged interpreter hangs the hook with
@@ -477,6 +477,13 @@ if [ -f "$LIB" ]; then
             ok "$h has the R1 watchdog"
         else
             fail "$h has no R1 watchdog (invariant #7: hooks must time out in <=5s)"
+        fi
+        # CLAUDE.md invariant #1: hooks warn, they never block. A comment may name the
+        # fields that block; code may not, and exit 2 blocks as well.
+        if grep -qE 'permissionDecision|stopReason|"decision|continue\\*"[[:space:]]*:|exit 2' <<< "$(grep -vE '^[[:space:]]*#' "$h")"; then
+            fail "$h can block (invariant #1: hooks are warn-only)"
+        else
+            ok "$h cannot block"
         fi
     done
 else

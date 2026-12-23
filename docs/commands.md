@@ -540,8 +540,8 @@ can resume from disk, not from chat memory.
 archive files. The verification-before-handoff order means the handoff reflects reality, not
 optimism. Commits **only** state files, only if you say yes — never your source changes.
 
-**How it surfaces.** The Stop hook nudges it when `progress.md` looks un-updated this session
-or `session-handoff.md` is > 24 h old.
+**How it surfaces.** The Stop hook mentions it, at most once per session, when
+`session-handoff.md` is three or more commits behind.
 
 **Refuses when.** You ask to mark `pass` but evidence is incomplete — it refuses and names the
 missing evidence (Default-FAIL contract).
@@ -560,7 +560,7 @@ through two channels:
 |---|---|---|
 | **SessionStart** banner | Session start, on missing artifacts | `/anchor` (no state), `/cpp-init` (C/C++, no clang config), `/index-project` (TOC absent/stale) |
 | **PostToolUse** hook | After **any** tool call since v0.15.0; these two nudges stay `Edit`/`Write`-gated | `/verify` (edited a passed feature's files), `/sanitize` (C/C++ source change) |
-| **Stop** hook | When the agent wraps up | `/session-end` (stale progress / handoff) |
+| **Stop** hook | After a turn, at most once per session | `/session-end` (the handoff is three or more commits behind) |
 | **`using-harness-anchor`** meta-skill | Injected every session (model-facing) | All commands, each with a *when-to-recommend* trigger — including `/status` and `/gc`, which have no hook nudge by design |
 
 Hooks are **warn-only**: they inject a suggestion, never block and never run the command for

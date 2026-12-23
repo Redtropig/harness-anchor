@@ -156,11 +156,11 @@ interpreter is the pre-0.13.0 reflex and will waste your time.
 
 **Symptom:** When the agent wraps up, Claude Code reports a Stop-hook JSON validation error (or the wrap-up reminder never appears), pointing at `hooks/stop`.
 
-**Cause:** The **Stop** event accepts only top-level fields — it has **no `hookSpecificOutput` / `additionalContext` channel** (unlike SessionStart, PostToolUse, and UserPromptSubmit). harness-anchor before v0.3.2 emitted `hookSpecificOutput`, which the Stop schema rejects.
+**Cause:** harness-anchor before v0.3.2 answered the Stop event with `hookSpecificOutput`, which Claude Code rejected at the time. (It has accepted `hookSpecificOutput.additionalContext` for Stop since 2.1.163, but that makes the agent go on working, so the plugin does not use it.)
 
-**Fix:**
-- Upgrade to **v0.3.2+**: `hooks/stop` now emits a non-blocking `systemMessage` (warn-only — never `decision: "block"` or `stopReason`, per design invariant #1).
-- Verify your copy: `bash tests/hook-contracts/stop-wrap-up.sh` should report `STATUS: PASSED`. As of v0.3.2 that test asserts the full Stop output schema, not just JSON validity — so it catches this class of regression.
+**Fix:** Update the plugin. `hooks/stop` answers with a `systemMessage` only.
+
+**No reminder is not an error.** The hook speaks at most once per session, and only when `session-handoff.md` is three or more commits behind and no background work is running. If you don't use the handoff, delete the file, and the reminder is gone for good.
 
 ## 9. Windows: banner shows `harness-anchor vunknown` (pre-0.13.0) or ledger lines degraded
 

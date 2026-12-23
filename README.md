@@ -52,9 +52,9 @@ An empty `command -v` only shows that a tool is not on `PATH`: VS-bundled LLVM
 needs `vcvars`, and Homebrew's is keg-only.
 
 **State that lived in the chat, and a compaction ate it.** Feature status,
-progress and handoff live in files. Four reminders fire when that memory is most
+progress and handoff live in files. The plugin speaks up when that memory is most
 at risk: as context fills up, when compaction is about to run, right after it,
-and when the agent stops.
+and when the handoff has fallen behind your commits.
 
 **The change that quietly grew.** One active feature at a time. Scope growth is
 flagged in your prompts ("while you're at it, …") and in the agent's own
@@ -198,7 +198,7 @@ report, and leave the changes to the agent that called them.
 | `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
 | `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |
-| `Stop` | Reminds you of an open feature, or a stale progress or handoff file | You |
+| `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The
 others look for that file and stay silent without it.

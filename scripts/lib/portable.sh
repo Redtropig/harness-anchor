@@ -13,7 +13,7 @@
 # Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
-#   ha_cut.
+#   ha_commits_behind, ha_cut.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -278,7 +278,7 @@ console.log(hit === null ? "(no in-progress feature)" : hit);
 }
 
 ha_mtime() {
-    stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
+    stat -L -c %Y "$1" 2>/dev/null || stat -L -f %m "$1" 2>/dev/null
 }
 
 ha_code_state() {
@@ -310,6 +310,30 @@ ha_code_state() {
         rm -rf "$tmp"
         printf '%s\n' "$state"
     ) 2>/dev/null
+}
+
+ha_commits_behind() {
+    # $1 = project root, $2 = a file in it → how many commits have changed the project
+    # since the file was last written. Commits elsewhere in the repository do not count.
+    # Empty when there is no telling: no git, no such file, a shallow clone, or a file
+    # older than the newest 20,000 commits, which is as far as this looks back.
+    local edge="" last="" written=""
+    [ -f "$1/$2" ] || return 0
+    {
+        [ "$(git -C "$1" rev-parse --is-shallow-repository)" = "false" ] || return 0
+        edge=$(git -C "$1" rev-list -1 --skip="${HA_MAX_COMMITS:-20000}" --format=%ct HEAD | tail -1)
+        if git -C "$1" ls-files --error-unmatch -- "$2" >/dev/null && git -C "$1" diff --quiet HEAD -- "$2"; then
+            last=$(git -C "$1" rev-list -1 ${edge:+"--since=@$((edge + 1))"} HEAD -- "$2")
+            [ -n "$last" ] || return 0
+            git -C "$1" rev-list --count HEAD "^$last" -- .
+        else
+            # Not committed the way it is now, so its time says when it was written. A
+            # commit in that same second does not count, though --since would include it.
+            written=$(ha_mtime "$1/$2")
+            [ "${edge:-0}" -le "$written" ] || return 0
+            git -C "$1" rev-list --count --since="@$((written + 1))" HEAD -- .
+        fi
+    } 2>/dev/null
 }
 
 ha_cut() {

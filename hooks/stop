@@ -1,98 +1,66 @@
 #!/usr/bin/env bash
-# Stop hook for harness-anchor.
+# Stop hook for harness-anchor. Warn-only: one line for the user, never a block.
 #
-# Triggered when agent wants to stop. Warn-only — never blocks (no stopReason).
-# Purpose: nudge wrap-up rituals (update progress.md, write handoff) and remind that
-# chat-only durable memory should be flushed (write-at-realization backstop).
+# It says, at most once per session, that session-handoff.md is several commits
+# behind, because the next session starts from that file.
+#
+# A Stop hook may also answer with hookSpecificOutput.additionalContext, which the
+# agent does read. That makes the agent go on working
+# (https://code.claude.com/docs/en/hooks#stop-decision-control), and ending a turn is
+# not a mistake to correct, so this hook does not use it.
 #
 # Observation point (CLAUDE.md hook rule 5):
-#   Y (failure surface): durable memory (lessons/decisions) still chat-only when the
-#     session actually ends (this Stop may be the last one).
-#   X (observed signal): state-file mtimes (progress.md staleness heuristic).
-#   Coverage: X ⊉ Y — the hook cannot see chat content; fresh mtimes with an uncaptured
-#   lesson stay invisible, and systemMessage reaches the USER, not the model. A silent
-#   stop is NOT proof everything durable is on disk.
-#   v0.13.0: with no JSON engine, Check 1 (ledger) skips silently — mtime checks still run.
-#
-# R1 total watchdog (5s): this hook forks a JSON engine via ha_json_engine_init and
-# ha_flist_active. A wedged interpreter — an antivirus scan, a network-mounted
-# PATH entry, a broken python3 shim — would otherwise hang the stop indefinitely
-# with nothing to intervene. Added in v0.18.0; the three peers had it since v0.10.0.
+#   Y (failure surface): a session ends, and what it decided is in no file.
+#   X (observed signal): commits made since session-handoff.md was last written.
+#   Coverage: X ⊉ Y. Stop fires after every turn and cannot tell which is the last.
+#     Residual blind spots (silence is NOT proof that the handoff is current):
+#     - work that was never committed, and decisions that exist only in the chat;
+#     - a handoff git does not track, which looks new after a copy or a checkout;
+#     - projects outside git.
 
 set -uo pipefail
 
-# Platform layer (v0.13.0): engine chain + Windows PATH shield. Missing lib =
-# broken install → silent no-op.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
 . "${SCRIPT_DIR}/../scripts/lib/portable.sh" 2>/dev/null || exit 0
-ha_platform_init
+ha_platform_init hook
 
-# ---- main() — all logic wrapped for the R1 total watchdog ----
+COMMITS_BEHIND=3
+
+# ---- Read stdin BEFORE backgrounding (bounded 1s; same hazard class as peers) ----
+HOOK_STDIN=""
+if [ ! -t 0 ]; then
+    IFS= read -r -d '' -t 1 HOOK_STDIN || true
+fi
+
 main() {
-    # Pre-warm the engine once so the exported HA_JSON_ENGINE is inherited by the
-    # $(...) calls below (no per-call re-probe). Deliberately INSIDE main: the probe
-    # runs `python3 -c` / `node -e` for real, so a wedged interpreter hangs HERE.
-    # Outside main that hang would sit in front of the watchdog, not behind it.
-    ha_json_engine_init
+    [ -n "$HOOK_STDIN" ] || return 0
+    local session="" cwd="" again="" root="" dir="" said="" behind=""
 
-    # Find project root via feature_list.json walk-up from CWD (fixed-point:
-    # terminates on /, C:/, ., UNC roots — the old `!= "/"` loop never ended on Windows).
-    project_root=$(ha_find_project_root "$(pwd)" || true)
-
-    if [ -z "$project_root" ]; then
-        return 0
-    fi
-
-    reminders=()
-
-    # ---- Check 1: in-progress feature has no evidence ----
-    in_progress_without_evidence=""
-    active_line=$(ha_flist_active "$project_root/feature_list.json")
-    case "$active_line" in
-        ""|"(no in-progress feature)") : ;;
-        *) in_progress_without_evidence="Active feature: '${active_line%%:*}' is still in-progress." ;;
+    # With work still running, or a wakeup scheduled, this is a pause and not an end.
+    # Quotes inside a JSON string are escaped, so a message cannot look like this.
+    case "$HOOK_STDIN" in
+        *'"background_tasks":[{'*|*'"session_crons":[{'*) return 0 ;;
     esac
-    if [ -n "$in_progress_without_evidence" ]; then
-        reminders+=("$in_progress_without_evidence")
-    fi
+    { IFS= read -r session; IFS= read -r cwd; IFS= read -r again; } \
+        < <(printf '%s' "$HOOK_STDIN" | ha_json_fields session_id cwd stop_hook_active)
+    session="${session//[^A-Za-z0-9._-]/}"
+    [ "$again" != "true" ] || return 0
+    [ -n "$session" ] && [ -n "$cwd" ] || return 0
 
-    # ---- Check 2: progress.md staleness ----
-    # mtime arithmetic (ha_mtime) instead of `find -mmin`: drops the System32-find
-    # shadow hazard on Windows AND the BSD/GNU find divergence in one move.
-    now_epoch=$(date +%s)
-    if [ -f "$project_root/progress.md" ]; then
-        # session start heuristic: file older than 30 minutes is "stale this session"
-        pm=$(ha_mtime "$project_root/progress.md")
-        if [ -n "$pm" ] && [ $((now_epoch - pm)) -gt 1800 ]; then
-            reminders+=("progress.md may not have been updated this session. If durable memory is still chat-only (golden-rule stubs, decisions, milestones), flush it to disk now — then /harness-anchor:session-end writes handoff + log.")
-        fi
-    fi
+    root=$(ha_find_project_root "$cwd") || return 0
+    dir="$root/.harness-anchor"
+    said="$dir/stop-$session"
+    [ -f "$root/session-handoff.md" ] && [ ! -e "$said" ] || return 0
 
-    # ---- Check 3: session-handoff.md staleness (>24h) ----
-    if [ -f "$project_root/session-handoff.md" ]; then
-        hm=$(ha_mtime "$project_root/session-handoff.md")
-        if [ -n "$hm" ] && [ $((now_epoch - hm)) -gt 86400 ]; then
-            reminders+=("session-handoff.md is >24h old. /harness-anchor:session-end will refresh it.")
-        fi
-    fi
+    behind=$(ha_commits_behind "$root" session-handoff.md)
+    [ "${behind:-0}" -ge "$COMMITS_BEHIND" ] 2>/dev/null || return 0
 
-    if [ "${#reminders[@]}" -eq 0 ]; then
-        return 0
-    fi
-
-    joined=""
-    for r in "${reminders[@]}"; do
-        if [ -z "$joined" ]; then joined="$r"; else joined="$joined
-$r"; fi
-    done
-    escaped=$(printf '%s' "$joined" | ha_json_escape)
-
-    # Warn-only: the Stop event has NO additionalContext channel, and decision:"block"
-    # / stopReason would *block* the stop (forbidden by design invariant #1). systemMessage
-    # is the non-blocking, schema-valid way to surface a wrap-up reminder.
-    printf '{\n  "systemMessage": "harness-anchor wrap-up reminder:\\n%s"\n}\n' "$escaped"
-    return 0
+    # Without the marker this would come back after every turn, so no marker, no message.
+    mkdir -p "$dir" 2>/dev/null || return 0
+    find "$dir" -maxdepth 1 -name 'stop-*' -mtime +7 -exec rm -f {} \; 2>/dev/null
+    : > "$said" 2>/dev/null || return 0
+    printf '{\n  "systemMessage": "harness-anchor: session-handoff.md is %s commits behind. /harness-anchor:session-end rewrites it."\n}\n' "$behind"
 }
 
 # ---- R1: Total watchdog (5s cap, tempfile-guarded; same pattern as peers) ----

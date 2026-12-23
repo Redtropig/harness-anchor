@@ -45,10 +45,7 @@ cat > "$FIXTURE/feature_list.json" <<'EOF'
 { "project": "t", "features": [ { "id": "f1", "name": "F1", "description": "d",
   "status": "in-progress", "done_criteria": ["build"] } ] }
 EOF
-printf '# progress\n' > "$FIXTURE/progress.md"
 printf '# handoff\n'  > "$FIXTURE/session-handoff.md"
-# Backdate both so hooks/stop's staleness checks fire and it wants to emit.
-touch -t 202001010000 "$FIXTURE/progress.md" "$FIXTURE/session-handoff.md" 2>/dev/null || true
 
 # /usr/bin listed explicitly: ha_platform_init only prepends it when absent, so
 # including it here keeps STUB_DIR in front on Git-Bash as well as POSIX.
@@ -97,7 +94,8 @@ run_timed() {  # $1=label  $2=hook path  $3=stdin payload
 }
 
 echo "=== three hooks under a wedged engine ==="
-run_timed "stop" "$PLUGIN_ROOT/hooks/stop" "" > "$STUB_DIR/1.out" &
+run_timed "stop" "$PLUGIN_ROOT/hooks/stop" \
+    '{"session_id":"s","cwd":"'"$FIXTURE"'","stop_hook_active":false,"background_tasks":[],"session_crons":[]}' > "$STUB_DIR/1.out" &
 run_timed "user-prompt-submit" "$PLUGIN_ROOT/hooks/user-prompt-submit" \
     '{"prompt":"by the way, could you also refactor the parser"}' > "$STUB_DIR/2.out" &
 run_timed "post-tool-use-failure" "$PLUGIN_ROOT/hooks/post-tool-use-failure" \

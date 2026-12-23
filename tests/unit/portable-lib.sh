@@ -180,5 +180,38 @@ g -c protocol.file.allow=always submodule --quiet add "$ROOT/lib" vendored >/dev
 expect_eq "nor with a submodule" "$(state)" ""
 expect_eq "no temporary files stay behind" "$(ls "$ROOT/tmp")" ""
 
+# ---- ha_commits_behind: how far the work has moved past a file ----
+R="$ROOT/behind"; mkdir -p "$R/web" "$R/api"
+now=1700000000   # a minute passes with every command
+r() { now=$((now + 60)); GIT_COMMITTER_DATE="@${at:-$now} +0000" git -C "$R" -c user.name=t -c user.email=t@e.com "$@"; }
+work() { echo "$RANDOM$RANDOM" >> "$R/$1/work.c"; r add -A -- "$1/work.c"; r commit -qm "$1"; }
+r init -q; echo h > "$R/web/h.md"; r add -A; r commit -qm handoff
+expect_eq "just committed"                  "$(ha_commits_behind "$R/web" h.md)" "0"
+work web; work web; expect_eq "two commits later" "$(ha_commits_behind "$R/web" h.md)" "2"
+work api; work api; work api
+expect_eq "commits to another project in the repository do not count" "$(ha_commits_behind "$R/web" h.md)" "2"
+r config log.showSignature true; expect_eq "whatever git log is set to show" "$(ha_commits_behind "$R/web" h.md)" "2"
+r checkout -q -b side; echo h1 > "$R/web/h.md"; r commit -qam handoff; work web; r checkout -q -; r merge -q --no-ff -m merge side
+expect_eq "written on a branch, and merged with what came after it" "$(ha_commits_behind "$R/web" h.md)" "1"
+work api; work api; work api
+expect_eq "older than it looks back, so there is no telling" "$(HA_MAX_COMMITS=3 ha_commits_behind "$R/web" h.md)" ""
+expect_eq "just within reach" "$(HA_MAX_COMMITS=6 ha_commits_behind "$R/web" h.md)" "1"
+echo h2 > "$R/web/h.md";                      expect_eq "rewritten a moment ago, not committed" "$(ha_commits_behind "$R/web" h.md)" "0"
+touch -t 202001010000 "$R/web/h.md";          expect_eq "rewritten long ago, never committed"   "$(ha_commits_behind "$R/web" h.md)" "5"
+expect_eq "and that is out of reach, too"     "$(HA_MAX_COMMITS=3 ha_commits_behind "$R/web" h.md)" ""
+echo ig.md > "$R/web/.gitignore"; echo x > "$R/web/ig.md"; touch -t 202001010000 "$R/web/ig.md"
+expect_eq "a file git ignores, by its time"   "$(ha_commits_behind "$R/web" ig.md)" "5"
+if ln -s ../h-real.md "$R/web/link.md" 2>/dev/null && [ -L "$R/web/link.md" ]; then
+    echo x > "$R/h-real.md"; expect_eq "a link, by the time of its target" "$(ha_commits_behind "$R/web" link.md)" "0"
+fi
+git clone -q --depth 1 "file://$R" "$ROOT/shallow" 2>/dev/null
+expect_eq "a shallow clone cannot tell"       "$(ha_commits_behind "$ROOT/shallow/web" h.md)" ""
+R="$ROOT/second"; mkdir "$R"; r init -q; echo h > "$R/h.md"
+work_at() { echo "$1" >> "$R/work.c"; r add work.c; at=$1 r commit -qm work; }
+work_at 1700000000; TZ=UTC0 touch -t 202311142213.20 "$R/h.md"
+expect_eq "written in the same second as the last commit" "$(ha_commits_behind "$R" h.md)" "0"
+work_at 1700000001; expect_eq "and a commit one second later" "$(ha_commits_behind "$R" h.md)" "1"
+expect_eq "nor can a folder outside git"      "$(ha_commits_behind "$ROOT/proj" feature_list.json)" ""
+
 echo ""; echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi
