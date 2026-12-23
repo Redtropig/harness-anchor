@@ -10,16 +10,16 @@
  *   - a link or an import that leads nowhere;
  *   - `npm run <script>` and `make <target>` if there is no such script or target here, and
  *     the command is not for another folder.
- * Not noticed: options and commands of programs, text without backticks, and the name of a
- * file without a folder and an extension. Where the history is missing or cut off, a last
- * line says so.
+ * Not noticed: options and commands of programs, scripts that pnpm, yarn or bun start without
+ * `run`, text without backticks, and the name of a file without a folder and an extension.
+ * Where the history is missing or cut off, a last line says so.
  *
  * Usage: instructions-check.mjs [--target <dir>]     any folder of the project
  * Exit:  0, with one line per finding and at most 20 · 2 usage error
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { projectDir } from './lib/project.mjs';
 
 const [flag, given] = process.argv.slice(2);
@@ -36,7 +36,10 @@ const ask = (...args) => {
 };
 const git = (...args) => ask(...args) ?? [];
 const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return null; } };
-const isHere = (path) => existsSync(join(root, path));
+/** Is there such a file, or a folder with something in it? `git mv` leaves empty ones behind. */
+const isHere = (path) => {
+    try { return !statSync(join(root, path)).isDirectory() || readdirSync(join(root, path)).length > 0; } catch { return false; }
+};
 
 // ---- commands ----
 const scriptsOf = (name) => { try { return JSON.parse(read(name)).scripts ?? {}; } catch { return null; } };
@@ -49,11 +52,12 @@ const targets = makefile === undefined ? null : targetsOf(makefile);
 const tracked = git('ls-files');
 // The text around a command may say which folder is meant.
 const inAnotherPackage = (script) => tracked.some((path) => path.endsWith('/package.json') && script in (scriptsOf(path) ?? {}));
-const inAnotherMakefile = (target) => tracked.some((path) => /\/(GNUm|m|M)akefile$/.test(path) && (targetsOf(read(path) ?? '')?.has(target) ?? true));
+const inAnotherMakefile = (target, text) => tracked.some((path) => /\/(GNUm|m|M)akefile$/.test(path)
+    && (targetsOf(read(path) ?? '')?.has(target) ?? text.includes(dirname(path))));
 
 let isAway = false;   // after a cd, the rest of the line or the block is for another folder
-/** What is wrong with a line of commands: one phrase for each. */
-function commandTrouble(line) {
+/** What is wrong with the commands in `line`: one phrase for each. `text` is what stands around it. */
+function commandTrouble(line, text) {
     const trouble = [];
     for (const part of line.split(/&&|\|\||[;|]/)) {
         const command = part.trim().replace(/^[$>({\s]+/, '').replace(/^(\w+=\S*\s+)+/, '');
@@ -73,7 +77,7 @@ function commandTrouble(line) {
         if (targets && program === 'make' && words.every((word) => /^[\w./-]+$/.test(word))) {
             const [target, ...others] = words.filter((word) => !/^\d+$/.test(word) && !targets.has(word));
             // With several, it is a sentence: "make sure that all tests pass".
-            if (target && !others.length && !target.includes('/') && !inAnotherMakefile(target)) trouble.push(`says \`${command}\`, but the Makefile has no target "${target}"`);
+            if (target && !others.length && !target.includes('/') && !inAnotherMakefile(target, text)) trouble.push(`says \`${command}\`, but the Makefile has no target "${target}"`);
         }
     }
     return trouble;
@@ -106,12 +110,13 @@ function whatBecameOf(paths) {
     return new Map([...lost].map(([path, { commit: found, files }]) => {
         const [id, day] = found.split(' ');
         const moves = new Map(git('show', '--format=', '--name-status', '--relative', '-M', '--no-rename-empty', '--diff-filter=R', id).map((line) => line.split('\t').slice(1)));
-        // A folder has a new name if everything in it went to the same place.
+        // A folder has a new name if everything in it went to the same place, which was not there before.
         const targets = new Set(files.map((file) => {
             const to = moves.get(file), rest = file.slice(path.length);
             return to?.endsWith(rest) ? to.slice(0, to.length - rest.length) : null;
         }));
-        const [target] = targets.size === 1 ? targets : [null];
+        let [target] = targets.size === 1 ? targets : [null];
+        if (target !== null && git('ls-tree', `${id}^`, '--', target).length) target = null;
         return [path, `${target === null ? 'removed' : isHere(target) ? `renamed to ${target}` : 'renamed'} in ${id} (${day})`];
     }));
 }
@@ -129,7 +134,7 @@ for (const file of ['AGENTS.md', 'CLAUDE.md']) {
         const code = isBlock ? [line.replace(/\s#\s.*$/, '').trim()] : [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1].trim());
         for (const span of code) {
             if (!isBlock) isAway = false;
-            for (const trouble of commandTrouble(span)) found.push({ where, trouble });
+            for (const trouble of commandTrouble(span, line)) found.push({ where, trouble });
             if (isHere(span)) continue;   // a name can have a space in it
             for (const word of span.split(/\s+/)) {
                 const path = pathIn(word);

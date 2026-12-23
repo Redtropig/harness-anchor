@@ -40,6 +40,8 @@ manual 'Old pages: `legacy/`';                     has "a folder that was rename
 mkdir "$P/oldpkg"; : > "$P/oldpkg/__init__.py"; for f in x y z; do echo "some code of $f that is only here" > "$P/oldpkg/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm oldpkg
 git -C "$P" mv oldpkg/x.py src/x.py; git -C "$P" rm -qr oldpkg; mkdir "$P/billing"; : > "$P/billing/__init__.py"; git -C "$P" add -A; git -C "$P" commit -qm "one file of it is left"
 manual 'Old code: `oldpkg/`';                      has "a folder that was removed, but for one file" "names oldpkg, removed in"
+mkdir "$P/apart"; for f in x y; do echo "a part of $f that is only here" > "$P/apart/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm apart; git -C "$P" rm -q apart/x.py; git -C "$P" commit -qm "one less"
+git -C "$P" mv apart/y.py src/y.py; git -C "$P" commit -qm "and the last one moved"; manual 'Parts: `apart/`'; has "or that went in several steps, the last file to a folder that was there" "names apart, removed in"
 manual 'See `docs/one.md`.';                       has "a page that was renamed twice" "docs/one.md, renamed in"; hasnt "without a name that is gone as well" "docs/two.md"
 manual '- Test: `npm run lint`';                   has "a script that package.json lacks" 'package.json has no script "lint"'
 manual '- Check: `make lint`';                     has "a target that the Makefile lacks" 'the Makefile has no target "lint"'
@@ -58,7 +60,7 @@ manual '- `bash scripts/build.sh`, `./scripts/build.sh --fast`, `src/pay/card.py
 manual '- `npm test`, `npm run build:web`, `npm run build:web -- --watch`, `make build`, `make test`, `make`, `make CC=clang all`'; quiet "scripts and targets that are there"
 manual '`origin/main`, `application/json`, `owner/repo`, `@types/node`, `/usr/local/bin/x.sh`, `~/.config/x.json`, `https://example.com/a.html`'; quiet "slashes that are no path of this project"
 manual '`src/**/*.py`, `src/<name>.py`, `$HOME/x.sh`, `{a,b}/c.py`, `path/to/file.py`, `feature/x`, `a/b`, `1/2`, `and/or`'; quiet "patterns and placeholders"
-manual '`go test ./internal/...`, `pytest tests/...`, `git diff origin/main...HEAD`, `src/pay/rates.json`, `docs/NNNN-title.md`, `docs/short-name`, `vercel/next.js`'; quiet "examples, and files that this project never had"
+manual '`go test ./internal/...`, `pytest tests/...`, `git diff origin/main...HEAD`, `src/pay/rates.json`, `docs/NNNN-title.md`, `docs/short-name`, `vercel/next.js`, `docs/install.md/part`'; quiet "examples, and files that this project never had"
 manual '`pay/card.py`, `#include "pay/card.h"`' '```ts' "import Button from '../components/Button'" "import { api } from '../src/api.ts'" '```'; quiet "paths below a folder for source, and those of code"
 manual '`dist/index.js`, `node_modules/.bin/eslint`, `.harness-anchor/tests.log`'; quiet "what a build makes"
 manual '<!-- see `scripts/old-lint.sh` -->' 'fine' '<!--' '`scripts/old-lint.sh`' '-->'; quiet "comments, which are not loaded"
@@ -69,6 +71,8 @@ manual '```bash' 'cd web' 'npm run dev' 'make dev' '```'; quiet "commands after 
 manual '```bash' 'cd web' '```' '`npm run dev`'; has "and not any longer" 'no script "dev"'
 echo '{ "scripts": { "storybook": "x" } }' > "$P/web/package.json"; git -C "$P" add web/package.json; manual 'In `web/`: `npm run storybook`'; quiet "a script that another package has"; git -C "$P" rm -qf --cached web/package.json; rm "$P/web/package.json"
 mkdir "$P/firmware"; printf 'flash:\n\techo x\n' > "$P/firmware/Makefile"; git -C "$P" add firmware; manual 'In `firmware/`: `make flash`'; quiet "a target that another Makefile has"; git -C "$P" rm -qrf --cached firmware; rm -r "$P/firmware"
+printf 'html:\n\techo x\n%%%%: Makefile\n\techo x\n' > "$P/docs/Makefile"; git -C "$P" add docs; manual '`make lint`'; has "a Makefile somewhere else that takes any name is no reason to keep quiet" 'no target "lint"'
+manual 'In `docs/`: `make lint`'; quiet "unless the line names its folder"; git -C "$P" rm -qf docs/Makefile
 manual '```' 'make sure that all tests pass' '```'; quiet "a sentence in a block"
 mkdir -p "$P/web/legacy"; echo x > "$P/web/legacy/a.txt"; git -C "$P" add web/legacy; manual 'Old pages go to `legacy/`.'; quiet "a folder that is somewhere else now, under the same name"; git -C "$P" rm -qrf --cached web/legacy; rm -r "$P/web/legacy"
 manual '`make -f build.mk release`, `make -j4 build`, `make -j 4 build`'; quiet "options of make"
