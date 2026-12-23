@@ -182,8 +182,8 @@ Leaves the project so that a session that knows nothing of this one can go on:
    (60 seconds at most), problems in the ledger, what has shown each criterion, lines of `AGENTS.md` that
    name what is gone, what is not committed, possible secrets in the state files. If that fails, the
    command stops, because everything after it writes files.
-2. If a criterion of the active feature is met and nothing shows it yet, its check is run and
-   [entered](#evidence), so that the next session knows how far the feature is.
+2. If the active feature is finished, a check is [entered](#evidence) for every criterion, and it is marked.
+   If it only waits for somebody, it becomes `blocked`, with the reason.
 3. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
    and how many commits old it is. What was checked stands apart from what is only said, because the next
    session cannot ask and takes both for true.

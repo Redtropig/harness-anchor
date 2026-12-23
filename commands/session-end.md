@@ -17,15 +17,16 @@ Leave the project so that the next session, which knows nothing of this one, can
 
    A line `Project folder:` means that you are in a folder below the project. The files in the next steps are in the folder it names.
 
-2. **Enter what is met.** If a criterion of the active feature is met and the facts show no evidence for it, run its check now, also if the feature is not finished. The next session then knows how far it is:
+2. **Mark what is finished.** If nothing is left to do or to wait for in the active feature, enter a check for each criterion that has none, and mark it:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion <n> -- <command>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
    ```
 
-   `pass` in place of `run …` marks a feature that is finished, or says what is missing.
+   If it can only wait for somebody, it becomes `blocked`, with a `blockedReason`. Otherwise it stays `in-progress`, and its evidence can wait.
 
-3. **Write `session-handoff.md`.** The `feature-state-keeper` skill has the format. `## Next action` comes first, because the next session is shown that paragraph. What was checked goes under `## Checked`, with the command, the result and the time, as the facts have it. What nobody has checked goes under `## Said, not checked`, also if it is probably right: whoever reads this cannot ask, and takes it as it stands.
+3. **Write `session-handoff.md`.** The `feature-state-keeper` skill has the format. `## Next action` comes first, because the next session is shown that paragraph. What was checked goes under `## Checked`, with the command, the result and the time. What nobody has checked goes under `## Said, not checked`, also if it is probably right: whoever reads this cannot ask, and takes it as it stands.
 
 4. **Add an entry to `progress.md`** for the work that is not in it yet: what was achieved, the evidence, what is open, what was decided and why. It starts with one heading, `## <date and time> — <feature>`. Headings inside it are `###`, because every `##` counts as an entry.
 
