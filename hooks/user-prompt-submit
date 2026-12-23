@@ -7,6 +7,18 @@
 #
 # Warn-only — never blocks the user's prompt.
 #
+# Observation point (CLAUDE.md hook rule 5):
+#   Y (failure surface): a new request silently displacing the active feature.
+#   X (observed signal): wording in the prompt — the phrases listed in main()
+#     anywhere in it, "also" as its first word, 也 near the start of any line of a
+#     short one.
+#   Coverage: X ⊉ Y. Residual blind spots (silence is NOT proof of in-scope):
+#     - a prompt that changes the subject without any of that wording;
+#     - "Also, …" opening a LATER sentence: matching "also," anywhere would fire
+#       on ordinary prose ("the parser is slow; also, it leaks");
+#     - scope growth the agent starts itself never passes through a prompt
+#       (hooks/post-tool-use Check 1c covers part of that).
+#
 # R1 total watchdog (5s): this hook forks a JSON engine via ha_json_engine_init,
 # ha_json_field and ha_flist_active. A wedged interpreter — an antivirus scan, a
 # network-mounted PATH entry, a broken python3 shim — would otherwise stall every
@@ -70,6 +82,14 @@ main() {
             *"$kw"*) scope_jump=1; break ;;
         esac
     done
+
+    # "also" as the opening word. " also " above needs a space on both sides, so it
+    # misses the most natural form, "Also, could you …". Position does the work that
+    # the spaces do there: only the first word counts, and a letter, digit, "-" or
+    # "_" after it makes it another word (alsoft.conf, also-rans, also_enabled).
+    if [ "$scope_jump" -eq 0 ] && [[ "$lower" =~ ^[[:space:]]*also[^a-z0-9_-] ]]; then
+        scope_jump=1
+    fi
 
     # Special-case the bare Chinese particle U+4E5F ("also"), matched literally in the
     # grep below. It is extremely common as ordinary sentence glue, so matching it
