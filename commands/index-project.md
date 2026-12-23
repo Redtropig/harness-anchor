@@ -9,7 +9,7 @@ Rebuild the project's PROJECT-TOC.md index by scanning git-tracked files and ext
 
 ## Steps
 
-1. **Verify git repo.** If not in a git working tree, error out: *"PROJECT-TOC.md requires a git repository. Run `git init` first."*
+1. **Verify git repo.** If not in a git working tree, error out: *"PROJECT-TOC.md requires a git repository. Run `git init` first."* The repository also needs at least one commit; the script says so if there is none.
 
 2. **Run index-builder.**
 
@@ -32,11 +32,11 @@ Rebuild the project's PROJECT-TOC.md index by scanning git-tracked files and ext
 
 ## When PROJECT-TOC.md doesn't exist yet
 
-If the file is missing, the script bootstraps it from `templates/PROJECT-TOC.md.tpl`. The user can run `/harness-anchor:anchor` first for a cleaner scaffold; `/harness-anchor:index-project` will work either way.
+The script creates it. `/harness-anchor:anchor` is not needed first.
 
 ## Performance
 
-For a 10k-file repo, expect ~2-3 seconds. If it exceeds 10 seconds, the script will warn — likely indicating bloat (auto-generated files committed) that should be `.gitignore`d.
+Fast even on a repository of 10,000 files. If it takes long, generated files are probably committed that belong in `.gitignore`.
 
 ## When NOT to run
 

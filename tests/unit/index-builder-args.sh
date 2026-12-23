@@ -73,6 +73,13 @@ out=$( cd "$DECOY" && node "$IB" --target "$WORK" --output custom-toc.md 2>&1 );
 grep -q 'tracked.md' "$WORK/custom-toc.md" 2>/dev/null && ok "index content present" || bad "index content missing"
 [ "$(sha "$DECOY/PROJECT-TOC.md")" = "$b0" ] && ok "decoy still untouched after valid run elsewhere" || bad "valid run leaked into the decoy cwd"
 
+echo "=== 5. a repository without commits says what to do, not what git said ==="
+UNBORN="$TMP/unborn"; mkdir "$UNBORN"; git -C "$UNBORN" init -q; echo '# x' > "$UNBORN/a.md"; git -C "$UNBORN" add -A
+out=$(node "$IB" --target "$UNBORN" 2>&1); rc=$?
+[ "$rc" -eq 2 ] && ok "exits 2" || bad "expected exit 2, got $rc ($out)"
+grep -q 'needs at least one commit' <<< "$out" && ok "names the missing commit" || bad "unclear: $out"
+grep -q 'ambiguous argument\|Command failed' <<< "$out" && bad "shows git's own error: $out" || ok "and nothing else"
+
 echo ""
 echo "==================================="
 echo " Pass: $PASS    Fail: $FAIL"

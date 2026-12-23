@@ -237,7 +237,7 @@ else
 fi
 echo ""
 
-# ---- 6. TOC structural changes since anchor (A/D/R + untracked, cap 20) ----
+# ---- 6. TOC structural changes since anchor (A/D + untracked, cap 20) ----
 echo "### TOC structural changes since anchor"
 toc="$TARGET/PROJECT-TOC.md"
 anchor=""
@@ -249,8 +249,12 @@ if [ -z "$anchor" ] || [ "$anchor" = "PLACEHOLDER_COMMIT_SHA" ] \
    || ! git -C "$TARGET" cat-file -t "$anchor" >/dev/null 2>&1; then
     echo "(no TOC anchor)"
 else
-    changes=$( { "${GIT[@]}" diff --name-status -M "$anchor" HEAD -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '$1 ~ /^(A|D|R)/'; \
-                 "${GIT[@]}" status --porcelain -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '/^\?\? / { p = substr($0, 4); gsub(/^"|"$/, "", p); printf "A(untracked)\t%s\n", p }'; } || true)
+    # Not the index itself: it is always committed after the commit it describes.
+    INDEXED=("${NOT_RUNTIME[@]}" ':(top,exclude,glob)**/PROJECT-TOC.md')
+    # A moved file shows as one gone and one new. Looking for renames would need old
+    # contents, which a partial clone lacks.
+    changes=$( { "${GIT[@]}" diff --name-status --no-renames "$anchor" HEAD -- "${INDEXED[@]}" 2>/dev/null | awk '$1 ~ /^(A|D)/'; \
+                 "${GIT[@]}" status --porcelain -- "${INDEXED[@]}" 2>/dev/null | awk '/^\?\? / { p = substr($0, 4); gsub(/^"|"$/, "", p); printf "A(untracked)\t%s\n", p }'; } || true)
     if [ -z "$changes" ]; then
         echo "(none)"
     else

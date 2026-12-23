@@ -55,6 +55,12 @@ expect_contains "a state file below a directory with a space is a state file" "s
   "$(printf '%s\n' "$out" | sed -n '/^state files:/,/^source/p')"
 expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
 expect_contains "a path outside ASCII, in the toc changes" "A(untracked)${TAB}模块 b.c" "$out"
+# The index was committed after the commit it describes, as it always is. That is no
+# reason to offer rebuilding it.
+case "$(printf '%s\n' "$out" | sed -n '/^### TOC structural/,$p')" in
+  *PROJECT-TOC.md*) echo "  FAIL the index counts as a change to itself"; FAIL=$((FAIL+1)) ;;
+  *) echo "  OK   the index does not count as a change to itself"; PASS=$((PASS+1)) ;;
+esac
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"
   expect_contains "ledger ok"      "ledger: OK" "$out"
