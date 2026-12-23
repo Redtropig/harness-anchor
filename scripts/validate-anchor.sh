@@ -353,7 +353,7 @@ fi
 echo ""
 
 # ---- 9. Templates referenced in /anchor + /cpp-init exist ----
-echo "[9/12] Templates referenced by /anchor + /cpp-init..."
+echo "[9/12] Templates referenced by the anchor and cpp-init commands..."
 found_any_cmd=0
 for src in commands/anchor.md commands/cpp-init.md; do
     [ -f "$src" ] || continue

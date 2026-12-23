@@ -38,13 +38,13 @@ printf 'x\n' > "$G/README.md"
 ctx=$(decode_ctx "$(run_hook "$G")")
 [ -n "$ctx" ] && ok "hook produced context" || bad "no context"
 if printf '%s' "$ctx" | grep -q 'cpp-build-systems'; then bad "cpp sibling lines injected in generic"; else ok "no cpp sibling lines"; fi
-if printf '%s' "$ctx" | grep -q '/cpp-init'; then bad "/cpp-init line injected in generic"; else ok "no /cpp-init line"; fi
-if printf '%s' "$ctx" | grep -q '/sanitize'; then bad "/sanitize line injected in generic"; else ok "no /sanitize line"; fi
+if printf '%s' "$ctx" | grep -q 'harness-anchor:cpp-init'; then bad "/cpp-init line injected in generic"; else ok "no /cpp-init line"; fi
+if printf '%s' "$ctx" | grep -q 'harness-anchor:sanitize'; then bad "/sanitize line injected in generic"; else ok "no /sanitize line"; fi
 if printf '%s' "$ctx" | grep -q 'name: using-harness-anchor'; then bad "frontmatter injected"; else ok "frontmatter stripped"; fi
 if printf '%s' "$ctx" | grep -q 'cpp-only'; then bad "marker text leaked"; else ok "no marker text"; fi
 # Skip-leak guard: content AFTER each cpp-only region must survive the filter.
 printf '%s' "$ctx" | grep -q '## Hard Rules' && ok "Hard Rules section present" || bad "Hard Rules missing (skip leak?)"
-printf '%s' "$ctx" | grep -q '/session-end' && ok "commands after cpp regions present" || bad "post-region command lines missing (skip leak?)"
+printf '%s' "$ctx" | grep -q '/harness-anchor:session-end' && ok "commands after cpp regions present" || bad "post-region command lines missing (skip leak?)"
 len=${#ctx}
 if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi
 
@@ -57,8 +57,8 @@ printf 'int main(){return 0;}\n' > "$C/main.cpp"
 ctx=$(decode_ctx "$(run_hook "$C")")
 printf '%s' "$ctx" | grep -q 'Project type:     cpp' && ok "fixture detected as cpp" || bad "fixture NOT detected as cpp — cpp assertions below are vacuous"
 printf '%s' "$ctx" | grep -q 'cpp-build-systems' && ok "cpp sibling lines injected" || bad "cpp sibling lines missing"
-printf '%s' "$ctx" | grep -q '/cpp-init' && ok "/cpp-init line injected" || bad "/cpp-init line missing"
-printf '%s' "$ctx" | grep -q '/sanitize' && ok "/sanitize line injected" || bad "/sanitize line missing"
+printf '%s' "$ctx" | grep -q 'harness-anchor:cpp-init' && ok "/cpp-init line injected" || bad "/cpp-init line missing"
+printf '%s' "$ctx" | grep -q 'harness-anchor:sanitize' && ok "/sanitize line injected" || bad "/sanitize line missing"
 if printf '%s' "$ctx" | grep -q 'cpp-only'; then bad "marker text leaked (cpp mode)"; else ok "no marker text (cpp mode)"; fi
 len=${#ctx}
 if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi

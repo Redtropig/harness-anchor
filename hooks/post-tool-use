@@ -198,7 +198,7 @@ pulse_run() {
         if [ "$tbytes" -gt "$RESET_THRESHOLD_BYTES" ] && [ ! -f "$pdir/reset-advised-$pulse_key" ]; then
             if : > "$pdir/reset-advised-$pulse_key" 2>/dev/null; then
                 : > "$pdir/flush-warned-$pulse_key" 2>/dev/null || true
-                PULSE_NUDGE="Context is heavily filled (transcript ≈$(( tbytes / 1048576 )) MB). Prefer a clean handoff over an automatic compaction: run /session-end (handoff + progress + evidence paths — keep failure-attempt paths too), then continue in a fresh session (context-budget-discipline)."
+                PULSE_NUDGE="Context is heavily filled (transcript ≈$(( tbytes / 1048576 )) MB). Prefer a clean handoff over an automatic compaction: run /harness-anchor:session-end (handoff + progress + evidence paths — keep failure-attempt paths too), then continue in a fresh session (context-budget-discipline)."
             fi
         elif [ "$tbytes" -gt "$FLUSH_THRESHOLD_BYTES" ] && [ ! -f "$pdir/flush-warned-$pulse_key" ]; then
             if : > "$pdir/flush-warned-$pulse_key" 2>/dev/null; then
@@ -345,7 +345,7 @@ try:
         # also warn if changing source while a feature passed without re-verify
         # — rough heuristic: any source file change after pass
         if rel.endswith(('.c','.cc','.cpp','.cxx','.h','.hpp','.ts','.js','.py','.rs','.go')):
-            print(f"Note: feature '{feat['id']}' is marked pass. Source change may invalidate its evidence. Consider re-running /verify.")
+            print(f"Note: feature '{feat['id']}' is marked pass. Source change may invalidate its evidence. Consider re-running /harness-anchor:verify.")
             sys.exit(0)
 except Exception:
     pass
@@ -365,7 +365,7 @@ for (const feat of (data.features || [])) {
         process.exit(0);
     }
     if (exts.some(e => rel.endsWith(e))) {
-        console.log("Note: feature '" + feat.id + "' is marked pass. Source change may invalidate its evidence. Consider re-running /verify.");
+        console.log("Note: feature '" + feat.id + "' is marked pass. Source change may invalidate its evidence. Consider re-running /harness-anchor:verify.");
         process.exit(0);
     }
 }
@@ -550,7 +550,7 @@ $tidy_out
     case "$file_path" in
         *.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.hh)
             if [ "${#warnings[@]}" -gt 0 ]; then
-                warnings+=("Runtime check: consider /sanitize (ASan+UBSan) to exercise this C/C++ change under instrumentation.")
+                warnings+=("Runtime check: consider /harness-anchor:sanitize (ASan+UBSan) to exercise this C/C++ change under instrumentation.")
             fi
             ;;
     esac

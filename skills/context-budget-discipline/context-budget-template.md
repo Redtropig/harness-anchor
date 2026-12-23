@@ -1,6 +1,6 @@
 # Context Budget Template
 
-Use this format in `context-budget.md` (scaffolded by `/anchor`) to track per-session context allocation.
+Use this format in `context-budget.md` (scaffolded by `/harness-anchor:anchor`) to track per-session context allocation.
 
 ## Default budget table
 
@@ -18,10 +18,10 @@ Use this format in `context-budget.md` (scaffolded by `/anchor`) to track per-se
 ## Watch points
 
 - **PROJECT-TOC.md outgrows the leftover budget** → the SessionStart hook degrades adaptively (full `## Files` → `## Directory map` → top-level dirs only, with a pointer to the full file). Nothing is lost — `Grep` the `## Files` section on demand; never full-read a large TOC.
-- **A `State budget:` line appears in the banner** → a state file exceeded its cap (progress 64KB · feature_list 32KB · golden-rules 8KB · AGENTS 8KB · handoff 4KB); `/session-end` offers archival/trim.
+- **A `State budget:` line appears in the banner** → a state file exceeded its cap (progress 64KB · feature_list 32KB · golden-rules 8KB · AGENTS 8KB · handoff 4KB); `/harness-anchor:session-end` offers archival/trim.
 - **session-handoff.md grows beyond 10 lines** → its first 10 lines should be the most important. Keep "next action" at the top.
 - **Loaded skills accumulate** → if you've loaded >3 skills this session, consider whether they're all still relevant.
-- **A pulse watermark line appears** (`Context is filling` / `heavily filled`) → T1: flush chat-only durable memory; T2: prefer `/session-end` + a fresh session over auto-compaction.
+- **A pulse watermark line appears** (`Context is filling` / `heavily filled`) → T1: flush chat-only durable memory; T2: prefer `/harness-anchor:session-end` + a fresh session over auto-compaction.
 
 ## Compaction trigger checklist
 
@@ -31,7 +31,7 @@ Before triggering compaction:
 - [ ] Have I captured evidence paths for current work?
 - [ ] Am I at a natural feature boundary, or mid-feature?
 
-If mid-feature: **prefer `/session-end` + fresh context** over compaction (per Anthropic Nov 2025).
+If mid-feature: **prefer `/harness-anchor:session-end` + fresh context** over compaction (per Anthropic Nov 2025).
 
 ## Estimating without a meter
 

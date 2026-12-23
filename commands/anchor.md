@@ -3,7 +3,7 @@ description: Scaffold harness-anchor state files (AGENTS.md, feature_list.json, 
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion, Glob
 ---
 
-# /anchor
+# /harness-anchor:anchor
 
 Initialize harness-anchor state files in the current project. The mechanical
 work (existence checks, placeholder substitution, writes, chmod) is done by
@@ -49,7 +49,7 @@ decisions the script refuses to make.
 
 5. **Do NOT auto-commit.** Let the user review the diff first.
 
-6. **Hand off to `/cpp-init` if this is a C/C++ project missing its config.**
+6. **Hand off to `/harness-anchor:cpp-init` if this is a C/C++ project missing its config.**
 
    ```bash
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh --target "$(pwd)"
@@ -58,26 +58,26 @@ decisions the script refuses to make.
    If `is_cpp_project` is `true` and either `has_clang_format` or `has_clang_tidy`
    is `false`, make **the last line of your reply** a concrete recommendation:
 
-   > Next: run `/cpp-init` — this is a `<build_system>` project with no
-   > `.clang-format`/`.clang-tidy` yet, and `/cpp-init` drops those plus a
+   > Next: run `/harness-anchor:cpp-init` — this is a `<build_system>` project with no
+   > `.clang-format`/`.clang-tidy` yet, and `/harness-anchor:cpp-init` drops those plus a
    > per-build-system `init.sh`, `scripts/lint.sh`, and the sanitizer build.
 
    Recommend it *here*, at the moment of maximum relevance, rather than relying on
    the agent to recall it from the SessionStart command list — a real run read that
-   list, ran `/anchor`, and still never reached `/cpp-init`.
+   list, ran `/harness-anchor:anchor`, and still never reached `/harness-anchor:cpp-init`.
 
    Note the field names mean *config file present*, not *tool installed* — tool
-   availability is `scripts/cpp-tool-discovery.sh`'s question, and `/cpp-init`
+   availability is `scripts/cpp-tool-discovery.sh`'s question, and `/harness-anchor:cpp-init`
    asks it in its own step 1.
 
 ## Refusal / edge cases
 
 - Existing state files over their hot-window budgets (the report's facts or
-  the SessionStart sentinel say so) → point at `/session-end`, whose budget
+  the SessionStart sentinel say so) → point at `/harness-anchor:session-end`, whose budget
   step offers deterministic archival. Do **not** archive during scaffolding.
 - If the script itself fails, report its error verbatim. Do not hand-copy
   templates as a substitute — scaffolding writes state and must stay
-  deterministic (only /status has a manual degraded path).
+  deterministic (only /harness-anchor:status has a manual degraded path).
 
 ## Verification
 

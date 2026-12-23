@@ -30,7 +30,7 @@ If they exist in the project root, read in this order:
 4. `golden-rules.md` — project taste / anti-pattern rules to honor
 5. `session-handoff.md` — what previous session left
 
-If none exist, the project is **un-anchored**. Suggest the user run `/anchor` to scaffold.
+If none exist, the project is **un-anchored**. Suggest the user run `/harness-anchor:anchor` to scaffold.
 
 ## Sibling Skills (load when triggered)
 
@@ -56,7 +56,7 @@ If none exist, the project is **un-anchored**. Suggest the user run `/anchor` to
 2. **One active feature at a time** unless explicit multi-feature plan. Unrelated mid-feature request → surface the scope-jump and confirm before pivoting.
 3. **State lives on disk, not in chat.** Update `feature_list.json` / `progress.md` / `session-handoff.md`.
 4. **PROJECT-TOC.md before Glob.**
-5. **Subagents are single-level.** Never invoke a subagent from within a subagent — a dispatched worker must not run the subagent-backed gates `/verify` · `/test-plan` · `/gc`; the parent runs them after workers integrate.
+5. **Subagents are single-level.** Never invoke a subagent from within a subagent — a dispatched worker must not run the subagent-backed gates (verify, test-plan, gc); the parent runs them after workers integrate.
 6. **When stuck, follow `docs-lookup`.** Never guess at unfamiliar tools/APIs/errors.
 
 **Interop seams with superpowers** (contract in the named skill): parallel/subagent dispatch → `feature-state-keeper`; worktree setup → `init-verification`; sensor-finding triage → `self-correction-loop` (+ `receiving-code-review`).
@@ -65,19 +65,19 @@ If none exist, the project is **un-anchored**. Suggest the user run `/anchor` to
 
 Commands never auto-trigger (unlike skills). Surfacing the right one — with a one-line why — is your job.
 
-- `/anchor` — project un-anchored (no `feature_list.json`): scaffolds the state files.
+- `/harness-anchor:anchor` — project un-anchored (no `feature_list.json`): scaffolds the state files.
 <!-- cpp-only-start -->
-- `/cpp-init` — C/C++ project with no `.clang-format`/`.clang-tidy` (right after `/anchor`): drops C/C++ config + sanitizer build.
+- `/harness-anchor:cpp-init` — C/C++ project with no `.clang-format`/`.clang-tidy`, once anchored: drops C/C++ config + sanitizer build.
 <!-- cpp-only-end -->
-- `/index-project` — `PROJECT-TOC.md` absent or stale, or before a broad file search: (re)builds the index.
-- `/verify` — before claiming a feature passes or flipping status to `pass`: build + lint + tests in a fresh-context subagent (`--fix` = bounded ≤2-cycle auto-fix).
-- `/test-plan` — after implementing, before marking `pass`: fresh-context coverage-gap analysis. Complements `/verify`.
-- `/gc` — after a batch of generated code, before `/session-end`: fresh-context drift/entropy scan vs `golden-rules.md` + slop heuristics. Read-only (not `git gc`).
+- `/harness-anchor:index-project` — `PROJECT-TOC.md` absent or stale, or before a broad file search: (re)builds the index.
+- `/harness-anchor:verify` — before claiming a feature passes or flipping status to `pass`: build + lint + tests in a fresh-context subagent (`--fix` = bounded ≤2-cycle auto-fix).
+- `/harness-anchor:test-plan` — after implementing, before marking `pass`: fresh-context coverage-gap analysis.
+- `/harness-anchor:gc` — after a batch of generated code, before wrapping up: fresh-context drift/entropy scan vs `golden-rules.md` + slop heuristics. Read-only (not `git gc`).
 <!-- cpp-only-start -->
-- `/sanitize` — after a C/C++ source change, or before merging C/C++: ASan+UBSan run (TSan separately) with an evidence log.
+- `/harness-anchor:sanitize` — after a C/C++ source change, or before merging C/C++: ASan+UBSan run (TSan separately) with an evidence log.
 <!-- cpp-only-end -->
-- `/status` — "where am I / what's the state": read-only snapshot, writes nothing.
-- `/session-end` — at a stopping point: writes handoff, appends `progress.md`, offers over-budget state archival + a commit.
+- `/harness-anchor:status` — "where am I / what's the state": read-only snapshot, writes nothing.
+- `/harness-anchor:session-end` — at a stopping point: writes handoff, appends `progress.md`, offers over-budget state archival + a commit.
 
 ## When to NOT use this
 

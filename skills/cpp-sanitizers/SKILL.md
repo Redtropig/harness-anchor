@@ -16,9 +16,9 @@ Sanitizers are compiler-instrumented runtime checks. They catch what static anal
 
 Note: ASan + UBSan are combinable. TSan is **mutually exclusive** with ASan/MSan.
 
-## The `/sanitize` command
+## The `/harness-anchor:sanitize` command
 
-`/sanitize` automates the ASan+UBSan build+test flow below and reports findings in a fixed
+`/harness-anchor:sanitize` automates the ASan+UBSan build+test flow below and reports findings in a fixed
 structure (Build / Tests / Findings / Verdict / Recommendation) with a `.harness-anchor/sanitize-*.log`
 evidence path. Reach for it for a one-shot run; read on to understand what it does, how to
 read the output, and how to suppress known third-party noise. Run TSan separately — it cannot
@@ -30,7 +30,7 @@ share a build with ASan.
 - A separate sanitizer build directory (don't mix configs)
 - Tests that actually exercise the suspect code paths — **and that the runner actually runs**: a
   sanitizer build only catches UB on paths its tests execute, so a binary built but never
-  `add_test`-registered is silently skipped (a false "clean"). Use `/test-plan` to find such run-scope
+  `add_test`-registered is silently skipped (a false "clean"). Use `/harness-anchor:test-plan` to find such run-scope
   gaps before trusting a clean result.
 
 ## Standard build setup
@@ -109,7 +109,7 @@ slower than ASan (10-50x) but works without recompiling.
 What DOES work natively on Windows: **ASan** — MSVC (`cl /fsanitize=address`, VS 2019 16.9+)
 and clang-on-Windows both support it; the generated ASan+UBSan script works under Git
 Bash with a clang/MinGW toolchain. Substitute tools are recommendations to run yourself —
-`/sanitize` never auto-runs them; a sanitizer that did not run is never reported CLEAN.
+`/harness-anchor:sanitize` never auto-runs them; a sanitizer that did not run is never reported CLEAN.
 
 ## Reading sanitizer output
 

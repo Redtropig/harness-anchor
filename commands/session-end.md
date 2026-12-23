@@ -3,7 +3,7 @@ description: Guided end-of-session ritual. Writes structured handoff (session-ha
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 ---
 
-# /session-end
+# /harness-anchor:session-end
 
 End the current session cleanly (the "clean restart path" lifecycle pattern).
 The mechanical gathering is ONE script call; every judgment step below
@@ -23,7 +23,7 @@ consumes its facts.
    (state files / source) · secrets scan over state files · state hygiene
    (golden-rules count) · TOC structural changes since anchor.
    If the script fails, report its error verbatim and stop — do not
-   hand-replay the gathering (writes follow it; only /status may degrade).
+   hand-replay the gathering (writes follow it; only /harness-anchor:status may degrade).
 
 2. **If no active feature** (block says so), ask: *"No active feature. What
    were we working on this session?"* — use the answer for the progress entry.
@@ -96,11 +96,11 @@ consumes its facts.
 
 ## Scope — a session-pause checkpoint, not branch completion
 
-`/session-end` only persists harness state and may commit those state files.
+`/harness-anchor:session-end` only persists harness state and may commit those state files.
 When the feature/branch itself is finished — merge, PR, cleanup — that is
 `superpowers:finishing-a-development-branch` (preceded by
 `requesting-code-review`). Finish the branch with superpowers, then run
-`/session-end` to record the handoff.
+`/harness-anchor:session-end` to record the handoff.
 
 ## Why this order
 
@@ -112,6 +112,6 @@ ride the same commit); TOC and commit are optional — never block on them.
 
 ## Refusal cases
 
-- No `feature_list.json` → suggest `/anchor` first.
+- No `feature_list.json` → suggest `/harness-anchor:anchor` first.
 - User wants `status='pass'` with incomplete evidence → **refuse** and name
   the missing evidence. This is the Default-FAIL contract.

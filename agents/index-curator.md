@@ -51,9 +51,9 @@ You are the sole agent allowed to modify `PROJECT-TOC.md`. Everything else (skil
 - **Single-level subagent.** Do not invoke other subagents from this one.
 - **Do not auto-commit.** The user decides when to commit.
 
-## When to invoke vs `/index-project`
+## When to invoke vs `/harness-anchor:index-project`
 
-- `/index-project` is the user-facing command — simpler scope, just runs the builder.
+- `/harness-anchor:index-project` is the user-facing command — simpler scope, just runs the builder.
 - `index-curator` agent is dispatched when **both** rebuilding the index AND potentially editing the Decisions section make sense (typically after architectural changes).
 
 ## When NOT to use

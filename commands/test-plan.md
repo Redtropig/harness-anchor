@@ -3,16 +3,16 @@ description: Post-implementation coverage-gap analysis via a fresh-context cover
 allowed-tools: Task, Read, Bash
 ---
 
-# /test-plan
+# /harness-anchor:test-plan
 
 Produce a **coverage plan** for the active feature: what *must* be tested, what the suite already
 covers, what's missing (including paths the test runner never runs), and the minimal set of tests to
-close the gaps. Runs **after** implementation — it complements `/verify` (which runs the *registered*
-suite; this finds what's missing from it).
+close the gaps. Runs **after** implementation — it complements `/harness-anchor:verify` (which runs
+the *registered* suite; this finds what's missing from it).
 
 This is the post-implementation, code-aware counterpart to superpowers TDD's pre-implementation
-test-first pass. Like `/verify`, it uses a **fresh-context** subagent so the analysis isn't biased by
-the agent that wrote the code.
+test-first pass. Like `/harness-anchor:verify`, it uses a **fresh-context** subagent so the analysis
+isn't biased by the agent that wrote the code.
 
 ## Steps
 
@@ -39,7 +39,7 @@ the agent that wrote the code.
    - write the recommended tests (oracle-independent first), and/or
    - register any orphan binary with the test runner (e.g. add `add_test` / `gtest_discover_tests`),
 
-   then run `/verify` (and `/sanitize` for C/C++) to confirm the now-in-scope tests pass.
+   then run `/harness-anchor:verify` (and `/harness-anchor:sanitize` for C/C++) to confirm the now-in-scope tests pass.
 
 5. **If verdict is COVERED**: report it with the `.harness-anchor/coverage-<ts>.md` evidence path —
    that is the artifact for the "Coverage obligations" criterion in `anti-hallucination-gates`.
@@ -60,4 +60,4 @@ the agent that wrote the code.
 - `coverage-analyst` agent — what this command dispatches
 - `test-coverage-design` skill — the discipline + design-technique / risk-checklist reference
 - `anti-hallucination-gates` — the evidence gate the report feeds
-- `/verify` — runs the registered suite; pair them (plan the coverage, then verify it passes)
+- `/harness-anchor:verify` — runs the registered suite; pair them (plan the coverage, then verify it passes)

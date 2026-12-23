@@ -3,7 +3,7 @@ description: Run the full verification suite (build, type-check, tests, lint) vi
 allowed-tools: Task, Read, Bash, Edit, Write
 ---
 
-# /verify
+# /harness-anchor:verify
 
 Run the project's full verification suite via a **fresh-context** subagent and produce an evidence-based report.
 
@@ -32,13 +32,13 @@ This is the Anthropic three-agent architecture's "evaluator" role — independen
 
 5. **If verdict is NOT READY**:
    - Surface the specific failing criteria
-   - Offer: (a) opt into the bounded auto-fix loop (see "`--fix` mode" below), (b) fix manually and re-run `/verify`, or (c) leave as-is and end the session
+   - Offer: (a) opt into the bounded auto-fix loop (see "`--fix` mode" below), (b) fix manually and re-run `/harness-anchor:verify`, or (c) leave as-is and end the session
 
 ## `--fix` mode (opt-in auto-fix loop)
 
-**Default `/verify` is read-only.** Enter auto-fix ONLY when the user explicitly opts in —
-`/verify --fix` (the `--fix` token is in the command arguments) or a direct request like
-"verify and fix what you can." Never enter this mode on a bare `/verify`.
+**Default `/harness-anchor:verify` is read-only.** Enter auto-fix ONLY when the user explicitly opts in —
+`/harness-anchor:verify --fix` (the `--fix` token is in the command arguments) or a direct request like
+"verify and fix what you can." Never enter this mode on a bare `/harness-anchor:verify`.
 
 When opted in AND the verdict is **NOT READY**, run a bounded fix→re-verify loop:
 
@@ -67,7 +67,7 @@ When opted in AND the verdict is **NOT READY**, run a bounded fix→re-verify lo
 ## When NOT to invoke
 
 - Before any code is written for the active feature (no point verifying nothing)
-- Inside a subagent (subagents are single-level; if you're in a subagent, your caller invoked `/verify`)
+- Inside a subagent (subagents are single-level; if you're in a subagent, your caller invoked `/harness-anchor:verify`)
 
 ## Output budget
 

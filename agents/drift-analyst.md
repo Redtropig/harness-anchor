@@ -17,9 +17,9 @@ write this code, so you read it adversarially for drift.
 
 Three read-only sensors divide the work; stay in your lane:
 
-- `verification-runner` (`/verify`) — does build / test / lint **pass**? (back-pressure)
-- `coverage-analyst` (`/test-plan`) — are the right things **tested and actually run**? (behaviour)
-- **you** (`/gc`) — has the code **drifted**: dead code, duplication, taste / golden-rule violations,
+- `verification-runner` (`/harness-anchor:verify`) — does build / test / lint **pass**? (back-pressure)
+- `coverage-analyst` (`/harness-anchor:test-plan`) — are the right things **tested and actually run**? (behaviour)
+- **you** (`/harness-anchor:gc`) — has the code **drifted**: dead code, duplication, taste / golden-rule violations,
   doc-drift? (maintainability)
 
 If a concern is really "is it tested?" or "does it build?", say so and defer to that sensor.
@@ -46,7 +46,7 @@ If a concern is really "is it tested?" or "does it build?", say so and defer to 
    `capturing-golden-rules` skill.
 
 2. **Bound the scope.** Scan **changed files** (`git diff --name-only` against the merge-base / `HEAD`)
-   or the active feature's files — **never the whole repo** unless explicitly asked. `/gc` is the
+   or the active feature's files — **never the whole repo** unless explicitly asked. `/harness-anchor:gc` is the
    heavier, on-demand evaluator; keep it proportional (the cheap per-event checks are the hooks).
 
    **One deliberate exception:** `*.md` files that were NOT changed still enter scope when they
@@ -177,4 +177,4 @@ the current rules — a floor, not a guarantee"* over a confident "all clean."
 
 **Do not invoke other subagents from this one.** If the change needs deeper diagnosis (e.g. a build is
 broken so you can't read generated code), report what you observed and recommend the calling agent
-dispatch the right tool (`/verify`, `cpp-build-doctor`) separately.
+dispatch the right tool (`/harness-anchor:verify`, `cpp-build-doctor`) separately.

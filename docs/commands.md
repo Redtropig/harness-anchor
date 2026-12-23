@@ -137,9 +137,10 @@ repository with no commits yet is fine; `PROJECT-TOC.md` gets its commit anchor 
 **Writes / side effects.** Creates the files above. Existing non-empty files trigger the
 overwrite prompt. Does **not** commit (review the diff yourself first).
 
-**How it surfaces.** The SessionStart banner shows `Active feature: none (run /anchor to
-scaffold)` and `Last session handoff: (no session-handoff.md — run /anchor …)` when the
-project isn't anchored.
+**How it surfaces.** The SessionStart banner shows
+`Active feature: none (run /harness-anchor:anchor to scaffold)` and
+`Last session handoff: (no session-handoff.md — run /harness-anchor:anchor …)` when the project
+isn't anchored.
 
 **Refuses / asks when.** Not a git repo (asks); `feature_list.json` already valid (skips it,
 tells you); state files over their hot-window budgets (points at `/session-end`'s archival
@@ -196,8 +197,8 @@ on `PATH`; a `PATH`-first lookup with the resolved path as fallback when it is n
 **not** commit.
 
 **How it surfaces.** The SessionStart banner shows
-`C/C++ setup: not initialized (no .clang-format/.clang-tidy) — run /cpp-init` when the
-project is detected as C/C++, is anchored, but has no clang config.
+`C/C++ setup: not initialized (no .clang-format/.clang-tidy) — run /harness-anchor:cpp-init` when
+the project is detected as C/C++, is anchored, but has no clang config.
 
 **Refuses when.** Not C/C++; build system `unknown` with no C/C++ sources (suggests picking
 a build system first).
@@ -235,7 +236,8 @@ JSON engine: python3/python/py or node.
 missing. Does **not** commit.
 
 **How it surfaces.** The SessionStart banner shows
-`TOC freshness: absent … run /index-project` or `stale … run /index-project`.
+`TOC freshness: absent … run /harness-anchor:index-project` or
+`stale … run /harness-anchor:index-project`.
 
 **When not to run.** Mid-feature after changing only 1–2 files (ignore the stale-TOC warning
 and regenerate at `/session-end`); in CI.

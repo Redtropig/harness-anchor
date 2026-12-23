@@ -4,6 +4,22 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Messages, skills and templates now give each command its full name.** They said
+  `/verify` or `/session-end`. Typed like that, `/verify` and `/status` run Claude
+  Code's own commands, and a non-interactive session (`claude -p`) knows none of the
+  short names. They say `/harness-anchor:<name>` now, which works everywhere. Files
+  that an earlier version scaffolded into a project keep their wording.
+
+### Changed
+
+In the repository:
+
+- CI runs on `actions/checkout`, `actions/setup-python` and `actions/setup-node` v7,
+  and on Node 24. Node 20 reached its end of life on 2026-04-30.
+- `tests/unit/command-names.sh` fails if shipped text uses a short command name.
+
 ## [0.18.1] - 2026-12-23
 
 PATCH, not MINOR: every entry repairs something that already shipped, or concerns

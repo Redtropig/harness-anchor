@@ -3,11 +3,11 @@ description: Initialize C/C++ project-specific harness files (.clang-format, .cl
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 ---
 
-# /cpp-init
+# /harness-anchor:cpp-init
 
-Add the C/C++ config layer to a project already anchored via `/anchor`.
+Add the C/C++ config layer to a project already anchored via `/harness-anchor:anchor`.
 The mechanical work is `scripts/scaffold.sh --cpp` — same conflict protocol
-as `/anchor`, C/C++ template map (init.sh per build system, `.clang-format`,
+as `/harness-anchor:anchor`, C/C++ template map (init.sh per build system, `.clang-format`,
 `.clang-tidy`, `scripts/lint.sh`, and `scripts/sanitizer-build.sh` on CMake).
 
 ## Steps
@@ -36,12 +36,12 @@ as `/anchor`, C/C++ template map (init.sh per build system, `.clang-format`,
    ```
 
    Refusals (surface the message, suggest the fix, stop):
-   - exit 4 — not anchored: run `/anchor` first.
+   - exit 4 — not anchored: run `/harness-anchor:anchor` first.
    - exit 3 — not a C/C++ project: this command does not apply.
    - exit 1 — the targets under `failed (not written):` could not be written:
      relay that line and the errors printed with it.
 
-3. **Resolve conflicts** exactly as in `/anchor` step 3 — AskUserQuestion
+3. **Resolve conflicts** exactly as in `/harness-anchor:anchor` step 3 — AskUserQuestion
    `[Overwrite / Skip / Show diff]` per conflict, `--render <file>` (with
    `--cpp`) for the diff, then one
    `bash ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh --target "$(pwd)" --cpp --overwrite <f1,f2>`
@@ -83,12 +83,12 @@ as `/anchor`, C/C++ template map (init.sh per build system, `.clang-format`,
    Fill `AGENTS.md`'s `# Lint:` line with the command a reader should actually
    run. If every tool was `NOT_FOUND`, write `# Lint: none resolved — searched
    PATH + platform install locations, not found (as of <YYYY-MM-DD>); re-run
-   /cpp-init after installing.` — never
+   /harness-anchor:cpp-init after installing.` — never
    "not installed" / "on this machine" (e.g. not "none configured — not on this machine").
 
 ## Related
 
 - `cpp-build-systems` / `cpp-static-analysis` / `cpp-formatting` skills —
   what each dropped config controls.
-- `/anchor` — the generic scaffold this layers on top of.
-- `/sanitize` — uses `scripts/sanitizer-build.sh` dropped here.
+- `/harness-anchor:anchor` — the generic scaffold this layers on top of.
+- `/harness-anchor:sanitize` — uses `scripts/sanitizer-build.sh` dropped here.

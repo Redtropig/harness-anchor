@@ -47,7 +47,7 @@ Common failure modes with diagnosis and fix steps.
 `<file>` … diagnostics suppressed"* notice. That is the hook's signal-fidelity guard: the TU
 failed to parse (typically a missing SDK sysroot — macOS + Homebrew clang-tidy), so its
 diagnostics would be garbage and are withheld. Fix the toolchain, not the code: run
-`bash scripts/lint.sh` (sysroot-aware, dropped by `/cpp-init`), or add
+`bash scripts/lint.sh` (sysroot-aware, dropped by `/harness-anchor:cpp-init`), or add
 `--extra-arg=-isysroot --extra-arg="$(xcrun --show-sdk-path)"` — see `cpp-static-analysis`
 ("macOS failure mode").
 
@@ -58,7 +58,7 @@ diagnostics would be garbage and are withheld. Fix the toolchain, not the code: 
 **Fix:**
 - Re-configure CMake: `cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
 - Or symlink: `ln -s .build/compile_commands.json compile_commands.json`
-- Run `/cpp-init` to tune `init.sh` for your build system.
+- Run `/harness-anchor:cpp-init` to tune `init.sh` for your build system.
 
 ---
 
@@ -66,29 +66,29 @@ diagnostics would be garbage and are withheld. Fix the toolchain, not the code: 
 
 **Symptom:** TOC freshness shows "stale (N file(s) changed since anchor <sha>)".
 
-**Cause:** Tracked content really changed since the TOC was generated — commits past the anchor, or working-tree changes (untracked files count too: the TOC doesn't cover them). `PROJECT-TOC.md` itself is **excluded** from the count, so committing the regenerated TOC does *not* re-stale it — the canonical `/index-project` → `git commit` loop converges to "fresh". (Older versions counted the TOC itself, producing a permanent false-stale; that was fixed.) The plugin's own `.harness-anchor/` is excluded as well, because the TOC never lists it. Before v0.18.1 it counted, so a project that did not ignore the directory read stale from the first tool call on, and `/index-project` could not clear it.
+**Cause:** Tracked content really changed since the TOC was generated — commits past the anchor, or working-tree changes (untracked files count too: the TOC doesn't cover them). `PROJECT-TOC.md` itself is **excluded** from the count, so committing the regenerated TOC does *not* re-stale it — the canonical `/harness-anchor:index-project` → `git commit` loop converges to "fresh". (Older versions counted the TOC itself, producing a permanent false-stale; that was fixed.) The plugin's own `.harness-anchor/` is excluded as well, because the TOC never lists it. Before v0.18.1 it counted, so a project that did not ignore the directory read stale from the first tool call on, and `/harness-anchor:index-project` could not clear it.
 
 **Diagnosis:**
 1. Run `bash scripts/toc-freshness.sh <project-dir>` — check the anchor commit vs HEAD.
 2. From the project root, list the files driving the staleness. Commits since the anchor: `git diff --name-only <anchor> HEAD -- . ':(exclude)PROJECT-TOC.md' ':(exclude,glob)**/.harness-anchor/**'`. The working tree: `git status --porcelain -- . ':(exclude)PROJECT-TOC.md' ':(exclude,glob)**/.harness-anchor/**'`.
 
 **Fix:**
-- Run `/index-project` (re-anchors at current HEAD), then commit the TOC.
-- Mid-feature with only 1–2 changed files, it's fine to ignore the warning until `/session-end` — it's a warning, not a blocker.
+- Run `/harness-anchor:index-project` (re-anchors at current HEAD), then commit the TOC.
+- Mid-feature with only 1–2 changed files, it's fine to ignore the warning until `/harness-anchor:session-end` — it's a warning, not a blocker.
 
 ---
 
-## 4. `/anchor` refuses to overwrite existing files
+## 4. `/harness-anchor:anchor` refuses to overwrite existing files
 
-**Symptom:** Running `/anchor` asks about overwriting files that already exist, and you're not sure what to do.
+**Symptom:** Running `/harness-anchor:anchor` asks about overwriting files that already exist, and you're not sure what to do.
 
-**Cause:** By design, `/anchor` checks each target file and uses `AskUserQuestion` before overwriting. This prevents destructive overwrites of customized state files.
+**Cause:** By design, `/harness-anchor:anchor` checks each target file and uses `AskUserQuestion` before overwriting. This prevents destructive overwrites of customized state files.
 
 **Fix:**
 - Choose "skip" for files you've customized (e.g., `feature_list.json` with your features).
 - Choose "overwrite" only for files you want to reset to defaults (e.g., `init.sh`).
 - For `.gitignore` the question is only whether to add the line `.harness-anchor/`. Nothing already in the file changes.
-- To start completely fresh, delete the existing anchor files first, then run `/anchor`.
+- To start completely fresh, delete the existing anchor files first, then run `/harness-anchor:anchor`.
 
 ---
 
@@ -100,11 +100,11 @@ diagnostics would be garbage and are withheld. Fix the toolchain, not the code: 
 
 **Diagnosis:**
 1. Read the stderr output — it tells you exactly which check failed.
-2. Check that `feature_list.json` exists (run `/anchor` if not).
+2. Check that `feature_list.json` exists (run `/harness-anchor:anchor` if not).
 3. If C++: check that `cmake` is installed and the CMakeLists.txt is valid.
 
 **Fix:**
-- Run `/anchor` first to scaffold missing state files.
+- Run `/harness-anchor:anchor` first to scaffold missing state files.
 - Install missing build tools (cmake, clang-tidy, etc.) — but confirm they are
   actually missing first. `init.sh`'s tool checks are `command -v`, i.e. **PATH-only**,
   and the generated `WARN` line says `not on PATH` for exactly that reason: a tool can
@@ -223,7 +223,7 @@ All warn-only additionalContext — nothing is ever blocked.
 
 State lives in `.harness-anchor/pulse-<session>[-<agent>].tsv` (+ one-shot
 markers; subagent streams get their own window via `agent_id`) inside
-the anchored project — runtime-only, gitignored. In a git repository `/anchor`
+the anchored project — runtime-only, gitignored. In a git repository `/harness-anchor:anchor`
 adds that rule since v0.18.1. For a project anchored earlier, add
 `.harness-anchor/` to its `.gitignore` yourself, and run
 `git rm -r --cached .harness-anchor` if logs were already committed: a rule does
@@ -239,7 +239,7 @@ delete `.harness-anchor/pulse-<session>.*` and the session's
 a persistently misbehaving detector is a bug — report it rather than hand-patch
 the window file.
 
-## 14. `/gc` doc-drift: empty, `PARTIAL`, or hundreds of rows about one word
+## 14. `/harness-anchor:gc` doc-drift: empty, `PARTIAL`, or hundreds of rows about one word
 
 **Symptom:** The drift report's doc-drift section says nothing at all; or it lists
 dozens of rows keyed on a common word (`read`, `file`, `check`); or it says results
@@ -281,7 +281,7 @@ were verified".
 
 ## 15. A tool reports `NOT_FOUND` / "searched …, not found" but you know it is installed
 
-**Symptom:** `/cpp-init`, `cpp-static-analysis` or `cpp-formatting` reports
+**Symptom:** `/harness-anchor:cpp-init`, `cpp-static-analysis` or `cpp-formatting` reports
 `NOT_FOUND<TAB>clang-tidy<TAB>searched:PATH,vs-llvm,vs-cmake,versioned` for a tool
 that is definitely on the machine.
 
