@@ -36,6 +36,10 @@ use it.
 > *can* do is **recommend** the right one at the right moment (via hooks and the
 > session-start meta-skill). The "How it surfaces" line on each command tells you where that
 > nudge comes from.
+>
+> **Type the plugin prefix.** Claude Code namespaces plugin commands, so the full name of
+> `/verify` is `/harness-anchor:verify`. This manual uses the short names. The prefix matters
+> most for `/status` and `/verify`: on their own, those names run Claude Code's own commands.
 
 ---
 
@@ -217,8 +221,10 @@ updated) and suggests `git commit -m 'chore: refresh project index'`.
 
 **Arguments.** None.
 
-**Prerequisites.** A git repository (errors out otherwise). **Note:** this is the one command
-that needs **Node.js** (for `index-builder.mjs`); everything else is bash + git (+ a JSON engine: python3/python/py or node).
+**Prerequisites.** A git repository (errors out otherwise) and **Node.js** (for
+`index-builder.mjs`). `/session-end` also uses Node for archival, ledger validation and
+sorting, and reports or skips those steps without it. Everything else is bash + git, plus a
+JSON engine: python3/python/py or node.
 
 **Writes / side effects.** Writes `PROJECT-TOC.md`. Bootstraps it from the template if
 missing. Does **not** commit.

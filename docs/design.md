@@ -61,10 +61,12 @@ invariant, not a preference: no hook may emit `"permissionDecision": "deny"`,
 
 Every criterion starts false; the agent must produce a concrete evidence path
 (build log, test output, lint report) before a feature counts as done. That
-stance has a narrow mechanical enforcement point: `evidence: null` means `status`
-cannot be `pass`, and `feature_list.schema.json` rejects the pair. `done_criteria`
-itself is a list of statements rather than booleans — the default-false is the
-discipline, and the schema is the part that bites. Negative claims are bound the
+stance has one formal expression: under `feature_list.schema.json`,
+`evidence: null` means `status` cannot be `pass`. No hook or script runs that
+schema. An editor that follows the file's `$schema` key flags the pair, and so
+does an external validator; in a session, the refusal comes from the skills and
+from `/session-end`. `done_criteria` itself is a list of statements rather than
+booleans, so the default-false is a discipline. Negative claims are bound the
 same way: asserting something is absent requires the search scope actually
 covered and the date it was checked — an empty `command -v` proves nothing about
 installation. See `skills/anti-hallucination-gates/`.
@@ -105,9 +107,10 @@ mitigates "self-grading" leniency per Anthropic's March 2026 three-agent
 architecture.
 
 The same reasoning produces `coverage-analyst` (`/test-plan`) and
-`drift-analyst` (`/gc`). All three are read-only by frontmatter, not by
-convention: an evaluator that can edit the thing it is grading has an incentive
-to make the finding go away rather than report it.
+`drift-analyst` (`/gc`). None of the three is given the Write or Edit tool: an
+evaluator that can edit the thing it is grading has an incentive to make the
+finding go away rather than report it. They keep Bash, because they have to run
+checks and save logs, so the rest of that boundary rests on their instructions.
 
 ## Coverage analysis is post-implementation
 
@@ -189,7 +192,10 @@ code path that does not exist is not.
 Build system auto-detect (CMake/Meson/Make/Bazel), `compile_commands.json`-aware
 clang-tidy, sanitizer build templates.
 
-Gating is by detection, not by configuration: `scripts/cpp-detect.sh` decides,
-and the C/C++ skills carry a frontmatter trigger condition referencing the
-detected build system so they stay dormant in non-C/C++ projects. A user who
-never writes C++ should not pay for this in context budget or in false triggers.
+Two gates keep this out of other projects, and neither needs configuration.
+`scripts/cpp-detect.sh` sets the banner's project type, decides whether the
+meta-skill's C/C++ regions are injected, and makes `/cpp-init` and `/sanitize`
+refuse outright. It does not gate the skills, which Claude Code selects by
+description. Their gate is the description itself: each one scopes itself to
+C/C++ in its first 80 characters. A user who never writes C++ should not pay for
+this in context budget or in false triggers.
