@@ -20,7 +20,7 @@ bash scripts/lint.sh src/changed.cpp          # if /harness-anchor:cpp-init has 
 git diff -U0 main | clang-tidy-diff.py -p1 -path .build
 ```
 
-After each edit of a C/C++ file, a hook runs clang-tidy on it, if it is on PATH and `compile_commands.json` exists, and passes on what it finds.
+In a project with a `feature_list.json`, a hook runs clang-tidy after each edit of a C/C++ file and passes on what it finds. It needs clang-tidy on PATH, a `compile_commands.json`, and a file that is done in 5 seconds. If it says nothing, that does not mean that there is nothing.
 
 ## When the output cannot be trusted
 

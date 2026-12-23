@@ -81,7 +81,7 @@ state() {
 
     if [ ! -f "$root/.clang-format" ] && [ ! -f "$root/.clang-tidy" ] &&
        grep -qE '"is_cpp_project": *true' <<< "$(ha_within 2 bash "$PLUGIN_ROOT/scripts/cpp-detect.sh" --target "$root" 2>/dev/null)"; then
-        echo "C/C++:           no .clang-format and no .clang-tidy, /harness-anchor:cpp-init adds them"
+        echo "C/C++:           no .clang-format and no .clang-tidy. The user can add them with /harness-anchor:cpp-init"
     fi
 }
 

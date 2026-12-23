@@ -117,9 +117,7 @@ printf '%s' "$stop_input" | bash "$PLUGIN_ROOT/hooks/stop" >/dev/null 2>&1 || tr
 e=$(now_ms)
 report "stop" $((e - s))
 
-# ---- pre-compact (stdin = PreCompact event; writes the forensics marker) ----
-# A real transcript path is not needed: the hook stats whatever it is given and
-# records the size, so a missing file exercises the same code path.
+# ---- pre-compact (stdin = PreCompact event) ----
 pc_input=$(printf '{"session_id":"bench","transcript_path":"%s/transcript.jsonl","cwd":"%s","hook_event_name":"PreCompact","trigger":"auto"}' "$FIXTURE_DIR" "$FIXTURE_DIR")
 s=$(now_ms)
 ( cd "$FIXTURE_DIR" && printf '%s' "$pc_input" | bash "$PLUGIN_ROOT/hooks/pre-compact" >/dev/null 2>&1 ) || true

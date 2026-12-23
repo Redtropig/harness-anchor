@@ -5,7 +5,7 @@ allowed-tools: Bash, Read
 
 # /harness-anchor:status
 
-Show where the project stands. This reads and writes nothing.
+Show where the project stands. This changes nothing.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-report.sh" --target "$(pwd)"

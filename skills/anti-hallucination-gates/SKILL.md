@@ -13,7 +13,13 @@ Name what shows it: the command, its result, and where the output is.
 
 > Fixed in `a1b2c3d`. `npm test` passes, 47 of 47 (`.harness-anchor/tests-20261223T1402.log`).
 
-Output that has to outlast the session goes to `.harness-anchor/`, which git ignores: `npm test 2>&1 | tee .harness-anchor/tests-<time>.log`.
+Output that has to outlast the session goes to `.harness-anchor/`, which git ignores:
+
+```bash
+mkdir -p .harness-anchor; set -o pipefail; npm test 2>&1 | tee .harness-anchor/tests-<time>.log
+```
+
+Without `pipefail` the exit code is that of `tee`, and a run that failed looks like one that passed.
 
 Four things make evidence worthless, so check them before you rely on it:
 

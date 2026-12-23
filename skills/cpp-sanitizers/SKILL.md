@@ -23,6 +23,8 @@ ASan and UBSan go together in one build. TSan needs a build of its own.
 c++ -std=c++17 -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined src/*.cpp -o /tmp/asan-run
 ```
 
+For TSan the flag is `-fsanitize=thread`, for MSan `-fsanitize=memory`. MSVC has ASan alone, as `/fsanitize=address`.
+
 Which one: a crash or a wild address, ASan. Nonsense results, UBSan and then MSan. A failure that comes and goes, or a hang, TSan if there are threads and ASan if there are not.
 
 ## What a result means

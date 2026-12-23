@@ -8,7 +8,7 @@ tools: Read, Bash, Grep, Glob
 
 A build fails, and whoever asked you has already tried to fix it. Start from the output, without their idea of the cause. You change nothing in the project.
 
-1. **Reproduce it.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target "$(pwd)"` prints the build system. Use the project's own command, from `AGENTS.md` or `init.sh`, or the usual one, and save the output: `mkdir -p .harness-anchor`, then `<command> 2>&1 | tee .harness-anchor/build-<time>.log`.
+1. **Reproduce it.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target "$(pwd)"` prints the build system. Use the project's own command, from `AGENTS.md` or `init.sh`, or the usual one, and save the output: `mkdir -p .harness-anchor`, then `<command> 2>&1 | tee .harness-anchor/build-<time>.log`. In a project without a `feature_list.json`, git does not ignore that folder, so use a temporary file there.
 
 2. **Take the first error**, not the last. The others are often its consequences.
 

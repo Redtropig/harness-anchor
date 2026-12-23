@@ -11,9 +11,9 @@ Build with sanitizers, run the tests, and report what they found, with the log. 
 
 2. Choose: ASan and UBSan together, unless the symptom points to threads. Then TSan, in a build directory of its own.
 
-3. Run it, and save everything it prints to `.harness-anchor/sanitize-<which>-<time>.log`.
+3. Run it, and save everything it prints to `.harness-anchor/sanitize-<which>-<time>.log`; `mkdir -p .harness-anchor` first. A project without a `feature_list.json` does not have git ignore that folder, so there the log goes to a temporary file.
    - `scripts/sanitizer-build.sh` does it for ASan and UBSan with CMake.
-   - Without that script, build with the flags from the skill. Offer to add the script (`/harness-anchor:cpp-init`); do not add files on your own.
+   - Without that script, build with the flags from the skill. The user can add the script by typing `/harness-anchor:cpp-init`; do not add files on your own.
 
 4. Report:
 
@@ -22,7 +22,7 @@ Build with sanitizers, run the tests, and report what they found, with the log. 
 
    - Build: <command>, exit <n>
    - Tests: <command>, <n> passed, <m> failed
-   - Log: .harness-anchor/sanitize-<which>-<time>.log
+   - Log: <where it is>
 
    ### Findings
    - <kind> at <file:line>, with where the memory was allocated, freed and used

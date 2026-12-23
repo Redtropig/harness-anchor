@@ -56,7 +56,7 @@ fi
 
 # ---- find compile_commands.json ----
 compile_commands_path="null"
-for candidate in compile_commands.json .build/compile_commands.json build/compile_commands.json out/compile_commands.json; do
+for candidate in compile_commands.json .build/compile_commands.json build/compile_commands.json builddir/compile_commands.json out/compile_commands.json; do
     if [ -f "$candidate" ]; then
         compile_commands_path="\"$candidate\""
         break

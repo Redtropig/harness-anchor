@@ -1,13 +1,12 @@
-# cpp-sanitizers — Windows substitute tools
+# Sanitizers on Windows
 
-Operational companion to SKILL.md's availability matrix (the decision facts —
-what is unavailable, what works natively, the never-CLEAN rule — live there).
-This file is the substitute-tool playbook; preference order matters, and a
-refusal should always name a substitute.
+ASan works: `/fsanitize=address` with MSVC on x86 and x64, `-fsanitize=address` with Clang. MSVC's does not go together with `/RTC`, incremental linking or edit-and-continue, and debug configurations often turn these on ([Microsoft](https://learn.microsoft.com/cpp/sanitizers/asan-known-issues), looked up 2026-12-23).
 
-| Unavailable on Windows | Use instead (preference order) |
+| Missing | Use instead, best first |
 |---|---|
-| TSan (data races) | ① Run the TSan arm under **WSL2** or Linux CI (closest fidelity); ② **Intel Inspector** (oneAPI) for native data-race/deadlock detection |
-| LSan (leaks) | ① **MSVC CRT debug heap** (`_CrtSetDbgFlag(_CRTDBG_LEAK_CHECK_DF)` / `_CrtDumpMemoryLeaks` — ships with MSVC); ② **Dr. Memory**; ③ **UMDH** (Windows SDK); ④ WSL2/Linux-CI LSan |
-| UBSan under MSVC `cl.exe` | ① **clang-on-Windows** `-fsanitize=undefined` (partial set; MinGW or clang-cl); ② **MSVC `/RTC1`** runtime checks (narrower: uninit locals, stack corruption) |
-| Valgrind | ① **Dr. Memory**; ② **Application Verifier + PageHeap** (`gflags /p`) for heap/handle misuse |
+| TSan, for data races | The same tests under WSL2 or on Linux CI. No native tool is left to recommend: Intel has discontinued Inspector |
+| LSan, for leaks | MSVC's debug heap: `_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF \| _CRTDBG_LEAK_CHECK_DF)`. For a program you cannot change, UMDH from the Windows SDK. LSan under WSL2 or on Linux CI |
+| UBSan, with MSVC | Clang or clang-cl with `-fsanitize=undefined`. `/RTC1` finds a little of it: uninitialised locals, a damaged stack |
+| Valgrind | ASan. For a program you cannot rebuild, Application Verifier with page heap (`gflags /p`). Dr. Memory has [trouble on Windows 11](https://github.com/DynamoRIO/drmemory/issues/2573), as of December 2026 |
+
+If none of these ran, say that the check did not happen. That is not a clean result.
