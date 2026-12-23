@@ -99,6 +99,29 @@ make_shims "$ALLSHIM" python3 python py node
 ) || FAIL=$((FAIL+1))
 rm -rf "$SHIM" "$ALLSHIM"
 
+# ---- text outside ASCII: whole characters, whatever the locale ----
+# In a C locale bash counts bytes, and "结" is three of them. That is the default of Git
+# Bash, and of sessions that the desktop app starts.
+for loc in C en_US.UTF-8 C.UTF-8; do
+    cut=$(LC_ALL=$loc bash -c '. "$1"; ha_cut "$2" 5' _ "$LIB" 'a结算结算结算' 2>/dev/null)
+    expect_eq "ha_cut counts characters ($loc)" "$cut" "a结算结算"
+done
+expect_eq "ha_cut leaves short text alone" "$(ha_cut 'a结算' 3)" "a结算"
+if [ "$HA_JSON_ENGINE" != "none" ]; then
+    # PYTHONIOENCODING stands in for the code page that Python uses on Windows.
+    for enc in utf-8 cp1252 gbk; do
+        expect_eq "escape reads UTF-8 ($enc)" "$(printf '"%s"' "$(printf '结—' | PYTHONIOENCODING=$enc ha_json_escape)" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8"))' 2>/dev/null)" "结—"
+        expect_eq "field reads and writes UTF-8 ($enc)" "$(printf '{"a":{"b":"结—"}}' | PYTHONIOENCODING=$enc ha_json_field a.b)" "结—"
+        expect_eq "fields read and write UTF-8 ($enc)" "$(printf '{"a":"x","b":"结—"}' | PYTHONIOENCODING=$enc ha_json_fields a b | tail -1)" "结—"
+    done
+    [ -z "$HA_PY" ] || expect_eq "inline Python reads files as UTF-8, too" "$($HA_PY -c 'import sys; print(sys.flags.utf8_mode)')" "1"
+    printf '{ "features": [ {"id":"f","name":"结—","status":"in-progress"} ] }' > "$ROOT/zh.json"
+    expect_eq "the active feature's name is read as UTF-8" "$(PYTHONIOENCODING=cp1252 ha_flist_active "$ROOT/zh.json")" "f: 结—"
+    # Python would keep it as a lone surrogate, which is not valid Unicode.
+    broken=$(printf 'x\346\227' | LC_ALL=C ha_json_escape)
+    case "$broken" in *'\ud'[c-f]*) bad "half a character becomes a lone surrogate" "$broken" ;; *) ok "half a character does not become a lone surrogate" ;; esac
+fi
+
 # ---- mtime ----
 t=$(ha_mtime "$LIB")
 case "$t" in (*[!0-9]*|'') bad "ha_mtime numeric" "$t" ;; (*) ok "ha_mtime numeric" ;; esac

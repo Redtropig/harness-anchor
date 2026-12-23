@@ -12,7 +12,7 @@
 #
 # Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
-#   ha_json_valid, ha_flist_active, ha_mtime, ha_python.
+#   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_cut.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -62,14 +62,16 @@ ha_find_project_root() {
 
 # ---- engine detection (cached per process) ----
 ha_json_engine_init() {
+    # All our files are UTF-8, but on Windows Python reads and prints in the system's
+    # code page unless told otherwise: -X utf8.
     [ -n "${HA_JSON_ENGINE:-}" ] && return 0
     local out
-    if out=$(python3 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
-        HA_JSON_ENGINE="python3"; HA_PY="python3"
-    elif out=$(python -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
-        HA_JSON_ENGINE="python"; HA_PY="python"
-    elif out=$(py -3 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
-        HA_JSON_ENGINE="py"; HA_PY="py -3"
+    if out=$(python3 -X utf8 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
+        HA_JSON_ENGINE="python3"; HA_PY="python3 -X utf8"
+    elif out=$(python -X utf8 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
+        HA_JSON_ENGINE="python"; HA_PY="python -X utf8"
+    elif out=$(py -3 -X utf8 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
+        HA_JSON_ENGINE="py"; HA_PY="py -3 -X utf8"
     elif out=$(node -e 'console.log(1)' 2>/dev/null) && [ "$out" = "1" ]; then
         HA_JSON_ENGINE="node"; HA_PY=""
     else
@@ -111,13 +113,13 @@ ha_json_field() {
             out=$(printf '%s' "$data" | $HA_PY -c '
 import json, sys
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     for part in sys.argv[1].split("."):
         d = d.get(part) if isinstance(d, dict) else None
     if isinstance(d, bool):
-        print("true" if d else "false")
-    elif isinstance(d, (str, int, float)):
-        print(d)
+        d = "true" if d else "false"
+    if isinstance(d, (str, int, float)):
+        sys.stdout.buffer.write((str(d) + "\n").encode("utf-8", "replace"))
 except Exception:
     pass' "$field" 2>/dev/null || true) ;;
         node)
@@ -148,7 +150,7 @@ ha_json_fields() {
             out=$(printf '%s' "$data" | $HA_PY -c '
 import json, sys
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
 except Exception:
     sys.exit(0)
 for path in sys.argv[1:]:
@@ -156,11 +158,10 @@ for path in sys.argv[1:]:
     for part in path.split("."):
         v = v.get(part) if isinstance(v, dict) else None
     if isinstance(v, bool):
-        print("true" if v else "false")
-    elif isinstance(v, (str, int, float)):
-        print(v)
-    else:
-        print("")' "$@" 2>/dev/null || true) ;;
+        v = "true" if v else "false"
+    elif not isinstance(v, (str, int, float)):
+        v = ""
+    sys.stdout.buffer.write((str(v) + "\n").encode("utf-8", "replace"))' "$@" 2>/dev/null || true) ;;
         node)
             out=$(printf '%s' "$data" | node -e '
 let d;
@@ -192,14 +193,15 @@ process.stdout.write(lines.join("\n") + "\n");
 ha_json_escape() {
     # Raw string on stdin → JSON-escaped (no outer quotes). O(n) via engine;
     # pure-bash fallback is the pre-v0.13 escaper (quadratic on huge payloads —
-    # acceptable last resort, same as pre-v0.10 behavior).
+    # acceptable last resort, same as pre-v0.10 behavior). Bytes that are not UTF-8
+    # become U+FFFD, so that the result is valid Unicode.
     local data out="" s
     data=$(cat 2>/dev/null || true)
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
-            out=$(printf '%s' "$data" | $HA_PY -c 'import json,sys; sys.stdout.write(json.dumps(sys.stdin.read())[1:-1])' 2>/dev/null || true) ;;
+            out=$(printf '%s' "$data" | $HA_PY -c 'import json,sys; sys.stdout.write(json.dumps(sys.stdin.buffer.read().decode("utf-8","replace"))[1:-1])' 2>/dev/null || true) ;;
         node)
             out=$(printf '%s' "$data" | node -e 'const s=require("fs").readFileSync(0,"utf8");process.stdout.write(JSON.stringify(s).slice(1,-1));' 2>/dev/null || true) ;;
     esac
@@ -223,7 +225,7 @@ ha_json_valid() {
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
-            printf '%s' "$data" | $HA_PY -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null ;;
+            printf '%s' "$data" | $HA_PY -c 'import json,sys; json.loads(sys.stdin.buffer.read())' 2>/dev/null ;;
         node)
             printf '%s' "$data" | node -e 'JSON.parse(require("fs").readFileSync(0,"utf8"))' 2>/dev/null ;;
         *)  return 2 ;;
@@ -243,14 +245,14 @@ ha_flist_active() {
             $HA_PY - "$1" <<'PY' 2>/dev/null || true
 import json, sys
 try:
-    with open(sys.argv[1]) as f:
+    with open(sys.argv[1], encoding='utf-8-sig') as f:
         d = json.load(f)
+    line = "(no in-progress feature)"
     for feat in d.get('features', []):
         if feat.get('status') == 'in-progress':
-            print("%s: %s" % (feat.get('id', '?'), feat.get('name', '')))
+            line = "%s: %s" % (feat.get('id', '?'), feat.get('name', ''))
             break
-    else:
-        print("(no in-progress feature)")
+    sys.stdout.buffer.write((line + "\n").encode('utf-8', 'replace'))
 except Exception:
     pass
 PY
@@ -271,4 +273,23 @@ console.log(hit === null ? "(no in-progress feature)" : hit);
 
 ha_mtime() {
     stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
+}
+
+ha_cut() {
+    # $1 = text, $2 = length → at most that many characters of it. In a C locale bash
+    # counts and cuts bytes, and that is the default of Git Bash and of sessions that the
+    # desktop app starts, so look for a UTF-8 locale first. Without one, iconv -c removes
+    # what the cut has left of its last character.
+    (
+        probe="结" cut="" whole=""
+        for l in "${LC_ALL:-}" C.UTF-8 en_US.UTF-8; do
+            LC_ALL="$l"
+            [ "${#probe}" -ne 1 ] || break
+        done
+        cut="${1:0:$2}"
+        if [ "${#probe}" -ne 1 ] && [ "${#cut}" -lt "${#1}" ]; then
+            whole=$(printf '%s' "$cut" | iconv -c -f UTF-8 -t UTF-8)
+        fi
+        printf '%s' "${whole:-$cut}"
+    ) 2>/dev/null
 }

@@ -531,7 +531,7 @@ if (Object.keys(dups).length) {
                     elif [ -n "$tidy_out" ]; then
                         # Truncate to ~1500 chars to stay under hook budget
                         if [ "${#tidy_out}" -gt 1500 ]; then
-                            tidy_out="${tidy_out:0:1500}
+                            tidy_out="$(ha_cut "$tidy_out" 1500)
 ... (truncated; run clang-tidy directly for full output)"
                         fi
                         warnings+=("clang-tidy on $(basename "$file_path"):
