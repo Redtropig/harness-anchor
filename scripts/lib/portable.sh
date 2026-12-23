@@ -12,7 +12,8 @@
 #
 # Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
-#   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_cut.
+#   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
+#   ha_cut.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -36,6 +37,11 @@ ha_platform_init() {
         *)      : "${HA_OS:=linux}" ;;
     esac
     export HA_OS
+    # A hook ($1 = hook) looks at the user's repository, it does not work in it: no lock
+    # that a git command of the user's could run into, and no fetching of objects that a
+    # partial clone has left out. A script may run a program of the user's, which must
+    # not get such settings from us.
+    [ "${1:-}" != hook ] || export GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
 }
 
 ha_normalize_path() {
@@ -273,6 +279,37 @@ console.log(hit === null ? "(no in-progress feature)" : hit);
 
 ha_mtime() {
     stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
+}
+
+ha_code_state() {
+    # $1 = a directory in a repository → a checksum that changes whenever a file git can
+    # see has changed, tracked or not, whoever changed it: the name, permissions, size
+    # and time of each. No file is read, so neither its size nor a filter such as git-lfs
+    # matters, and the repository stays as it was. The price: a file rewritten with the
+    # same content counts as changed. Files git ignores do not count, nor do this
+    # plugin's runtime files.
+    # Empty when there is no telling: outside git, with more than 10,000 files, or with
+    # another repository inside this one, such as a submodule, because git does not look
+    # into that. Nor is a home directory that is a repository worth the walk.
+    local top=""
+    top=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || return 0
+    [ ! "$top" -ef "${HOME:-}" ] || return 0
+    (
+        cd "$top" || exit 0
+        tmp=$(mktemp -d) || exit 0
+        trap 'rm -rf "$tmp"' EXIT
+        git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard \
+            -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' > "$tmp/names" || exit 0
+        [ "$(tr -dc '\0' < "$tmp/names" | wc -c)" -le "${HA_MAX_FILES:-10000}" ] || exit 0
+        if stat -c %s . >/dev/null; then stat=(stat -c '%f %s %y %n'); else stat=(stat -f '%p %z %Fm %N'); fi
+        xargs -0 "${stat[@]}" -- < "$tmp/names" > "$tmp/facts" 2>&1   # an error for a deleted file
+        # The first number tells what it is. One that starts with 4 is a directory, and
+        # git lists a directory only if it is a repository of its own.
+        ! grep -q '^4' "$tmp/facts" || exit 0
+        state=$(LC_ALL=C sort "$tmp/facts" | cksum)
+        rm -rf "$tmp"
+        printf '%s\n' "$state"
+    ) 2>/dev/null
 }
 
 ha_cut() {

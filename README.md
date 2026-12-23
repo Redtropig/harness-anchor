@@ -195,12 +195,13 @@ report, and leave the changes to the agent that called them.
 |---|---|---|
 | `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
 | `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
-| `PostToolUse` | Flags repeated identical calls, error streaks, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
+| `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
+| `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
 | `PreCompact` | Records the branch, uncommitted files and handoff age for the notice after compaction. Warns if the handoff is stale | You |
 | `Stop` | Reminds you of an open feature, or a stale progress or handoff file | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The
-other four look for that file and stay silent without it.
+others look for that file and stay silent without it.
 
 Every hook also stays silent when a tool it needs is missing. A hook that runs
 longer than 5 seconds is stopped, emits nothing and exits 0.

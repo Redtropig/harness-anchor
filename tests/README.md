@@ -6,7 +6,7 @@ Test layers, in order of cost:
 |---|---|---|---|
 | `scripts/validate-anchor.sh` | Plugin self-consistency: file structure, JSON validity, skill/agent/command frontmatter (incl. `allowed-tools` shape), hook output shape | <1s | No |
 | `tests/unit/` | **Script unit tests**: `index-builder` summary extraction (every comment marker + truncation + `## Decisions` preservation + binary/lockfile skip) and **`## Directory map`**, `toc-freshness` status branches, `feature_list.schema.json` enforcement + **fixture id-uniqueness**, **`feature-list-sort` actionable-first reorder** (idempotent + lossless), **`feature-list-validate` id-uniqueness** (default + `--check` + read-only), **`progress-prepend` newest-first insert**, **C/C++ tool discovery**, **doc-drift symbol scan**, **mandated negative-capability phrasing**, **full command names in shipped text**, **`doc-align` marker integrity** (sha resolves, is an ancestor of HEAD, agrees with the abbreviated form) | ~65-75s (measured, all 20) | No |
-| `tests/hook-contracts/` | Hook **contract**: given synthetic stdin, hook produces expected JSON | <5s each, except the two watchdog tests that deliberately wait one out (`session-start-timeout` ~6s, `stop-prompt-timeout` ~11s) | No |
+| `tests/hook-contracts/` | Hook **contract**: given synthetic stdin, hook produces expected JSON | <5s each, except the two watchdog tests that deliberately wait one out (`session-start-timeout` and `stop-prompt-timeout`, ~6s each) | No |
 | `tests/bench/` | Hook **timing**: wall-clock per hook vs. the 5s budget (invariant #7), plus a coverage guard that fails if a hook on disk is not benchmarked | <20s | No |
 | `tests/cpp-detection/` | **Build system detection**: `cpp-detect.sh` identifies CMake/Meson/Make/Bazel, plus a negative `non-cpp-fixture` → `is_cpp_project:false` (invariant #5) | <1s | No |
 | `tests/skill-triggering/check-coverage.sh` | **Coverage guard**: every sibling skill has a triggering case registered (structural) | <1s | No |
@@ -44,14 +44,15 @@ hook as a prefix, so the current set for any hook is
 | Hook | Covered behaviour |
 |---|---|
 | SessionStart | Valid JSON with the state block, and valid JSON even in a non-anchored dir; the compact-caution line; meta-skill slimming (frontmatter stripped, cpp-only / os-region gating); the state-budget sentinel; honest degradation with no JSON engine; the R1 watchdog capping at ~5s with no truncated output |
-| PostToolUse | Regression warning on a pass-feature edit and silence in a non-anchored dir; the pulse fast lane (duplicate-call, error-streak, cooldown); the action-side scope-expansion warn; the durable-memory flush sentinel; clang-tidy parse fidelity; Windows path normalization |
+| PostToolUse | Regression warning on a pass-feature edit and silence in a non-anchored dir; the pulse fast lane (duplicate-call, cooldown); the action-side scope-expansion warn; the durable-memory flush sentinel; clang-tidy parse fidelity; Windows path normalization |
+| PostToolUseFailure | The third identical failure with the files in the same state is pointed out once; a change to them by any tool starts the count again; the same result with Python, Node and neither; interrupted calls, subagents, and projects outside git |
 | UserPromptSubmit | Scope-jump keyword plus an active feature triggers the warning; so does "also" as the opening word, but not lookalikes such as `alsoft.conf`; a benign prompt stays silent; the R1 watchdog under a wedged JSON engine |
 | Stop | In-progress feature reminder; silence in a non-anchored dir; the R1 watchdog under a wedged JSON engine |
 | PreCompact | Forensics marker written with every field; overwritten on a second compaction; trigger recorded verbatim; the uncommitted count leaving out the plugin's own files; the stale-handoff `systemMessage` |
 
 Two of these deliberately take longer than the rest: `session-start-timeout.sh`
 and `stop-prompt-timeout.sh` each wedge a dependency and wait out the 5s
-watchdog, so they cost ~6s and ~11s. That is the measurement, not a slow test.
+watchdog, so they cost ~6s each. That is the measurement, not a slow test.
 
 ## Skill triggering (needs Claude CLI)
 

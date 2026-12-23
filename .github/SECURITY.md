@@ -14,10 +14,13 @@ the steps that reproduce the problem.
 
 The hooks run automatically, so here is what they do:
 
-- **Network.** The hooks and scripts make no network calls.
+- **Network.** The hooks make no network calls. The scripts make none either,
+  except that git may fetch what a partial clone has left out.
 - **Reads.** The event data Claude Code passes to a hook, the project's state
   and build files, `git` output, and the size of the session transcript, not its
-  contents.
+  contents. After a failed tool call, also the names, sizes and modification
+  times of the repository's files, to tell whether anything changed since the
+  last failure.
 - **Writes.** Temporary files, plus `.harness-anchor/` inside a project that has
   a `feature_list.json`.
 - **Programs.** `git`, standard Unix tools, a Python or Node interpreter for

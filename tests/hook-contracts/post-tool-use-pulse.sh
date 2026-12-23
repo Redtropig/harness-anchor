@@ -2,9 +2,9 @@
 # Contract test for hooks/post-tool-use — pulse fast lane (v0.15.0).
 #
 # Covers: duplicate-call nudge (3x identical -> fires; 2x / varied input -> silent),
-# error-streak nudge, post-nudge cooldown, malformed stdin, unanchored cwd,
-# non-Edit tools bypassing the slow lane. Tasks 2-3 append watermark + selfcheck
-# scenarios at the marker near the bottom.
+# post-nudge cooldown, malformed stdin, unanchored cwd, non-Edit tools bypassing the
+# slow lane, the watermarks and the selfcheck. Failed calls fire another event: see
+# post-tool-use-failure.sh.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -73,13 +73,6 @@ mkev Bash s-var '{"command":"a"}' '{"stdout":"x"}' | run_hook >/dev/null
 mkev Bash s-var '{"command":"a"}' '{"stdout":"x"}' | run_hook >/dev/null
 ov=$(mkev Bash s-var '{"command":"b"}' '{"stdout":"x"}' | run_hook)
 assert_silent "varied 3rd" "$ov"
-
-echo ""
-echo "=== error streak: 3x same tool with is_error:true (inputs differ) ==="
-mkev Bash s-err '{"command":"x1"}' '{"is_error":true,"stderr":"boom"}' | run_hook >/dev/null
-mkev Bash s-err '{"command":"x2"}' '{"is_error":true,"stderr":"boom"}' | run_hook >/dev/null
-oe=$(mkev Bash s-err '{"command":"x3"}' '{"is_error":true,"stderr":"boom"}' | run_hook)
-assert_contains "failed 3x in a row" "$oe"
 
 echo ""
 echo "=== non-Edit tool never reaches the slow lane (no regression-warn) ==="

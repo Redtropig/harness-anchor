@@ -99,6 +99,11 @@ make_shims "$ALLSHIM" python3 python py node
 ) || FAIL=$((FAIL+1))
 rm -rf "$SHIM" "$ALLSHIM"
 
+# ---- settings: what our commands need must not reach a program of the user's ----
+settings() { env -i PATH="$PATH" bash -c '. "$1"; ha_platform_init $2; env | grep -E "^(PYTHON|GIT_)" | sort | tr "\n" " "' _ "$LIB" "$1"; }
+expect_eq "a script leaves the environment alone" "$(settings '')" ""
+expect_eq "a hook takes no lock and fetches nothing" "$(settings hook)" "GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 "
+
 # ---- text outside ASCII: whole characters, whatever the locale ----
 # In a C locale bash counts bytes, and "结" is three of them. That is the default of Git
 # Bash, and of sessions that the desktop app starts.
@@ -125,6 +130,55 @@ fi
 # ---- mtime ----
 t=$(ha_mtime "$LIB")
 case "$t" in (*[!0-9]*|'') bad "ha_mtime numeric" "$t" ;; (*) ok "ha_mtime numeric" ;; esac
+
+# ---- ha_code_state: has any file changed since the last look? ----
+# A stand-in for mktemp shows what is created: the one of macOS ignores TMPDIR.
+mkdir "$ROOT/tmp" "$ROOT/bin"
+printf '#!/bin/sh\nexec "%s" -d "%s/tmp/XXXXXX"\n' "$(command -v mktemp)" "$ROOT" > "$ROOT/bin/mktemp"; chmod +x "$ROOT/bin/mktemp"
+G="$ROOT/tree"; mkdir -p "$G/src"
+g() { git -C "$G" -c user.name=t -c user.email=t@e.com "$@"; }
+state() { PATH="$ROOT/bin:$PATH" ha_code_state "$G"; }
+prev=""
+differs() { local now; now=$(state); if [ -n "$now" ] && [ "$now" != "$prev" ]; then ok "$1"; else bad "$1" "$now"; fi; prev=$now; }
+same()    { local now; now=$(state); if [ -n "$now" ] && [ "$now" = "$prev" ]; then ok "$1"; else bad "$1" "$now"; fi; prev=$now; }
+g init -q; printf 'one\n' > "$G/src/a.c"; printf '*.log\n' > "$G/.gitignore"
+differs "before the first commit"
+g add -A; same "staging changes no file"; g commit -qm base; same "nor does committing"
+printf 'two\n' > "$G/src/a.c";    differs "an edit"
+printf 'six\n' > "$G/src/a.c";    differs "an edit that keeps the size"
+printf 'new\n' > "$G/src/b 新.c"; differs "a new file"
+printf 'nEw\n' > "$G/src/b 新.c"; differs "an edit of a file git does not track yet"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) : ;; *) chmod +x "$G/src/b 新.c"; differs "a change of permissions" ;; esac
+chmod 000 "$G/src/b 新.c"; prev=$(state); printf 'ten\n' > "$G/src/a.c"; differs "an edit next to a file that cannot be read"; chmod 644 "$G/src/b 新.c"
+rm "$G/src/b 新.c"; prev=$(state); rm "$G/src/a.c"; differs "a deletion"
+g checkout -q -- src/a.c; g add -A; prev=$(state)
+printf 'x\n' > "$G/debug.log"; mkdir -p "$G/.harness-anchor" "$G/sub/.harness-anchor"
+printf 'x\n' > "$G/.harness-anchor/pulse-1.tsv"; printf 'x\n' > "$G/sub/.harness-anchor/pulse-1.tsv"
+same "ignored files and our own logs"
+printf 'x\n' > "$G/src/c.c"; prev=$(state)
+if [ "$(ha_code_state "$G/src")" = "$prev" ]; then ok "asked from a subdirectory"; else bad "asked from a subdirectory"; fi
+if ln -s . "$G/self" 2>/dev/null && [ -L "$G/self" ]; then differs "a link back to the repository itself"; rm "$G/self"; else rm -rf "$G/self"; fi
+
+# It asks for names and facts and reads no file: a filter such as git-lfs must not run,
+# also right after a checkout, and the repository stays as it was.
+printf '*.bin filter=probe\n' > "$G/.gitattributes"; printf 'b\n' > "$G/d.bin"; g add -A; g commit -qm bin
+g config filter.probe.clean "sh -c 'touch \"$ROOT/filter-ran\"; cat'"; rm "$G/d.bin"; g checkout -q -- d.bin
+cp "$G/.git/index" "$ROOT/index-before"; objects=$(find "$G/.git" -type f | wc -l); prev=$(state)
+printf 'changed\n' > "$G/d.bin"; differs "a file with a filter"
+if [ -e "$ROOT/filter-ran" ]; then bad "the filter ran"; else ok "without running the filter"; fi
+if cmp -s "$ROOT/index-before" "$G/.git/index"; then ok "the user's index is left alone"; else bad "the user's index is left alone"; fi
+expect_eq "nothing is written to the repository" "$(find "$G/.git" -type f | wc -l)" "$objects"
+
+# Where it cannot see everything, it says so by saying nothing.
+expect_eq "no telling outside git" "$(ha_code_state "$ROOT/proj")" ""
+expect_eq "no telling with too many files" "$(HA_MAX_FILES=3 ha_code_state "$G")" ""
+expect_eq "no telling if the home directory is the repository" "$(HOME="$G" ha_code_state "$G/src")" ""
+mkdir "$ROOT/lib"; echo l > "$ROOT/lib/l.c"
+git -C "$ROOT/lib" init -q; git -C "$ROOT/lib" add -A; git -C "$ROOT/lib" -c user.name=t -c user.email=t@e.com commit -qm l
+cp -R "$ROOT/lib" "$G/nested"; expect_eq "no telling with another repository inside" "$(state)" ""; rm -rf "$G/nested"
+g -c protocol.file.allow=always submodule --quiet add "$ROOT/lib" vendored >/dev/null 2>&1; g commit -qm sub
+expect_eq "nor with a submodule" "$(state)" ""
+expect_eq "no temporary files stay behind" "$(ls "$ROOT/tmp")" ""
 
 echo ""; echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

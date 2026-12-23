@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# PostToolUseFailure hook for harness-anchor. Warn-only: at most one sentence for the
+# agent, never a block.
+#
+# When the same call fails for the third time with the project's files in the same state,
+# it says so, once. This is a hook and not a skill because an agent that is repeating
+# itself is not about to load one.
+#
+# Observation point (CLAUDE.md hook rule 5):
+#   Y (failure surface): the agent keeps retrying something that cannot work.
+#   X (observed signal): failed calls, compared by tool, directory and input, and the
+#     state of the files (ha_code_state), in .harness-anchor/fail-<session>[-<agent>].tsv.
+#   Coverage: X ⊉ Y. Residual blind spots (silence is NOT proof of progress):
+#     - a call Claude Code turns down before running it, such as an Edit whose
+#       old_string is not in the file: no hook event fires for it;
+#     - retries that vary the input a little each time;
+#     - a command that writes a file git does not ignore, such as a log of its own:
+#       the files are then never in the same state twice;
+#     - a change that git ignores, or that lies outside the repository, counts as none;
+#     - where the state of the files is unknown, nothing is said: outside git, with more
+#       than 10,000 files, or with another repository inside, such as a submodule;
+#     - without python and node, a command counts as new when its description is worded
+#       anew.
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck disable=SC1091
+. "${SCRIPT_DIR}/../scripts/lib/portable.sh" 2>/dev/null || exit 0
+ha_platform_init hook
+
+REPEATS=3
+
+# ---- Read stdin BEFORE backgrounding (bounded 1s; same hazard class as peers) ----
+HOOK_STDIN=""
+if [ ! -t 0 ]; then
+    IFS= read -r -d '' -t 1 HOOK_STDIN || true
+fi
+
+# session, agent, directory, tool and "interrupted" on a line each, and then the input on
+# one line, with its fields in a fixed order. The description of a shell command is left
+# out, because the agent words it anew each time.
+call_facts() {
+    ha_json_engine_init
+    case "$HA_JSON_ENGINE" in
+        python3|python|py)
+            # shellcheck disable=SC2086
+            printf '%s' "$HOOK_STDIN" | $HA_PY -c '
+import json, sys
+d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+i = d.get("tool_input")
+if isinstance(i, dict) and d.get("tool_name") in ("Bash", "PowerShell"):
+    i.pop("description", None)
+lines = [d.get(k) or "" for k in ("session_id", "agent_id", "cwd", "tool_name", "is_interrupt")]
+lines.append(json.dumps(i, sort_keys=True))
+sys.stdout.buffer.write("".join(str(l).replace("\n", " ") + "\n" for l in lines).encode("utf-8", "replace"))' ;;
+        node)
+            printf '%s' "$HOOK_STDIN" | node -e '
+const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const i = d.tool_input;
+if (i && typeof i === "object" && ["Bash", "PowerShell"].includes(d.tool_name)) delete i.description;
+const fixed = (v) => Array.isArray(v) ? v.map(fixed) : v && typeof v === "object" ? Object.keys(v).sort().map((k) => [k, fixed(v[k])]) : v;
+const lines = ["session_id", "agent_id", "cwd", "tool_name", "is_interrupt"].map((k) => String(d[k] || "").replace(/\n/g, " "));
+process.stdout.write(lines.concat(JSON.stringify(fixed(i))).join("\n") + "\n");' ;;
+        *)
+            ha_json_fields session_id agent_id cwd tool_name is_interrupt <<< "$HOOK_STDIN"
+            printf '%s\n' "$HOOK_STDIN" | awk '{
+                i = index($0, "\"tool_input\":"); s = substr($0, i + 13); j = index(s, ",\"tool_use_id\":")
+                if (i > 0) print (j > 0 ? substr(s, 1, j - 1) : s); exit }' ;;
+    esac 2>/dev/null
+}
+
+main() {
+    [ -n "$HOOK_STDIN" ] || return 0
+    local session="" agent="" cwd="" tool="" interrupted="" input="" root="" state="" dir="" log="" call="" n=""
+
+    {
+        IFS= read -r session; IFS= read -r agent; IFS= read -r cwd; IFS= read -r tool
+        IFS= read -r interrupted; IFS= read -r input
+    } < <(call_facts)
+    session="${session//[^A-Za-z0-9._-]/}"; agent="${agent//[^A-Za-z0-9._-]/}"; tool="${tool//[^A-Za-z0-9_-]/}"
+    case "$interrupted" in [Tt]rue) return 0 ;; esac
+    [ -n "$session" ] && [ -n "$cwd" ] && [ -n "$tool" ] && [ -n "$input" ] || return 0
+    root=$(ha_find_project_root "$cwd") || return 0
+    state=$(ha_code_state "$root")
+    [ -n "$state" ] || return 0
+
+    dir="$root/.harness-anchor"
+    log="$dir/fail-$session${agent:+-$agent}.tsv"
+    mkdir -p "$dir" 2>/dev/null || return 0
+    [ -f "$log" ] || find "$dir" -maxdepth 1 -name 'fail-*' -mtime +7 -exec rm -f {} \; 2>/dev/null
+    call=$(printf '%s\n%s\n%s' "$tool" "$cwd" "$input" | cksum)
+    printf '%s\t%s\t%s\n' "$call" "$state" "$tool" >> "$log" 2>/dev/null || return 0
+
+    # How often has this call failed since the files last changed? Exactly the third time
+    # is worth a word: after that it has been said.
+    n=$(awk -F'\t' -v call="$call" -v state="$state" '
+        $1 == call { n = ($2 == state ? n + 1 : 0) } END { print n + 0 }' "$log" 2>/dev/null)
+    [ "$n" = "$REPEATS" ] || return 0
+    printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PostToolUseFailure",\n    "additionalContext": "<harness-anchor PostToolUseFailure>\\nThis %s call has failed %s times with the same input, and the files git can see were in the same state each time.\\n</harness-anchor PostToolUseFailure>"\n  }\n}\n' "$tool" "$REPEATS"
+}
+
+# ---- R1: Total watchdog (5s cap, tempfile-guarded; same pattern as peers) ----
+OUTPUT_FILE=$(mktemp)
+main > "$OUTPUT_FILE" 2>/dev/null &
+main_pid=$!
+
+( sleep 5; kill -9 $main_pid 2>/dev/null ) >/dev/null 2>&1 &
+watchdog_pid=$!
+
+wait $main_pid 2>/dev/null
+main_rc=$?
+kill -9 $watchdog_pid 2>/dev/null
+wait $watchdog_pid 2>/dev/null
+
+if [ "$main_rc" -eq 0 ] && [ -f "$OUTPUT_FILE" ] && [ -s "$OUTPUT_FILE" ]; then
+    cat "$OUTPUT_FILE"
+fi
+rm -f "$OUTPUT_FILE" 2>/dev/null
+
+exit 0

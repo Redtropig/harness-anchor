@@ -217,9 +217,18 @@ malformed or off-taxonomy markers at authoring time.
 ## 13. Pulse nudges: what they mean, how to tune or silence them
 
 Since v0.15.0 the PostToolUse hook watches every tool call (the "pulse"):
-`Pulse: '<tool>' called 3x with identical input` / `failed 3x in a row` /
-`Context is filling` / `Context is heavily filled` / `Pulse checkpoint: ...`.
+`Pulse: '<tool>' called 3x with identical input` / `Context is filling` /
+`Context is heavily filled` / `Pulse checkpoint: ...`.
 All warn-only additionalContext — nothing is ever blocked.
+
+Failed calls are a separate event and have their own hook,
+`hooks/post-tool-use-failure`: `This <tool> call has failed 3 times with the same
+input, and the files git can see were in the same state each time.` It is said once
+until a file changes. The hook compares names, sizes and times, and reads no file. It
+says nothing where it cannot see everything: outside git, with more than 10,000 files,
+or with another repository inside, such as a submodule. Before v0.18.2 the plugin
+looked for failures in PostToolUse, which Claude Code fires for successful calls only,
+so this warning never appeared.
 
 State lives in `.harness-anchor/pulse-<session>[-<agent>].tsv` (+ one-shot
 markers; subagent streams get their own window via `agent_id`) inside
@@ -228,11 +237,12 @@ adds that rule since v0.18.1. For a project anchored earlier, add
 `.harness-anchor/` to its `.gitignore` yourself, and run
 `git rm -r --cached .harness-anchor` if logs were already committed: a rule does
 not untrack them. Silence is NOT proof of health:
-only exact-input repeats, prefix-detectable errors, transcript byte watermarks,
-and the cadence checkpoint are observed (full blind-spot list in the hook header).
+only exact-input repeats, transcript byte watermarks and the cadence checkpoint are
+observed, plus exact-input failures (`fail-<session>[-<agent>].tsv`). The full
+blind-spot lists are in the two hook headers.
 
 Tuning: constants at the top of `hooks/post-tool-use` — `PULSE_DUP_N`,
-`PULSE_ERR_N`, `PULSE_COOLDOWN`, `PULSE_SELFCHECK_EVERY` (env-overridable),
+`PULSE_COOLDOWN`, `PULSE_SELFCHECK_EVERY` (env-overridable),
 `FLUSH_THRESHOLD_BYTES`, `RESET_THRESHOLD_BYTES`. Reset a session's pulse state:
 delete `.harness-anchor/pulse-<session>.*` and the session's
 `flush-warned-*` / `reset-advised-*` markers. A misfire costs one context line;
