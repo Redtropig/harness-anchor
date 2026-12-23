@@ -17,8 +17,8 @@
  * Modes:
  *   node feature-list-validate.mjs [path]
  *       Validate the whole file. Exit 0 if nothing is wrong; exit 3 + one line per kind
- *       of problem: duplicate ids, an unknown status, a "pass" without evidence, criteria
- *       that no check shows, evidence files that do not exist; exit 1 on missing file /
+ *       of problem: duplicate ids, an unknown status, a "blocked" that does not say what it
+ *       waits for, a "pass" without evidence, criteria that no check shows, evidence files that do not exist; exit 1 on missing file /
  *       invalid JSON. Ids in a sibling feature_archive.json are part of the namespace
  *       (hot∩archive collision ⇒ exit 3; corrupt archive ⇒ exit 1).
  *       Exit 0 can still print a line, about what cannot be settled here: a log may be
@@ -47,7 +47,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
-import { artifactsOf, byHand, checksOf, criteriaOf, cut, doubts, gaps, isThere, named, showing, unshown } from './lib/evidence.mjs';
+import { artifactsOf, byHand, checksOf, criteriaOf, cut, doubts, gaps, isText, isThere, named, showing, unshown } from './lib/evidence.mjs';
 import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
 
@@ -191,6 +191,12 @@ if (strange.size > 0) {
     bad = true;
 }
 
+const waiting = entries.filter((f) => f.status === 'blocked' && !isText(f.blockedReason));
+if (waiting.length > 0) {
+    console.log(`Blocked, and nothing says what for: ${waiting.map((f) => `'${f.id}'`).join(', ')}. That belongs into its "blockedReason".`);
+    bad = true;
+}
+
 // No fetching: in a partial clone git would go and ask the server for an unknown commit.
 const env = { ...process.env, GIT_NO_LAZY_FETCH: '1' };
 const git = (input, ...args) => spawnSync('git', ['-C', root, ...args], { input, env, encoding: 'utf8' });
@@ -221,7 +227,7 @@ if (isEdit) {
     for (const f of passed) {
         const [commit] = unknown.get(f.id) ?? [];
         const against = isNew(f)
-            ? [...gaps(f, checksOf(f).length > 0), ...doubts(f, root, files, now), ...(/^[0-9a-f]{7,64}$/i.test(commit) ? [`there is no commit ${commit}`] : [])]
+            ? [...gaps(f, true), ...doubts(f, root, files, now), ...(/^[0-9a-f]{7,64}$/i.test(commit) ? [`there is no commit ${commit}`] : [])]
             : gaps(f).filter((gap) => !gaps(was(f)).includes(gap));
         if (against.length === 0) continue;
         console.log(`'${f.id}' is marked pass, but:\n${against.map((reason) => `- ${reason}`).join('\n')}`);

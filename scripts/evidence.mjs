@@ -25,7 +25,8 @@
  *        not changed since. Otherwise it says what is missing, and changes nothing.
  *   show [--feature <id>]
  *        Prints what there is for each criterion, for the features that are in-progress and
- *        those that have passed since session-handoff.md was written.
+ *        those that have passed since session-handoff.md was written, and what the blocked
+ *        ones wait for.
  *   goal [--feature <id>]
  *        Prints a line for Claude Code's /goal, which keeps a session at work until a second
  *        model finds that the condition is met.
@@ -48,7 +49,7 @@ import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-    byHand, checksOf, criteria, criteriaOf, cut, doubts, gaps, numbersOf, outdated, scopeOf, showing, unshown, whatChanged,
+    byHand, checksOf, criteria, criteriaOf, cut, doubts, gaps, isText, named, numbersOf, outdated, scopeOf, showing, unshown, whatChanged,
 } from './lib/evidence.mjs';
 import { changes, codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
@@ -169,7 +170,7 @@ function enter(feature, { feature: id, asked, before, ...check }, now = check.fi
     };
     const replaced = earlier?.note !== undefined && earlier.note !== check.note ? `, in place of "${cut(String(earlier.note), 200)}"` : '';
     const isComplete = feature.status !== 'pass' && !unshown(feature).length && !outdated(feature, now).length;
-    say(`entered for '${feature.id}', ${criteria(shows)}${replaced}${isComplete ? '. Every criterion has evidence, so `pass` can mark it' : ''}`);
+    say(`entered for '${feature.id}', ${criteria(shows.map((n) => named(feature, n)))}${replaced}${isComplete ? '. Every criterion has evidence, so `pass` can mark it' : ''}`);
     return true;
 }
 
@@ -387,6 +388,7 @@ function pass({ feature: id }) {
         if (already) return say(`'${feature.id}' is pass already${feature.completedAt ? `, since ${feature.completedAt}` : ''}`);
         feature.status = 'pass';
         feature.completedAt = seconds(new Date().toISOString());
+        delete feature.blockedReason;   // it waits for nothing any more
         const all = criteriaOf(feature);
         const isSure = now && all.every((_, i) => showing(feature, i + 1).some((check) => check.fingerprint === now));
         say(`'${feature.id}' is pass: ${all.length} of ${all.length} criteria have evidence${isSure ? ', made with the code as it is now'
@@ -403,6 +405,9 @@ function show({ feature: id }) {
     const isNew = (feature) => feature?.status === 'in-progress' || (feature?.status === 'pass' && Date.parse(feature.completedAt) > handoff);
     const all = id === undefined ? ledger.features.filter(isNew) : [pick(ledger, id)];
     if (!all.length) console.log('No feature is in-progress.');
+    for (const feature of id === undefined ? ledger.features.filter((f) => f?.status === 'blocked') : []) {
+        console.log(`'${feature.id}' (blocked): ${isText(feature.blockedReason) ? cut(feature.blockedReason, 300) : 'no blockedReason'}`);
+    }
     for (const feature of all) {
         console.log(`'${feature.id}' (${feature.status}), ${criteriaOf(feature).length} done_criteria`);
         const old = feature.status === 'pass' ? [] : outdated(feature, now);

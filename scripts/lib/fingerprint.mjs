@@ -30,7 +30,11 @@ const OUTPUT = new RegExp([
     /(^|\/)(\.coverage|\.DS_Store|CMakeCache\.txt|compile_commands\.json)$/,
     /\.(pyc|o|obj|class|gcda|gcno|log)$/,
 ].map((kind) => kind.source).join('|'));
-const SOURCE = /\.(bash|c|cc|cjs|clj|cpp|cs|css|cu|cxx|dart|exs?|go|gradle|hh?|hpp|hs|hxx|java|jl|jsx?|kts?|lua|mm?|mjs|ml|nix|php|pl|proto|ps1|py|r|rb|rs|sass|scala|scss|sh|sql|svelte|swift|tf|tsx?|vue|zig)$/i;
+const SOURCE = new RegExp(`\\.(${[
+    'c|cc|cpp|cxx|cu|h|hh|hpp|hxx|m|mm|cs|fsx?|vb|java|kts?|scala|groovy|gradle|cljs?|go|rs|zig|nim|swift|dart',
+    'pyi?|rb|php|p[lm]|lua|r|jl|exs?|erl|hs|elm|mli?|[cm]?[jt]s|[jt]sx|vue|svelte|astro|css|s[ac]ss|less',
+    'sql|proto|graphql|sh|bash|zsh|ps1|bat|nix|tf|sol|asm|s|v|sv|vhdl?|f90|glsl|hlsl|wgsl|metal',
+].join('|')})$`, 'i');
 
 const statOf = (path) => { try { return lstatSync(path); } catch { return undefined; } };
 const runGit = (root, args, input = '') => {

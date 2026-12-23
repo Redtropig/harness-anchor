@@ -9,15 +9,15 @@
  * code the check was made with (fingerprint.mjs).
  *
  * Evidence can also be written by hand, as `artifacts` and `notes`. That does not say which
- * criterion it is for, and a note can just as well say what is missing. Where somebody has
- * marked a feature on the strength of it, nothing here judges that.
+ * criterion it is for, and a note can just as well say what is missing. So it is not enough
+ * to mark a feature. One that has passed on it earlier is left alone.
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { changedSince } from './fingerprint.mjs';
 
 const list = (value) => (Array.isArray(value) ? value : []);
-const isText = (value) => typeof value === 'string' && value.trim() !== '';
+export const isText = (value) => typeof value === 'string' && value.trim() !== '';
 export const cut = (value, length) => (value.length > length ? `${value.slice(0, length - 1).trimEnd()}…` : value);
 
 export const criteriaOf = (feature) => list(feature.done_criteria);
@@ -39,7 +39,7 @@ export const showing = (feature, n) => checksOf(feature).filter((check) =>
 export const unshown = (feature) => criteriaOf(feature).map((_, i) => i + 1).filter((n) => !showing(feature, n).length);
 
 /** "3 (Works offline)", so that nobody has to count. */
-export const named = (feature, n) => `${n} (${cut(String(criteriaOf(feature)[n - 1]), 80)})`;
+export const named = (feature, n) => (n in [, ...criteriaOf(feature)] ? `${n} (${cut(String(criteriaOf(feature)[n - 1]), 80)})` : String(n));
 
 /** "criterion 3", "criteria 1, 2" */
 export const criteria = (numbers) => `${numbers.length > 1 ? 'criteria' : 'criterion'} ${numbers.join(', ')}`;
@@ -71,10 +71,11 @@ export function whatChanged(check, root, files) {
  * needs a check or a note. Without it, evidence by hand is taken to be for all of them.
  */
 export function gaps(feature, strict) {
-    const all = criteriaOf(feature), missing = unshown(feature);
+    const all = criteriaOf(feature), missing = unshown(feature), isByHand = byHand(feature).length > 0;
     if (!all.length) return ['it has no done_criteria, so nothing says when it is done'];
-    if (!missing.length || (!strict && byHand(feature).length)) return [];
-    return [`no evidence for ${missing.length === all.length ? 'any of its done_criteria' : criteria(missing.map((n) => named(feature, n)))}`];
+    if (!missing.length || (!strict && isByHand)) return [];
+    if (missing.length < all.length) return [`no evidence for ${criteria(missing.map((n) => named(feature, n)))}`];
+    return [isByHand ? 'its evidence was written by hand, and does not say which of its done_criteria it is for' : 'no evidence for any of its done_criteria'];
 }
 
 /**

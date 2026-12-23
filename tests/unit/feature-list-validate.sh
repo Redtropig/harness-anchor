@@ -225,7 +225,11 @@ case "$out" in *"'was'"*) bad "names the old one: $out" ;; *) ok "and not a word
 edit "$was" "$was, $(pass hollow null)"; expect_exit "a new pass without anything" 3 "$rc"; has "says that" "'hollow'"
 edit "" "$(pass invented "$(ev deadbeef00 '".harness-anchor/never.log"')")"
 expect_exit "a log and a commit that nobody has made" 3 "$rc"; has "the log" ".harness-anchor/never.log"; has "the commit" "deadbeef00"
-edit "" "$(pass honest "$(ev uncommitted '"logs/test.txt"')")"; expect_exit "work that is not committed, and says so" 0 "$rc"
+edit "" "$(pass honest "$(ev uncommitted '"logs/test.txt"')")"; case "$out" in *"no commit"*|*"there is no logs"*) bad "work that is not committed, and says so: $out" ;; *) ok "work that is not committed, and says so" ;; esac
+expect_exit "but evidence by hand does not say what it is for" 3 "$rc"; has "which is said when a feature is marked on it" "written by hand"
+gap=$(printf '{ "timestamp": "t", "commit": "%s", "artifacts": [], "notes": "unit tests fail, see log" }' "$sha"); edit "" "$(pass failing "$gap")"; expect_exit "nor that it is for anything" 3 "$rc"
+edit "" '{ "id": "waits", "status": "blocked", "done_criteria": ["x"] }'; expect_exit "a feature that waits, and nothing says for what" 3 "$rc"; has "it is named" "'waits'"; has "with the field" "blockedReason"
+edit "" '{ "id": "waits", "status": "blocked", "blockedReason": "the user chooses", "done_criteria": ["x"] }'; expect_exit "and one that says it" 0 "$rc"
 # A log can be in another checkout, a commit can be gone, and the code has changed since.
 old=$(pass long "$(ev deadbeef00 '".harness-anchor/gone.log"')"); edit "$old" "${old/\"name\": \"N\"/\"name\": \"New name\"}"
 expect_exit "another name for a feature that passed long ago" 0 "$rc"; if [ -z "$out" ]; then ok "is no reason to ask for its files again"; else bad "said: $out"; fi

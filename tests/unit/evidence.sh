@@ -81,7 +81,7 @@ is    "the state of the code" "$(get "/^[0-9a-f]{16}\$/.test(c[0].fingerprint)")
 is    "and the log, which is there" "$(head -1 "$P/$(get "c[0].log")")" "47 passed"
 is    "what the schema asks for is there too" "$(get '[f.evidence.checks[0].at.startsWith(f.evidence.timestamp.slice(0, 19)), f.evidence.commit === f.evidence.checks[0].commit, f.evidence.artifacts]')" '[true,true,[]]'
 is    "the status is not its business" "$(get f.status)" in-progress
-has   "and it says for which" "criterion 1"; hasnt "without pressing for the others" "Works offline"
+has   "and it says for which" "entered for 'checkout', criterion 1 (Unit tests pass)"; hasnt "without pressing for the others" "Works offline"
 is    "the rest of the ledger is as it was" "$(node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); l.features[0].evidence = null; process.stdout.write(JSON.stringify(l, null, 2) + "\n")' "$P/feature_list.json")" "$before"
 
 e run --criterion 2 -- echo 47 passed
@@ -238,6 +238,10 @@ echo "# Handoff" > "$P/session-handoff.md"; touch -t 202001010000 "$P/session-ha
 for n in 1 2 3; do e run --criterion $n -- echo 47 passed; done; e pass; e show
 has   "a feature that has passed since the last handoff is shown as well" "'checkout' (pass)"
 touch "$P/session-handoff.md"; e show; hasnt "an older one is not" "'checkout'"
+ledger blocked; edit 'f.blockedReason = "finance compares the export"'; e show; has "a feature that waits is shown with what it waits for" "'checkout' (blocked): finance compares the export"
+edit 'l.features[1].status = "in-progress"'; for c in 1 2 3; do e note --feature checkout --criterion $c "finance has compared it"; done; e pass --feature checkout
+is    "when the answer is there, it can pass, and waits for nothing any more" "$(get "[f.status, 'blockedReason' in f]")" '["pass",false]'
+ledger blocked; e show; has "if nothing says what for, that is shown" "'checkout' (blocked): no blockedReason"
 
 echo "=== goal ==="
 ledger in-progress; e goal

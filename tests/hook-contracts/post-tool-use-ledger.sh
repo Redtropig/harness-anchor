@@ -46,6 +46,8 @@ edits "$(ledger "$old" "$(feature pay in-progress null '"note": "x"')")"; silent
 edits "$(ledger "$old" "$(feature pay pass null)")"; has "marked pass, with nothing to show" "'pay' is marked pass"
 has "what to do about it" "evidence.mjs\\\" run --feature"
 if [[ "$out" == *"'old'"* ]]; then bad "it goes on about the old one: $out"; else ok "the old one is not mentioned"; fi
+ledger "$old" "$(feature pay in-progress null)" > "$P/feature_list.json"
+edits "$(ledger "$old" "$(feature pay pass '{ "timestamp": "t", "commit": "x", "artifacts": [], "notes": "unit tests fail, see log" }')")"; has "or with a note that somebody has written" "'pay' is marked pass"
 edits "$(ledger "$old" "$(feature pay "done" null)")"; has "a status that does not exist" "Unknown status: 'pay' (done)"
 before=$(cat "$P/feature_list.json"); printf '{ "features": [ ' > "$P/feature_list.json"; says feature_list.json "$before"
 has "an edit that breaks the file" "not valid JSON"
