@@ -20,7 +20,7 @@ bash scripts/lint.sh src/changed.cpp          # if /harness-anchor:cpp-init has 
 git diff -U0 main | clang-tidy-diff.py -p1 -path .build
 ```
 
-After each edit, Claude Code can pass on what clangd says about the file, the checks in `.clang-tidy` included. That takes `clangd` on PATH, a `compile_commands.json`, and Anthropic's plugin `clangd-lsp`, which only the user can install: `/plugin install clangd-lsp@claude-plugins-official` (tried with Claude Code 2.1.355, 2026-12-23).
+After each edit, Claude Code can pass on what clangd says about the file: compiler errors, and many of the checks in `.clang-tidy`. Not `clang-analyzer-*` and not `bugprone-use-after-move` (tried with clangd 21 and 23, 2026-12-23), so if it says nothing, that does not replace the commands above. It takes `clangd` on PATH, a `compile_commands.json`, and Anthropic's plugin `clangd-lsp`, which only the user can install: `/plugin install clangd-lsp@claude-plugins-official`.
 
 ## When the output cannot be trusted
 

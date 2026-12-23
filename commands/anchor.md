@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Give this project its state files. `scripts/scaffold.sh` writes them and never replaces a file that exists. What it leaves open is for the user to decide, and for you to ask.
 
-1. If this is not a git repository, ask whether to run `git init` first. Without git the files still work, but nothing can tell how old the handoff, the index or a piece of evidence is.
+1. If this is not a git repository, ask whether to run `git init` first. Without git the files still work, but nothing can tell how old the handoff or a piece of evidence is.
 
 2. ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)"

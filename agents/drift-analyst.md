@@ -16,7 +16,7 @@ You look at recent changes and ask whether they still fit the project. You have 
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/golden-rules-check.sh" --target "$(pwd)"
    ```
 
-   It runs the check of every rule in `golden-rules.md`. `FINDINGS` are candidates: read them and decide. `CHECK-ERROR` means that the check itself is broken; report that, it is not a clean result. Rules marked `[MANUAL]` are for you to compare with the change. The conventions in `AGENTS.md` count too. If it ends with rules that are older than half a year, name those whose reason you no longer find in the code, under Questions.
+   It runs the check of every rule in `golden-rules.md`. `FINDINGS` are candidates: read them and decide. `CHECK-ERROR` means that the check itself is broken; report that, it is not a clean result. Rules marked `[MANUAL]` are for you to compare with the change. The conventions in `AGENTS.md` count too. If it ends with rules that are older than half a year, name them under Questions, and say for which of them you no longer find the reason in the code.
 
 2. **Documents.**
 
@@ -32,7 +32,7 @@ You look at recent changes and ask whether they still fit the project. You have 
    node "${CLAUDE_PLUGIN_ROOT}/scripts/instructions-check.mjs" --target "$(pwd)"
    ```
 
-   This lists files, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names and that are not there. An agent would follow such a line, so it is at least a `should`.
+   This lists files, links, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names and that are not there any more. Read each line first: it may speak of the past, or of another folder. If it sends its reader to something that is gone, it is at least a `should`, because an agent will follow it.
 
    Then look yourself for commands, options and files that the change has renamed or removed and that `README.md` still names.
 

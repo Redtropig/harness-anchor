@@ -17,7 +17,7 @@ Leave the project so that the next session, which knows nothing of this one, can
 
    A line `Project folder:` means that you are in a folder below the project. The files in the next steps are in the folder it names.
 
-2. **Mark what is finished.** If nothing is left to do or to wait for in the active feature, enter a check for each criterion that has none, and mark it:
+2. **Mark what is finished.** If nothing is left to do or to wait for in the active feature, enter a check for each criterion that has none, or none since the last change, and mark it:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion <n> -- <command>
@@ -38,12 +38,12 @@ Leave the project so that the next session, which knows nothing of this one, can
 
    Two problems the facts may show:
    - Two features with one id: the newer one gets another.
-   - A `pass` without evidence, with evidence that is not there, or whose own code has changed since: name the feature and ask whether to run the check now or to take the `pass` back. Taken back, it becomes `in-progress`, or `planned` while another feature is active. Never change it without asking.
+   - A `pass` without evidence, with evidence that was not found, or whose own code has changed since (a log that is only in another checkout is fine): name the feature and ask whether to run the check now or to take the `pass` back. Taken back, it becomes `in-progress`, or `planned` while another feature is active. Never change it without asking.
 
 6. **Ask about the rest**, in one question, and only about what applies:
    - *Archive old entries?* `node "${CLAUDE_PLUGIN_ROOT}/scripts/state-archive.mjs" --target "$(pwd)"` moves them, unchanged, into files that git tracks. `AGENTS.md` and `golden-rules.md` are not archived; if one is too long, propose what to cut. Rules marked `[user]` stay as they are.
    - *Anything learned that is not in a file yet?* A mistake that came back becomes a golden rule, a fact goes into `AGENTS.md`.
-   - *Correct `AGENTS.md`?* If it names something that is gone, propose the new line. The next session would follow the old one.
+   - *Correct `AGENTS.md`?* Look at each line under `### Instructions`: does the text send its reader to something that is gone? Then propose the new line. The next session would follow the old one.
    - *Commit the state files?* Only these, with a message such as `chore: handoff for <feature>`. Code is not part of it. If code is uncommitted, say so: a feature that is `pass` while its code is not committed cannot be built from the repository. Do not call a change old or unrelated without having read its diff.
 
    Before any commit, name each line marked `SECRET?` and recommend to remove the value.

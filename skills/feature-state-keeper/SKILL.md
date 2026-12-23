@@ -72,6 +72,6 @@ Bring both up to date once per piece of work, when it is done or has to stop. Ea
 
 ## With subagents, worktrees and superpowers
 
-- Subagents that work side by side do not write these files. The session that started them does, once, when they are back. They run their checks with `evidence.mjs run --log-only`, and `evidence.mjs add <log>` enters them.
+- Subagents that work side by side do not write these files. The session that started them does, once, when they are back. They run their checks with `evidence.mjs run --log-only --criterion <n>`, and `evidence.mjs add <log>` enters them.
 - A worktree has the state files, because they are tracked. It has no logs, because `.harness-anchor/` is not. That is not a sign that something is missing.
 - Plans and task lists of superpowers hold the steps of the active feature. `feature_list.json` holds the outcome. Do not copy steps into it. Change its status when the plan is done.

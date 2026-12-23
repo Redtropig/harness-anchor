@@ -18,11 +18,11 @@ Have the project checked by somebody who has not written the code: build, types,
    node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass --feature <id>
    ```
 
-   `note --criterion <n> "<what was seen>"` enters what the runner has judged by looking. If something is missing, or the code has changed since, `pass` says so.
+   `note --feature <id> --criterion <n> "<what was seen>"` enters what the runner has judged by looking. If something is missing, or the code has changed since, `pass` says so. Without Node, enter it by hand, the way the `anti-hallucination-gates` skill says.
 
    This shows that the tests pass, and not that they are the right ones. If a mistake in this feature is expensive and nobody has run `/harness-anchor:test-plan` for it, say that when you ask.
 
-4. If not, name the criteria that lack it. Offer to fix them, to leave it, or to run this with `--fix`.
+4. If not, name the criteria that are not met or not shown. `add` with the log of a check that failed takes an earlier success of it out of the ledger. Offer to fix them, to leave it, or to run this with `--fix`.
 
 ## With --fix
 

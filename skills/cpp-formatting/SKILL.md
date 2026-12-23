@@ -8,7 +8,8 @@ description: Use in C/C++ projects for clang-format. Changed-lines-only; never r
 Format the lines you have changed, and only those. A reformatted file hides the change from its reviewer and from `git blame`.
 
 ```bash
-git add -u && git clang-format       # changed lines; it refuses files with unstaged changes
+# changed lines; it refuses files with unstaged changes. Without the list it takes .json files too, such as feature_list.json
+git add -u && git clang-format --extensions c,cc,cpp,cxx,h,hh,hpp,hxx
 clang-format -i --lines=40:62 a.cpp  # a range of lines, staged or not
 clang-format -i new.cpp              # a file you have just created
 ```
