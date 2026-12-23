@@ -187,13 +187,14 @@ const listed = (map) => [...map].map(([id, what]) =>
     `'${id}' (${what.slice(0, 3).join(', ')}${what.length > 3 ? `, +${what.length - 3} more` : ''})`).join(', ');
 
 const states = ['planned', 'in-progress', 'blocked', 'pass'];
-const strange = new Map(entries.filter((f) => !states.includes(f.status)).map((f) => [f.id, [f.status]]));
+const isSilent = (f) => f?.status === 'blocked' && !isText(f.blockedReason);
+const strange = new Map(entries.filter((f) => !states.includes(f.status) && was(f)?.status !== f.status).map((f) => [f.id, [f.status]]));
 if (strange.size > 0) {
     console.log(`Unknown status: ${listed(strange)}. It is one of ${states.join(', ')}.`);
     bad = true;
 }
 
-const waiting = entries.filter((f) => f.status === 'blocked' && !isText(f.blockedReason));
+const waiting = entries.filter((f) => isSilent(f) && !isSilent(was(f)));
 if (waiting.length > 0) {
     console.log(`Blocked, and nothing says what for: ${waiting.map((f) => `'${f.id}'`).join(', ')}. That belongs into its "blockedReason".`);
     bad = true;
@@ -235,11 +236,13 @@ if (isEdit) {
         console.log(`'${f.id}' is marked pass, but:\n${against.map((reason) => `- ${reason}`).join('\n')}`);
         bad = true;
     }
-    // What was checked for a criterion does not count for another one in its place.
+    // What was checked for a criterion does not count for another one in its place. A check
+    // that knows the text goes along with it, one that was written by hand has only the number.
     for (const f of entries) {
         const old = was(f), texts = criteriaOf(f).map((criterion) => text(criterion));
         for (const [i, asked] of (old ? criteriaOf(old) : []).entries()) {
-            if (texts.includes(text(asked)) || i >= texts.length || !showing(old, i + 1).some((check) => checksOf(f).some((now) => now.at === check.at))) continue;
+            const isLost = (check) => (!Array.isArray(check.asked) || !texts.includes(text(asked))) && checksOf(f).some((now) => now.at === check.at);
+            if (i >= texts.length || texts[i] === text(asked) || !showing(old, i + 1).some(isLost)) continue;
             console.log(`'${f.id}': criterion ${i + 1} has changed, and what shows it was a check of the old one (${cut(String(asked), 80)}).`);
             bad = true;
         }

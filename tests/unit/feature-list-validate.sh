@@ -231,6 +231,8 @@ edit "" "$(pass honest "$(ev uncommitted '"logs/test.txt"')")"; case "$out" in *
 expect_exit "but evidence by hand does not say what it is for" 3 "$rc"; has "which is said when a feature is marked on it" "written by hand"
 gap=$(printf '{ "timestamp": "t", "commit": "%s", "artifacts": [], "notes": "unit tests fail, see log" }' "$sha"); edit "" "$(pass failing "$gap")"; expect_exit "nor that it is for anything" 3 "$rc"
 edit "" '{ "id": "waits", "status": "blocked", "done_criteria": ["x"] }'; expect_exit "a feature that waits, and nothing says for what" 3 "$rc"; has "it is named" "'waits'"; has "with the field" "blockedReason"
+edit '{ "id": "waits", "status": "blocked", "done_criteria": ["x"] }, { "id": "odd", "status": "done" }' '{ "id": "waits", "status": "blocked", "done_criteria": ["x"], "note": "n" }, { "id": "odd", "status": "done", "note": "n" }'
+expect_exit "which this edit has not done, nor given another one an unknown status" 0 "$rc"; if [ -z "$out" ]; then ok "so it is silent"; else bad "said: $out"; fi
 edit "" '{ "id": "waits", "status": "blocked", "blockedReason": "the user chooses", "done_criteria": ["x"] }'; expect_exit "and one that says it" 0 "$rc"
 # A log can be in another checkout, a commit can be gone, and the code has changed since.
 old=$(pass long "$(ev deadbeef00 '".harness-anchor/gone.log"')"); edit "$old" "${old/\"name\": \"N\"/\"name\": \"New name\"}"
@@ -249,6 +251,10 @@ expect_exit "but whoever marks a feature that has checks is told what no check s
 one=$(three moved in-progress "$(ran 1)"); edit "$one" "${one/It parses/It parses most files}"
 expect_exit "a criterion that is changed after it was checked" 3 "$rc"; has "the evidence was for the old one" "'moved'"; has "which is quoted" "It parses"
 edit "$one" "${one/It prints/It prints a page}"; expect_exit "one that nobody has checked yet" 0 "$rc"
+edit "$one" "${one/\"It parses\"/\"It is new\", \"It parses\"}"; expect_exit "a new one in front, and a check that has only the number" 3 "$rc"; has "is taken for the new one" "criterion 1 has changed"
+named=${one/\"command\"/\"asked\": [\"$(node -p 'require("crypto").createHash("sha256").update(JSON.stringify("It parses")).digest("hex").slice(0, 8)')\"], \"command\"}
+edit "$named" "${named/\"It parses\"/\"It is new\", \"It parses\"}"; expect_exit "a check that knows the text goes along with it" 0 "$rc"
+edit "$named" "${named/It parses/It parses most files}"; expect_exit "and is for nothing if that has changed" 3 "$rc"; has "which is said" "criterion 1 has changed"
 new=${one/It parses/It parses most files}; edit "$one" "${new/\"npm test\", \"exit\": 0, \"at\": \"2026-12-01/\"npm test\", \"exit\": 0, \"at\": \"2026-12-02}"; expect_exit "or that has been checked anew" 0 "$rc"
 edit "$one" "${one/\"It works offline\"/\"It works offline\", \"It is fast\"}"; expect_exit "or one more" 0 "$rc"
 edit "$was" "$was, $was"; expect_exit "two features with one id, new or not" 3 "$rc"; has "that is always worth a word" "Duplicate feature id(s): 'was'"

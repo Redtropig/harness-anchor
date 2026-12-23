@@ -11,8 +11,9 @@
  *   run  [--feature <id>] [--criterion <n>]... [--log-only] -- <command>
  *        Runs the command here, in bash with pipefail, shows what it prints, and saves that
  *        in .harness-anchor/. If it passes, it is entered as evidence for these criteria (1
- *        is the first). Run again, a command replaces its earlier result and keeps its
- *        criteria. Without a criterion, or with --log-only, only the log is written.
+ *        is the first). Without a criterion, or with --log-only, only the log is written.
+ *        Run again, a command replaces its earlier result and keeps its criteria. If one of
+ *        them was wrong, delete the entry first.
  *        The ledger keeps the command as it is, and git tracks it, so no secret in it: in
  *        single quotes, '$TOKEN' stays a name.
  *   note [--feature <id>] --criterion <n>... <what was looked at, and what was seen>
@@ -66,6 +67,7 @@ class Refusal extends Error {}
 const refuse = (message) => { throw new Refusal(message); };
 let held = null;   // while the ledger is open: what to say once it has been written
 const say = (line) => { if (held) held.push(line); else console.log(`[evidence] ${line}`); };
+const few = (names) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`;
 const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 const slashes = (path) => path.replaceAll('\\', '/');
 const shown = (path) => slashes(path.startsWith(root) ? relative(here, path) : path);
@@ -145,10 +147,11 @@ function enter(ledger, feature, { feature: id, ...check }, code = check.fingerpr
         : { notes: typeof old === 'string' ? old : JSON.stringify(old) };
     const all = Array.isArray(checks) ? checks : [];
     const shown = numbersOf(feature, check);
-    const earlier = all.find((other) => (check.command === undefined
+    // There can be more than one of the same, if two people have worked and their ledgers were merged.
+    const same = all.filter((other) => (check.command === undefined
         ? other?.note !== undefined && String(numbersOf(feature, other)) === String(shown)
-        : other?.command === check.command && other.dir === check.dir));
-    const others = all.filter((other) => other !== earlier);
+        : other?.command === check.command && other.dir === check.dir)).sort((a, b) => (a.at < b.at ? -1 : 1));
+    const earlier = same.at(-1), others = all.filter((other) => !same.includes(other));
 
     if (check.command !== undefined && check.exit !== 0) {
         const what = `not entered, because it failed: \`${cut(check.command, 80)}\``;
@@ -163,7 +166,7 @@ function enter(ledger, feature, { feature: id, ...check }, code = check.fingerpr
         return say(`not entered, because criterion ${lost} of '${feature.id}' says something else now, or is gone. \`add --criterion <n> ${check.log}\` enters it for another one`);
     }
     // What a command has shown before, it shows now as well.
-    const shows = [...new Set([...numbersOf(feature, earlier ?? {}), ...shown])].sort((a, b) => a - b);
+    const shows = [...new Set([...same.flatMap((other) => numbersOf(feature, other)), ...shown])].sort((a, b) => a - b);
     if (!shows.length) return say(`not entered, because it is for no criterion: \`${cut(check.command, 80)}\`. --criterion <n> says which it shows`);
 
     const latest = earlier?.at > check.at ? earlier : check;   // a log can be added late
@@ -329,9 +332,9 @@ async function run({ feature: id, criteria: wanted, logOnly, words }) {
     const { code, data } = before && files ? changes(before, files) : { code: [], data: [] };
     const maybe = [...code, ...data.filter((name) => !before.loose.has(name) && !files.loose.has(name))];
     if (maybe.length) {
-        say(`changed while it ran: ${maybe.slice(0, 5).join(', ')}${maybe.length > 5 ? ` and ${maybe.length - 5} more` : ''}. If somebody else did that, run it again. `
+        say(`changed while it ran: ${few(maybe)}. If somebody else did that, run it again. `
             + 'If the command did, let it put that back at its end, or what was checked before it is out of date');
-    }
+    } else if (data.length) say(`wrote ${few(data)}, which git does not track. That is taken for output, and not for a change of the code`);
     const result = {
         feature: isFor?.id, ...askedFor(isFor ?? {}, wanted), command, exit, dir: slashes(relative(root, here)) || undefined,
         ...stateOf(files, isFor, maybe.length ? null : before), log: path !== output ? slashes(relative(root, path)) : undefined,
@@ -401,9 +404,12 @@ function pass({ feature: id }) {
         feature.completedAt = seconds(new Date().toISOString());
         delete feature.blockedReason;   // it waits for nothing any more
         const all = criteriaOf(feature);
-        const isSure = now && all.every((_, i) => showing(feature, i + 1).some((check) => now.has(check.fingerprint)));
-        say(`'${feature.id}' is pass: ${all.length} of ${all.length} criteria have evidence${isSure ? ', made with the code as it is now'
-            : `. Whether the code has changed since cannot be told${now ? ' for all of it' : `, because ${why()}`}`}`);
+        const isMadeWith = (codes) => all.every((_, i) => showing(feature, i + 1).some((check) => codes.has(check.fingerprint)));
+        say(`'${feature.id}' is pass: ${all.length} of ${all.length} criteria have evidence${
+            !now ? `. Whether the code has changed since cannot be told, because ${why()}`
+                : !isMadeWith(now) ? '. Whether the code has changed since cannot be told for all of it'
+                    : isMadeWith(new Set([fingerprint(files)])) ? ', made with the code as it is now'
+                        : ', made with the code as it is now, apart from files that git does not track and that a check has written'}`);
         return true;
     });
 }

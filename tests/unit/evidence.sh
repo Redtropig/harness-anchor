@@ -201,7 +201,9 @@ ledger in-progress; edit 'l.features[1].status = "in-progress"'; e pass; is "two
 # Two checks that write a report, with the time in it, which git neither tracks nor ignores.
 report='date +%s%N > report.xml; echo $RANDOM$RANDOM >> report.xml'
 ledger in-progress; for c in 1 2 3; do e run --criterion $c -- "$report; echo $c"; done; hasnt "what a check writes is no change of the code" "changed while it ran"
-e pass; is "and does not outdate the checks before it" "$rc" 0
+has   "but it is named" "wrote report.xml, which git does not track"
+e pass; is "and does not outdate the checks before it" "$rc" 0; has "which is said, too" "apart from files that git does not track"
+ledger in-progress; e run --criterion 1,2,3 -- true; hasnt "without such a file there is nothing to say" "git does not track"; e pass; hasnt "neither when it passes" "apart from"
 ledger in-progress; for c in 1 2 3; do e run --log-only --criterion $c -- "$report; echo $c"; grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1; done > "$T/logs"
 # shellcheck disable=SC2046
 e add $(sort -r "$T/logs"); e pass; is "the same with logs that are added later, in any order" "$rc" 0
@@ -211,6 +213,7 @@ for c in 1 2 3; do e run --criterion $c -- "echo '# $c' >> src/pay.py"; done; e 
 rm "$P/report.xml"; ledger in-progress; for c in 1 2 3; do e run --criterion $c -- "$report; echo $c"; done; rm "$P/report.xml"; e pass; is "reports may be removed when all is checked" "$rc" 0
 echo stays > "$P/notes.txt"; ledger in-progress; e run --criterion 1,2,3 -- true; rm "$P/notes.txt"; e pass; has "a file that git never knew cannot be named" "perhaps a file that git does not track"
 git -C "$P" checkout -q src/pay.py; echo '{ "currency": "EUR" }' > "$P/config.json"; git -C "$P" add -A; git -C "$P" commit -qm config
+echo 'currency: EUR' > "$P/new.yml"; ledger in-progress; e run --criterion 1 -- grep EUR new.yml; e run --criterion 2 -- "echo 'currency: USD' > new.yml"; has "nor is a new file with settings taken for output" "changed while it ran: new.yml"; rm "$P/new.yml"
 ledger in-progress; e run --criterion 1 -- grep EUR config.json; e run --criterion 2 -- "echo '{ \"currency\": \"USD\" }' > config.json"; has "a file that git tracks may have been changed by somebody else" "changed while it ran: config.json"
 e run --criterion 3 -- true; e pass; is "so what was shown before is out of date" "$rc" 3; has "by name" "criterion 1: config.json has changed since"; git -C "$P" checkout -q config.json
 # Two features, checked in turns, each check with a report of its own.
@@ -218,6 +221,11 @@ ledger in-progress; edit 'f.done_criteria.pop(); l.features[1].status = "in-prog
 for x in "checkout 1 a" "reports 1 b" "checkout 2 c" "reports 2 d"; do read -r f n r <<< "$x"; e run --log-only --feature "$f" --criterion "$n" -- "date +%s%N > $r.xml"; grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1; done > "$T/logs"
 # shellcheck disable=SC2046
 e add $(cat "$T/logs"); e pass --feature checkout; one=$rc; e pass --feature reports; is "checks of two features in turns do not outdate each other" "$one $rc" "0 0"; rm "$P"/[abcd].xml
+
+echo "=== two ledgers that were merged ==="
+twice='const at = "2020-01-01T00:00:00.000Z"; f.evidence.checks.push({ ...f.evidence.checks[0], at, criteria: [2], asked: undefined })'
+ledger in-progress; e run --criterion 1 -- echo merged; edit "$twice"; e run --criterion 3 -- echo merged; is "a check that is there twice is one afterwards" "$(get "c.map((c) => c.criteria)")" '[[1,2,3]]'
+flag="$T/flag"; ledger in-progress; e run --criterion 1 -- test ! -e "$flag"; edit "$twice"; touch "$flag"; e run --criterion 1 -- test ! -e "$flag"; rm "$flag"; is "and if it fails, neither is left" "$(get c)" '[]'
 
 echo "=== the criteria change ==="
 ledger in-progress; e run --criterion 1 -- echo 47 passed; edit 'f.done_criteria.unshift("No refund is booked twice")'; e show

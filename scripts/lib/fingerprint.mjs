@@ -30,10 +30,11 @@ const OUTPUT = new RegExp([
     /(^|\/)(\.coverage|\.DS_Store|CMakeCache\.txt|compile_commands\.json)$/,
     /\.(pyc|o|obj|class|gcda|gcno|log)$/,
 ].map((kind) => kind.source).join('|'));
-const SOURCE = new RegExp(`\\.(${[
+// Source and settings: what a check hardly ever writes itself.
+const SOURCE = new RegExp(`(^|/)((GNUm|M|m)akefile|(Docker|Gem|Jenkins|Just|Proc|Rake)file|CMakeLists\\.txt|package\\.json)$|\\.(${[
     'c|cc|cpp|cxx|cu|h|hh|hpp|hxx|m|mm|cs|fsx?|vb|java|kts?|scala|groovy|gradle|cljs?|go|rs|zig|nim|swift|dart',
     'pyi?|rb|php|p[lm]|lua|r|jl|exs?|erl|hs|elm|mli?|[cm]?[jt]s|[jt]sx|vue|svelte|astro|css|s[ac]ss|less',
-    'sql|proto|graphql|sh|bash|zsh|ps1|bat|nix|tf|sol|asm|s|v|sv|vhdl?|f90|glsl|hlsl|wgsl|metal',
+    'sql|proto|graphql|sh|bash|zsh|ps1|bat|nix|tf|sol|asm|s|v|sv|vhdl?|f90|glsl|hlsl|wgsl|metal|ya?ml|toml|ini|cfg',
 ].join('|')})$`, 'i');
 
 const statOf = (path) => { try { return lstatSync(path); } catch { return undefined; } };

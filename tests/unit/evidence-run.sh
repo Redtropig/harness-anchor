@@ -52,7 +52,8 @@ kill "$pid"; wait "$pid" 2>/dev/null; rc=$?; out=$(cat "$T/out")
 if [ "$rc" -ne 0 ]; then ok "a check that is stopped is no success"; else bad "a stopped check ends with 0"; fi
 is    "and is not entered" "$(get c.length)" 0
 log=$(find "$P/.harness-anchor" -name 'echo-first*' | head -1)
-if [ -n "$log" ]; then e add "$log"; is "nor can its log be" "$rc" 2; fi
+# Without a last line that says how it ended, or, on Windows, with one that says that it failed.
+if [ -n "$log" ]; then e add "$log"; is "nor can its log be" "$([ "$rc" -ne 0 ] && echo no) $(get c.length)" "no 0"; fi
 e run --criterion 1 -- 'echo more >> src/pay.py'; has "a file of the code that changes meanwhile is named" "changed while it ran: src/pay.py"
 git -C "$P" checkout -q src/pay.py
 

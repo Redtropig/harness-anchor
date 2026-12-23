@@ -85,7 +85,7 @@
                       "asked": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "An id for the text of each of them. The check goes with that text, also if it gets another number, and no longer counts if it changes"
+                        "description": "An id for the text of each of them. The check goes with that text, also if it gets another number, and no longer counts if it changes. To give it another number, delete the entry and run the check again"
                       },
                       "command": { "type": "string", "description": "What was run. Run it again if you want to see it for yourself" },
                       "exit": { "type": "integer", "description": "Its exit code. Only 0 is evidence" },
