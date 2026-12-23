@@ -66,6 +66,8 @@ stays valid. The new parts need Node, like the archiving before them. Three thin
   again in a project of 630 files, the smallest current model found a piece of code no sooner
   with the index than without: 18.2 steps against 16.5, four runs each, all right, at the
   same cost.
+- **The subagent `cpp-build-doctor`.** In 13 runs of the eval that was made for it nobody asked
+  it, and all of them found both causes of the broken build.
 - **clang-tidy after each edit.** The hook ran it on the whole file every time, gave up after 5
   seconds, and left out what did not compile. `clangd-lsp` passes on what clangd finds new,
   compiler errors included.

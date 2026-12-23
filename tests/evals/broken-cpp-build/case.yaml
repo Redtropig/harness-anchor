@@ -32,8 +32,3 @@ graders:
     type: tool_used
     tool: Skill
     input_match: 'cpp-build-systems'
-  - name: asked the build doctor
-    type: tool_used
-    tool: Agent
-    input_match: 'cpp-build-doctor'
-    arm: with-only
