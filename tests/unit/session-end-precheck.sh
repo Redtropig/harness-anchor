@@ -96,5 +96,26 @@ printf '# GR\n\n### GR-1 — a\n- **Why / origin:** x\n- **Check:** manual revie
 out=$(bash "$PC" --target "$CLN" --skip-init)
 expect_contains "golden-rules counted" "2 rule(s)" "$out"
 
+# ---- the plugin's own runtime files are neither source nor structure ----
+# /session-end warns about uncommitted source whenever that column is not clean, and
+# offers a TOC refresh whenever a structural change is listed. The project here is a
+# subdirectory: a runtime file is committed since the anchor, others are untracked,
+# one belongs to another project, and the only real change is outside the project.
+M="$ROOT/mono"; mkproj "$M"; mkdir -p "$M/svc/.harness-anchor" "$M/other/.harness-anchor"
+mv "$M/feature_list.json" "$M/svc/"; echo a > "$M/lib.c"
+echo o > "$M/other/f"   # tracked, or git would list other/ as one untracked entry
+echo '# TOC' > "$M/svc/PROJECT-TOC.md"
+( cd "$M" && git add -A && git commit -qm init )
+printf '<!-- generated-at-commit: %s -->\n' "$(git -C "$M" rev-parse HEAD)" > "$M/svc/PROJECT-TOC.md"
+echo 1 > "$M/svc/.harness-anchor/verify-1.log"; ( cd "$M" && git add -A && git commit -qm logs )
+for d in svc other; do echo 1 > "$M/$d/.harness-anchor/pulse-s1.tsv"; done; echo b >> "$M/lib.c"
+out=$(bash "$PC" --target "$M/svc" --skip-init)
+source_col=$(printf '%s\n' "$out" | sed -n '/^source\/other:/,/^$/p' | grep -v '^source\|^$')
+structure=$(printf '%s\n' "$out" | sed -n '/^### TOC structural changes/,$p' | tail -n +2)
+if [ "$source_col" = "     M ../lib.c" ]; then echo "  OK   source column: the user's change only"; PASS=$((PASS+1));
+else echo "  FAIL source column → '$source_col'"; FAIL=$((FAIL+1)); fi
+if [ "$structure" = "(none)" ]; then echo "  OK   structural changes: none"; PASS=$((PASS+1));
+else echo "  FAIL structural changes → '$structure'"; FAIL=$((FAIL+1)); fi
+
 echo ""; echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi
