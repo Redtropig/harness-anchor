@@ -77,7 +77,7 @@ is    "the state of the code" "$(get "/^[0-9a-f]{16}\$/.test(c[0].fingerprint)")
 is    "and the log, which is there" "$(head -1 "$P/$(get "c[0].log")")" "47 passed"
 is    "what the schema asks for is there too" "$(get '[f.evidence.checks[0].at.startsWith(f.evidence.timestamp.slice(0, 19)), f.evidence.commit === f.evidence.checks[0].commit, f.evidence.artifacts]')" '[true,true,[]]'
 is    "the status is not its business" "$(get f.status)" in-progress
-has   "it says what is missing" "2 (A card is charged once), 3 (Works offline)"
+has   "and it says for which" "criterion 1"; hasnt "without pressing for the others" "Works offline"
 is    "the rest of the ledger is as it was" "$(node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); l.features[0].evidence = null; process.stdout.write(JSON.stringify(l, null, 2) + "\n")' "$P/feature_list.json")" "$before"
 
 e run --criterion 2 -- echo 47 passed
@@ -86,7 +86,7 @@ e run --feature checkout -- echo 47 passed
 is    "also if no criterion is named" "$(get "c.map((c) => c.criteria)")" '[[1,2]]'
 e run --criterion 3 -- 'printf "a b" | grep -c "a b"'
 is    "one argument is a command line" "$(get "[c.length, c[1].command]")" '[2,"printf \"a b\" | grep -c \"a b\""]'
-hasnt "with everything shown, nothing is missing" "without evidence"
+has   "with everything shown, it says what comes next" "\`pass\` can mark it"
 
 echo "=== what is no evidence ==="
 ledger in-progress
@@ -173,7 +173,7 @@ ledger in-progress; before=$(cat "$P/feature_list.json")
 e pass; is "nothing is shown, so nothing passes" "$rc" 3
 is    "and nothing is written" "$(cat "$P/feature_list.json")" "$before"
 for c in 1 2; do e run --criterion $c -- echo "check $c"; done; e pass
-is    "one criterion short" "$rc" 3; has "and it says which" "3 (Works offline)"; is "the feature stays open" "$(get f.status)" in-progress
+is    "one criterion short" "$rc" 3; has "and it says which" "3 (Works offline)"; has "and how to enter what no command can tell" "note --criterion"; is "the feature stays open" "$(get f.status)" in-progress
 e note --criterion 3 "Pulled the plug: orders wait in the queue"; echo two > "$P/src/pay.py"; e pass
 is    "the code has changed since" "$rc" 3; has "and it says where" "src/pay.py"; is "the feature is still open" "$(get f.status)" in-progress
 for c in 1 2; do e run --criterion $c -- echo "check $c"; done; e pass
@@ -232,7 +232,7 @@ ledger planned; e run --criterion 1 -- true; is "no active feature, and none nam
 ledger in-progress '"evidence": { "timestamp": "2026-12-23T00:00:00Z", "commit": "x", "artifacts": [], "checks": [ "the tests pass, says Ann", { "criteria": 3, "note": "written by hand" } ], "by": "Ann" }'
 e run --criterion 1 -- true
 is    "what somebody has written into it stays" "$(get "[c[0], c[1].note, c.length, f.evidence.by]")" '["the tests pass, says Ann","written by hand",3,"Ann"]'
-hasnt "and one number instead of a list is understood" "3 (Works offline)"
+e pass; hasnt "and one number instead of a list is understood" "3 (Works offline)"
 mkdir "$P/.harness-anchor/ledger.lock"; touch -t 202001010000 "$P/.harness-anchor/ledger.lock"
 e run --criterion 2 -- true; is "a lock that was left behind long ago is no obstacle" "$rc $(get "c.length") $(ls -d "$P"/.harness-anchor/*.lock 2>/dev/null)" "0 3 "
 

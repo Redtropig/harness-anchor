@@ -57,7 +57,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
 
 If one criterion has no evidence, the feature stays `in-progress`, and you say which one and what would settle it.
 
-Where a mistake is expensive, run `/harness-anchor:test-plan` before that: money, personal data, access rights, or code that much else rests on. Most features that are called done and are not have a green suite that never asks for what was promised.
+If one criterion waits for somebody else, such as a comparison that only the user can make, the feature is `blocked`, with the reason, and the next one can start.
+
+Most features that are called done and are not have a green suite that never asks for what was promised. Where a mistake would be expensive, tell the user that `/harness-anchor:test-plan` looks for that.
 
 ## The other two files
 

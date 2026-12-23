@@ -45,7 +45,7 @@ import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-    artifactsOf, checksOf, criteria, criteriaOf, cut, hasNotes, named, numbersOf, objections, outdated, showing, unshown, whatChanged,
+    artifactsOf, checksOf, criteria, criteriaOf, cut, hasNotes, numbersOf, objections, outdated, showing, unshown, whatChanged,
 } from './lib/evidence.mjs';
 import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
@@ -123,9 +123,7 @@ function enter(feature, check) {
         timestamp: seconds(check.at), commit: check.commit ?? commit ?? 'none', artifacts: artifacts ?? [],
         checks: [...all.filter((other) => !same(other)), { ...check, criteria: shows }], ...rest,
     };
-    const missing = unshown(feature);
-    say(`entered for '${feature.id}', ${criteria(shows)}. ${missing.length ? `Still without evidence: ${missing.map((n) => named(feature, n)).join(', ')}`
-        : feature.status === 'pass' ? 'Every criterion has evidence' : 'Every criterion has evidence, so `pass` can mark it'}`);
+    say(`entered for '${feature.id}', ${criteria(shows)}${unshown(feature).length || feature.status === 'pass' ? '' : '. Every criterion has evidence, so `pass` can mark it'}`);
     return feature;
 }
 
@@ -310,6 +308,7 @@ function pass({ feature: id }) {
             process.exitCode = 3;
             say(`'${feature.id}' ${already ? 'is pass, but' : `stays ${feature.status}`}:`);
             for (const reason of against) say(`- ${reason}`);
+            if (unshown(feature).length) say('`run --criterion <n> -- <command>` enters a check, `note --criterion <n> "<what you saw>"` what no command can tell');
             return null;
         }
         feature.status = 'pass';
