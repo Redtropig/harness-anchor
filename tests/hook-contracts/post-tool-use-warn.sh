@@ -59,6 +59,26 @@ expect "two features with one id" Write feature_list.json "'cart'" "id"
 printf '{ "project": "shop", "features": [' > "$P/feature_list.json"
 silent "a ledger that does not parse (nothing can be said about ids)" Write feature_list.json
 
+# One entry in a bad shape is no reason to keep quiet about the others.
+odd_shapes() { # <prefix of the labels>
+    local broken="" path=""
+    for broken in '"see the log"' '["docs/b.md"]' '{ "artifacts": "docs/b.md" }' '{ "artifacts": [7, null] }'; do
+        cat > "$P/feature_list.json" <<JSON
+{ "features": [ "a note", { "id": "odd", "status": "pass", "evidence": $broken },
+  { "id": "cart", "status": "pass", "evidence": { "artifacts": ["docs/cart.md"] } }, { "id": "cart", "status": "planned" } ] }
+JSON
+        expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" "more than one"
+        expect "$1an entry with the evidence $broken: so is the others' evidence" Edit docs/cart.md "'cart'" "evidence"
+    done
+    for path in './docs/cart.md' "$P/docs/cart.md:3" 'docs//cart.md' 'docs\\cart.md'; do
+        printf '{ "features": [ { "id": "cart", "status": "pass", "evidence": { "artifacts": ["%s"] } } ] }' "$path" > "$P/feature_list.json"
+        expect "$1evidence written as ${path#"$P"}" Edit docs/cart.md "'cart'" "evidence"
+    done
+    printf '{ "features": [ { "id": "cart", "status": "pass", "evidence": { "artifacts": "docs/cart.md" } } ] }' > "$P/feature_list.json"
+    expect "$1a single file instead of a list" Edit docs/cart.md "'cart'" "evidence"
+}
+odd_shapes ""
+
 echo "=== with Node instead of Python, and with neither ==="
 SHIM=$(mktemp -d); trap 'rm -rf "$P" "$SHIM"' EXIT
 for t in python3 python py; do printf '#!/bin/sh\nexit 127\n' > "$SHIM/$t"; chmod +x "$SHIM/$t"; done
@@ -68,6 +88,8 @@ if command -v node >/dev/null 2>&1; then
     ledger checkout
     PATH="$SHIM:$PATH" expect "node: a file that is evidence" Edit docs/cart.md "'cart'" "evidence"
     PATH="$SHIM:$PATH" silent "node: a file whose name only resembles one" Write docs/cart.md.bak
+    PATH="$SHIM:$PATH" odd_shapes "node: "
+    ledger checkout
 fi
 printf '#!/bin/sh\nexit 127\n' > "$SHIM/node"; chmod +x "$SHIM/node"
 PATH="$SHIM:$PATH" silent "no engine: the checks are skipped" Write feature_list.json

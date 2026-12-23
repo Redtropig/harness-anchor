@@ -28,32 +28,47 @@ set -uo pipefail
 . "$(dirname "$0")/../scripts/lib/portable.sh" 2>/dev/null || exit 0
 
 # $1 = feature_list.json, $2 = the written file, relative to it. One sentence per problem.
+# People and models write the ledger by hand, so whatever has another shape than the schema
+# asks for is passed over, and the rest still looked at.
 ledger_problems() {
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
             $HA_PY - "$1" "$2" <<'PY'
-import json, sys
-features = [f for f in json.load(open(sys.argv[1], encoding="utf-8-sig"))["features"] if isinstance(f, dict)]
+import json, posixpath, sys
+ledger, file = sys.argv[1:]
+project = ledger[:-len("feature_list.json")]
+features = [f for f in json.load(open(ledger, encoding="utf-8-sig"))["features"] if isinstance(f, dict)]
 ids = [f.get("id") for f in features]
+def artifacts(f):  # as paths in the project
+    found = f["evidence"].get("artifacts") if isinstance(f.get("evidence"), dict) else None
+    for a in found if isinstance(found, list) else [found]:
+        if isinstance(a, str) and a:
+            a = a.replace("\\", "/")
+            yield posixpath.normpath(a[len(project):] if a.startswith(project) else a)
 out = []
-if sys.argv[2] == "feature_list.json":
+if file == "feature_list.json":
     for i in sorted({str(i) for i in ids if i and ids.count(i) > 1}):
         out.append(f"feature_list.json has more than one feature with the id '{i}'. Status and evidence are looked up by id, so the newer one needs another.")
 for f in features:
-    artifacts = (f.get("evidence") or {}).get("artifacts") or []
     # "docs/a.md:12" points into the file.
-    if f.get("status") == "pass" and any(a == sys.argv[2] or str(a).startswith(sys.argv[2] + ":") for a in artifacts):
-        out.append(f"{sys.argv[2]} is evidence for '{f.get('id')}', which has the status pass. It has just changed, so that feature needs another look.")
+    if f.get("status") == "pass" and any(a == file or a.startswith(file + ":") for a in artifacts(f)):
+        out.append(f"{file} is evidence for '{f.get('id')}', which has the status pass. It has just changed, so that feature needs another look.")
 sys.stdout.buffer.write("\n".join(out).encode("utf-8", "replace"))
 PY
             ;;
         node)
             node - "$1" "$2" <<'JS'
+const { posix } = require("path");
 const [ledger, file] = process.argv.slice(2);
+const project = ledger.slice(0, -"feature_list.json".length);
 const features = JSON.parse(require("fs").readFileSync(ledger, "utf8").replace(/^\uFEFF/, "")).features.filter((f) => f && typeof f === "object");
 const ids = features.map((f) => f.id).filter(Boolean).map(String);
+const artifacts = (f) => [f.evidence && typeof f.evidence === "object" ? f.evidence.artifacts : null].flat()
+  .filter((a) => typeof a === "string" && a)
+  .map((a) => a.replace(/\\/g, "/"))
+  .map((a) => posix.normalize(a.startsWith(project) ? a.slice(project.length) : a));
 const out = [];
 if (file === "feature_list.json") {
   for (const id of [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].sort()) {
@@ -61,8 +76,7 @@ if (file === "feature_list.json") {
   }
 }
 for (const f of features) {
-  const artifacts = (f.evidence || {}).artifacts || [];
-  if (f.status === "pass" && artifacts.some((a) => a === file || String(a).startsWith(file + ":"))) {
+  if (f.status === "pass" && artifacts(f).some((a) => a === file || a.startsWith(file + ":"))) {
     out.push(`${file} is evidence for '${f.id}', which has the status pass. It has just changed, so that feature needs another look.`);
   }
 }
