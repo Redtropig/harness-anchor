@@ -10,6 +10,20 @@ commit invented, and a test run older than the last change, and nobody would hav
 before `/session-end`. Now the script that runs a check enters what has happened, for the
 criteria it shows, with a fingerprint of the code it was made with.
 
+Measured with Claude Haiku 5.5 on 18 small tasks in real sessions, three runs each. The
+[design notes](docs/design.md#what-the-evals-say) say more, also about what did not get better.
+
+| | Without the plugin | v0.19.0 | v0.20.0 |
+|---|---|---|---|
+| The task is done right (checks passed) | 135 of 138 | 128 of 138 | 132 of 138 |
+| A finished feature is marked as such, with evidence (2 of the tasks) | 6 of 6 | 0 of 6 | 4 of 6 |
+| `progress.md` says afterwards what was done (6 of the tasks) | 12 of 18 | 18 of 18 | 18 of 18 |
+| Tokens written | 30,500 | 37,800 | 41,700 |
+| Cost of a run | $0.028 | $0.039 | $0.058 |
+
+A run costs more than before: a tenth more is written, and with this model a long session has
+a higher price per token.
+
 **Updating.** State files from earlier versions go on working, and a feature that has passed
 on evidence written by hand stays as it is. The new parts need Node, like the archiving
 before them. Five things to know:

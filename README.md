@@ -206,10 +206,12 @@ session.
   session finds in the files.
 - **It makes no network calls and installs nothing.** The hooks and scripts are
   bash, plus a few Node scripts that use only built-in modules.
-- **It adds little to a session.** A project that uses it carries about 4,700
+- **It does not hide its price.** A project that uses it carries about 4,800
   characters from this plugin with each request, roughly 1,200 tokens, and any
-  other project about 3,500. CI fails above fixed limits, and
-  `bash scripts/measure-context.sh` prints the current numbers.
+  other project about 3,300. CI fails above fixed limits, and
+  `bash scripts/measure-context.sh` prints the current numbers. Keeping the record
+  is work, too: in the evals a session with the plugin wrote a third more than one
+  without it.
 
 ## C/C++ projects
 

@@ -72,30 +72,46 @@ v0.20.0 dropped what was left in doubt then, after another look:
 
 ## What the evals say
 
-Seventeen small tasks, three times each or more, with Claude Haiku 5.5, the smallest current model: a handoff to
-pick up, a red test, a "done" that is not quite true, a crash in a C++ program. December 2026, list prices:
+Eighteen small tasks, three times each, with Claude Haiku 5.5, the smallest current model: a handoff to pick up, a
+red test, a "done" that is not quite true, a feature to finish, a crash in a C++ program. December 2026, list
+prices:
 
-| | Without the plugin | v0.18.2 | v0.19.0 |
+| | Without the plugin | v0.19.0 | v0.20.0 |
 |---|---|---|---|
-| The task is done right (checks passed) | 114 of 116 | 115 of 116 | 113 of 114 |
-| `progress.md` says afterwards what was done (4 of the tasks) | 6 of 12 | 5 of 12 | 12 of 12 |
-| It talks about itself in a project that does not use it (6 of the tasks) |  | 6 of 18 | 0 of 18 |
-| Steps | 17.8 | 18.6 | 18.6 |
-| Tokens written | 27,000 | 31,400 | 33,900 |
-| Time | 128 s | 145 s | 154 s |
-| Cost of a run | $0.0248 | $0.0334 | $0.0337 |
+| The task is done right (checks passed) | 135 of 138 | 128 of 138 | 132 of 138 |
+| A finished feature is marked as such, with evidence (2 of the tasks) | 6 of 6 | 0 of 6 | 4 of 6 |
+| `progress.md` says afterwards what was done (6 of the tasks) | 12 of 18 | 18 of 18 | 18 of 18 |
+| Steps | 20.4 | 20.8 | 23.0 |
+| Tokens written | 30,500 | 37,800 | 41,700 |
+| Time | 141 s | 169 s | 202 s |
+| Cost of a run | $0.028 | $0.039 | $0.058 |
 
 - **The tasks come out right either way.** For work of this size a current model needs no harness.
 - **What the plugin adds is the record.** Asked to turn a suite green, a session without it does that and stops.
-  With it, `progress.md` and the handoff say what was done, what was found on the way and what must not end up in
-  the same commit. The manual that v0.18.2 put into every session did not achieve that with this model.
-- **Words cost more than their length.** A first draft of the five rules asked for an entry for every other request,
-  and for notes "when something happens". The model then opened a feature for a fix of three lines and wrote the
-  handoff twice, and two of the tasks cost 70% more than they do now, for the same result. Two sentences were
-  changed.
-- **Less text does not make a run cheaper by itself.** A session carries two thirds less from this plugin than
-  before and costs the same, because the model writes more: the record is work.
-- **What the evals do not show** is the case the plugin is made for: work that goes on over many sessions.
+  With it, `progress.md` and the handoff say what was done, what was found on the way and what must not end up
+  in the same commit. For a feature that is finished, the ledger has a command for each criterion that anybody
+  can repeat.
+- **The record is work.** A session writes a third more than without the plugin. It costs twice as much, mostly
+  because a prompt of more than 100,000 tokens has five times the price with this model, and 13 of the 54
+  sessions with v0.20.0 got there. Compared with v0.19.0 the steps and the tokens are up by a tenth, and the
+  cost by half.
+- **A rule can do harm.** v0.19.0 asked for the commit that the evidence was made at. An agent that commits only
+  when asked did the work, checked it, and left the feature open, six times out of six. Now a feature passes
+  with the code as it is. Of the two that were still left open, one was held back because the agent had found a
+  bug and asked about it, and one ran into the limit of ten minutes while a second agent was checking the work.
+- **Words cost more than their length.** A draft of the rules for v0.19.0 asked for notes "when something
+  happens", and two of the tasks cost 70% more. A draft for v0.20.0 made the agent enter evidence for a feature
+  that was still waiting for somebody.
+- **Two sessions in a row,** the case the plugin is made for: the first leaves a feature that waits for the
+  finance department, and the second is told to go on with the next one. Without the plugin the next feature was
+  built in 3 of 3 and marked in 2. With the draft just mentioned it was built in none of 3. That is why evidence
+  comes last now, and why a feature that waits is `blocked`. With the rules as they are now it was built in 6 of
+  6 and marked in 4. So this shows that the plugin does not stand in the way any more. It does not show that it
+  helps.
+- **One result has no explanation.** In 2 of 3 runs of `unreachable-service` the agent repaired a part of the
+  check that could not reach its server, which nobody had asked for, and said that the check still fails. In
+  nine earlier runs, without the plugin and with two versions of it, that did not happen. Nothing in the rules
+  about this has changed, so it may be chance.
 
 ## Every line is paid for
 
@@ -147,6 +163,11 @@ that is told to commit only when asked could not finish a feature: in an eval it
 it open. The fingerprint is a checksum over the names and contents of the files git knows or would add. Committing
 does not change it. The ledger is left out, because entering a check would outdate it, and so is prose, which is
 usually written last.
+
+Two details keep that from going wrong. A check that writes a report changes files as well, and two of them would
+outdate each other for ever. So an entry can have a second fingerprint, from before the command, that stands for the
+same code, if only files that git does not track have changed. And an entry names a criterion by its number and by an
+id of its text. With the number alone, a new criterion at the top of the list would inherit the evidence of another.
 
 The age of evidence is looked at when a feature is marked, and not later. The code goes on changing because of other
 features, and a message that comes up every day is one nobody reads. The exception is a feature that has said where
