@@ -130,7 +130,7 @@ echo "### Archival backlog (state-archive --dry-run)"
 if command -v node >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/state-archive.mjs" ]; then
     node "$SCRIPT_DIR/state-archive.mjs" --dry-run --target "$TARGET" 2>&1 || true
 else
-    echo "archival needs Node — hot files keep working; the SessionStart sentinel keeps reminding"
+    echo "archival needs Node. Without it the files just grow longer"
 fi
 echo ""
 
@@ -191,7 +191,7 @@ fi
 echo ""
 
 # ---- 5b. Secrets scan over state files (v0.15.0) ----
-# The commit offer at /session-end step 9 stages these files; a pasted command
+# The commit that /session-end offers stages these files; a pasted command
 # output can carry a live credential into git history. Warn-only: labeled
 # file:line pointers, the matched VALUE is never echoed. Patterns are heuristic
 # (blind spot: novel token formats pass; prose containing "token=..." may
@@ -230,7 +230,7 @@ if [ -f "$grf" ]; then
     grb=$(wc -c < "$grf" 2>/dev/null | tr -cd '0-9'); [ -n "$grb" ] || grb=0
     echo "- golden-rules: ${grn} rule(s), $(( (grb + 1023) / 1024 ))KB of 8KB budget"
     if [ "$grn" -gt 30 ] || [ "$grb" -gt 8192 ]; then
-        echo "- consolidation suggested (>30 rules or over budget) — /harness-anchor:session-end step 6 offers a guided merge; [user]-tagged rules are never touched"
+        echo "- consolidation suggested (>30 rules or over budget). Rules marked [user] stay as they are"
     fi
 else
     echo "- (no golden-rules.md)"

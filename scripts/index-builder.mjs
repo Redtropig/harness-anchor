@@ -135,8 +135,7 @@ function readDecisionsSection(existingPath) {
 /**
  * Build the `## Directory map` body from the (already path-sorted) entries.
  * One line per directory — every ancestor, not just leaf dirs — with its direct-file
- * count and direct-subdir count. Deterministic (no LLM): the "forest" view that lets
- * the SessionStart hook inject just the shallow/top-level dirs for any repo size.
+ * count and direct-subdir count. It says where to look in a list of many files.
  */
 function buildDirectoryMap(entries) {
     const directFiles = new Map();   // dir -> # files directly in it

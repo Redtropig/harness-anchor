@@ -249,15 +249,9 @@ CHUNK=400
 HARD_CAP=2000
 # Output caps. HARD_CAP bounds the SYMBOL set; nothing bounded the CANDIDATE
 # ROWS, and rows are what the consumer actually pays for: this repository's own
-# v0.16.0..v0.17.0 range emitted 4765 rows / 759 KB from 54 symbols. The
-# The 9,500-character SessionStart cap sets this repo's scale for what
-# injected context may cost; 759 KB from one sensor is not in that world at all.
-# And wherever the consuming tool's output limit falls, a payload this size is
-# past it — so the list drift-analyst adjudicated was already being cut, by the
-# harness, silently, with no note either end could see. (That the cut happens is
-# an inference from the size, not a measurement of any particular tool; the
-# context-budget argument above stands on its own either way.) Capping here makes
-# the cut ours, and therefore announceable.
+# v0.16.0..v0.17.0 range emitted 4765 rows / 759 KB from 54 symbols.
+# No agent reads 759 KB, and the Bash tool passes on a small part of that and saves
+# the rest to a file. Capping here makes the cut ours, so that it can be announced.
 #
 # Two caps, because they fail differently. The per-symbol cap stops ONE
 # common-word symbol from crowding every other symbol out of the visible list;
