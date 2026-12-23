@@ -221,7 +221,8 @@ projects also get a matching `init.sh`, and CMake projects get
 `/sanitize` builds with ASan and UBSan and runs the tests. For findings after
 every edit, install `clangd` and Anthropic's plugin for it, with
 `/plugin install clangd-lsp@claude-plugins-official`: Claude Code then passes on
-what clangd reports, the checks in your `.clang-tidy` included.
+compiler errors and many of the checks in your `.clang-tidy`. The static analyzer
+is not among them; that still takes `scripts/lint.sh`.
 
 Sanitizer coverage depends on the platform. TSan and LSan do not exist on
 Windows; [the Windows notes](skills/cpp-sanitizers/platform/windows.md) list

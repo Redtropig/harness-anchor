@@ -10,11 +10,12 @@ commit invented, and a test run older than the last change, and nobody would hav
 before `/session-end`. Now the script that runs a check enters what has happened, for the
 criteria it shows, with a fingerprint of the code it was made with.
 
-**Updating.** State files from earlier versions go on working, and evidence written by hand
-stays valid. The new parts need Node, like the archiving before them. Three things to know:
+**Updating.** State files from earlier versions go on working, and a feature that has passed
+on evidence written by hand stays as it is. The new parts need Node, like the archiving
+before them. Three things to know:
 
-- After an edit, clang-tidy is no longer run by this plugin. Anthropic's plugin does that
-  better: `/plugin install clangd-lsp@claude-plugins-official`.
+- After an edit, clang-tidy is no longer run by this plugin. Anthropic's plugin does most of
+  that, and better: `/plugin install clangd-lsp@claude-plugins-official`.
 - If you have a `PROJECT-TOC.md`, delete it, and take it out of `init.sh` and `AGENTS.md`. Nothing
   brings it up to date any more.
 - `scripts/evidence.mjs` runs the command it is given. If you tell Claude Code not to ask for
@@ -25,8 +26,8 @@ stays valid. The new parts need Node, like the archiving before them. Three thin
 - **`scripts/evidence.mjs`.** `run --criterion 1 -- npm test` runs a check, saves its output,
   and enters the command, exit code, time, commit and fingerprint for the first criterion of
   the active feature. `note` does the same for what somebody has seen, and `add` for checks a
-  reviewer has run. `pass` marks the feature if every criterion has evidence made with the
-  code as it is now, and otherwise says what is missing. The
+  reviewer has run. `pass` marks the feature if every criterion has a check or a note made
+  with the code as it is now, and otherwise says what is missing. The
   [command manual](docs/commands.md#evidence) has the details.
 - **The agent hears at once if a feature is marked `pass` without that:** which criterion has
   no evidence, or what has changed since it was checked. The hook looks at what the edit has
@@ -38,12 +39,13 @@ stays valid. The new parts need Node, like the archiving before them. Three thin
   are no longer the ones that were checked.
 - **A line for `/goal`** at the end of `/status`: Claude Code then works until a second model
   finds that the feature has passed.
-- **`scripts/instructions-check.mjs`** finds files, npm scripts, make targets and imports that
-  `AGENTS.md` or `CLAUDE.md` names and that are not there, and the commit that removed them.
-  `/gc` and `/session-end` use it.
+- **`scripts/instructions-check.mjs`** finds files, links, imports, npm scripts and make targets
+  that `AGENTS.md` or `CLAUDE.md` names and that are not there any more, with the commit that
+  removed them. `/gc` and `/session-end` use it.
 - **Rules have a date and a model.** `/gc` names the ones that are older than half a year,
   because a newer model may do without them.
-- An eval with a feature that can be finished, `finish-a-feature`.
+- Two evals: `finish-a-feature`, with one that can be finished, and `next-feature`, with one
+  that has to wait for somebody while the user wants the next.
 
 ### Changed
 
@@ -69,14 +71,20 @@ stays valid. The new parts need Node, like the archiving before them. Three thin
 - **The subagent `cpp-build-doctor`.** In 13 runs of the eval that was made for it nobody asked
   it, and all of them found both causes of the broken build.
 - **clang-tidy after each edit.** The hook ran it on the whole file every time, gave up after 5
-  seconds, and left out what did not compile. `clangd-lsp` passes on what clangd finds new,
-  compiler errors included.
+  seconds, and left out what did not compile. `clangd-lsp` passes on what clangd finds new:
+  compiler errors, and many of the checks in `.clang-tidy`. `clang-analyzer-*` is not among
+  them and still takes `scripts/lint.sh`.
 
 ### Fixed
 
 - **A log that is not in this checkout** made an old feature look doubtful. Sessions went
   looking for it, although git ignores the folder with the logs. The ledger now has the
   command, its result and the commit.
+- **The `cpp-formatting` skill** began with a command that stopped at a changed
+  `feature_list.json` and then formatted nothing, or reformatted that file.
+- `init.sh` for CMake and Meson wrote its logs into the project, where git does not ignore them.
+  In new projects they go to `.harness-anchor/`.
+- `/session-end` looks for bearer tokens as well before it offers a commit.
 
 ## [0.19.0] - 2026-12-23
 

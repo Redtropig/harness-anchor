@@ -125,8 +125,9 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
 - **Rules:** it runs the check of every rule in `golden-rules.md` and reads the change for the rest. A
   check that is broken is reported as broken, not as passed.
 - **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
-- **Instructions:** files, npm scripts, make targets and imports that `AGENTS.md` or `CLAUDE.md` names and
-  that are not there, with the commit that removed them.
+- **Instructions:** files, links, imports, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names
+  and that are not there any more, with the commit that removed them. A path that git has never had is taken
+  for an example.
 - **Code:** something written a second time, code nobody uses, a second way of handling errors.
 
 The report is saved as `.harness-anchor/drift-<time>.md`. You are offered to fix a finding, to turn it
@@ -182,7 +183,8 @@ Leaves the project so that a session that knows nothing of this one can go on:
    (60 seconds at most), problems in the ledger, what has shown each criterion, lines of `AGENTS.md` that
    name what is gone, what is not committed, possible secrets in the state files. If that fails, the
    command stops, because everything after it writes files.
-2. If the active feature is finished, a check is [entered](#evidence) for every criterion, and it is marked.
+2. If the active feature is finished, a check is [entered](#evidence) for every criterion that has none since
+   the last change, and it is marked.
    If it only waits for somebody, it becomes `blocked`, with the reason.
 3. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
    and how many commits old it is. What was checked stands apart from what is only said, because the next
@@ -212,9 +214,9 @@ prints the plugin's folder as `installPath`.
 | | |
 |---|---|
 | `run --criterion 1 -- npm test` | Runs the command, shows and saves what it prints, and enters it for the first criterion if it passes. `--criterion` can be repeated |
-| `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell |
-| `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone |
-| `pass` | Marks the feature, if every criterion has evidence and the code has not changed since. Otherwise it says what is missing |
+| `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell. A second note for the same criteria replaces the first |
+| `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone. One that failed takes the earlier success of the same command out |
+| `pass` | Marks the feature, if every criterion has a check or a note and the code has not changed since. Otherwise it says what is missing |
 | `show` | What there is for each criterion |
 | `goal` | The line for `/goal` that `/status` ends with |
 
@@ -234,7 +236,9 @@ All of them are about the active feature, or the one after `--feature`. An entry
 
 - **The fingerprint** stands for the code: a checksum over the names and contents of the files that git
   knows or would add. It is the same before and after a commit, and in every checkout. `README.md` and other
-  prose, the state files and what a build leaves behind do not count.
+  prose, the state files and what a build leaves behind do not count. A report or a data file that a check
+  itself writes does not outdate the checks before it. Outside git and during a merge conflict there is no
+  fingerprint, and `pass` then says that it cannot tell whether the code has changed.
 - **The log** stays on the machine where the check ran. In another checkout the command says how to get
   the same again.
 - **Later changes.** Once a feature has passed, the code goes on changing for other reasons, so nobody
@@ -242,11 +246,14 @@ All of them are about the active feature, or the one after `--feature`. An entry
   `"scope_paths": ["src/pay", "migrations/*pay*"]`. `/status` and `/session-end` then tell when the files
   there are no longer the ones that were checked, and the agent hears, once per file, when it edits another
   one while the feature is active. Tests and documents are left out of that.
-- **By hand** still works: `timestamp`, `commit`, `artifacts` with files, and `notes`. It does not say which
-  criterion it is for, so nothing tells you if one is missing.
+- **By hand** still works: `timestamp`, `commit`, `artifacts` with files, `notes`, and the status. It does not
+  say which criterion it is for, so nothing tells you if one is missing, and `pass` still asks for a check or
+  a note for each.
 
 `run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
-tell it not to ask for this script any more, you allow every command that goes through it.
+tell it not to ask for this script any more, you allow every command that goes through it. The command is
+entered as it was given, into a file that git tracks, so keep secrets out of it: in single quotes, `'$TOKEN'`
+stays a name.
 
 ---
 

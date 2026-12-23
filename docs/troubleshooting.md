@@ -86,8 +86,11 @@ second:
 
 Until v0.19.0 a hook ran clang-tidy after each edit. Claude Code does that better now, with a plugin of
 Anthropic's: `/plugin install clangd-lsp@claude-plugins-official`. After each edit it passes on what clangd
-finds new in the file: compiler errors, and the checks in `.clang-tidy`. It needs `clangd` on `PATH` and a
-`compile_commands.json` in the project's folder or in `build/`. With CMake,
+finds new in the file: compiler errors, and many of the checks in `.clang-tidy`. The static analyzer,
+`clang-analyzer-*`, and `bugprone-use-after-move` are not among them (tried with clangd 21 and 23 on
+2026-12-23), so `scripts/lint.sh` can still find something in a file that it says nothing about.
+
+It needs `clangd` on `PATH` and a `compile_commands.json` in the project's folder or in `build/`. With CMake,
 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` writes that file. The Visual Studio generators do not; use Ninja.
 
 If `scripts/lint.sh` reports that a header was not found, its other findings are unreliable. Usually the
@@ -117,7 +120,12 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 | `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file and take it out of the list in `init.sh` |
 | `This … call has failed 3 times with the same input, and the files git can see were in the same state each time` | For the agent, once, until a file changes. Nothing is said outside git, with more than 10,000 files, or with another repository inside, such as a submodule, because then the state of the files is not known |
 | `… is evidence for '…', which has the status pass` | The agent has edited a file that a passed feature names as its evidence |
-| `feature_list.json has more than one feature with the id '…'` | Status and evidence are looked up by id. The newer feature needs another |
+| `'…' is marked pass, but: …` | For the agent, right after it has marked a feature: a criterion has no evidence, the code has changed since the check, or a file it names is not there. `evidence.mjs pass` marks a feature only if all of that is in order |
+| `'…': criterion N has changed, and what shows it was a check of the old one` | Evidence goes by the number of the criterion. Run the check again for the new one |
+| `Duplicate feature id(s): …`, or without Node `… has more than one feature with the id '…'` | Status and evidence are looked up by id. The newer feature needs another |
+| `Unknown status: …` | It is one of `planned`, `in-progress`, `blocked` and `pass`. With any other, the feature is neither open nor finished |
+| `feature_list.json is not valid JSON after this edit`, `… has no list of features …` | The agent has just broken it. `git diff feature_list.json` shows how |
+| `… is outside the scope_paths of '…'` | The active feature has said where it lives, and the agent has edited something else. Once per session and file |
 | `State files: too long: …` | `progress.md` is over 64 KB, `feature_list.json` over 32, `golden-rules.md` or `AGENTS.md` over 8, or `session-handoff.md` over 4. `/harness-anchor:session-end` helps to shorten them |
 
 Every message is a hint. Nothing is ever blocked.
@@ -128,7 +136,8 @@ Every message is a hint. Nothing is ever blocked.
 
 It names what is missing. A state file: `/harness-anchor:anchor` writes it. A tool: `init.sh` looks on
 `PATH` only, so check the entry above before you install a second copy. For CMake, the reason is in
-`.build-configure.log` or `.build-build.log`.
+`.harness-anchor/init-configure.log` or `.harness-anchor/init-build.log`. In an `init.sh` from before v0.20.0
+they are `.build-configure.log` and `.build-build.log`.
 
 ---
 

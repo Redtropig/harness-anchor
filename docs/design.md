@@ -68,7 +68,7 @@ v0.20.0 dropped what was left in doubt then, after another look:
 |---|---|
 | The command that wrote an index of all files | In a project of 630 files, Haiku 5.5 needed 18.2 steps to find a piece of code with the index and 16.5 without, four runs each, all of them right and at the same cost. Three of the four looked into the index and were no faster |
 | A subagent for C/C++ builds that fail | In 13 runs of its own eval with Haiku 5.5, for three versions of this plugin, nobody asked it, and all 13 found both causes of the error. The skill still says where to look |
-| clang-tidy after each edit | Claude Code passes on what a language server finds, if Anthropic's plugin `clangd-lsp` is installed: only what is new, compiler errors included, and with the checks in `.clang-tidy`. Tried in a real session with Claude Code 2.1.355 |
+| clang-tidy after each edit | Claude Code passes on what a language server finds, if Anthropic's plugin `clangd-lsp` is installed: only what is new, compiler errors included, and with many of the checks in `.clang-tidy`. Tried in a real session with Claude Code 2.1.355. `clang-analyzer-*` is not among them, so `scripts/lint.sh` stays |
 
 ## What the evals say
 
