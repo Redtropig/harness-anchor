@@ -38,6 +38,8 @@ as `/anchor`, C/C++ template map (init.sh per build system, `.clang-format`,
    Refusals (surface the message, suggest the fix, stop):
    - exit 4 — not anchored: run `/anchor` first.
    - exit 3 — not a C/C++ project: this command does not apply.
+   - exit 1 — the targets under `failed (not written):` could not be written:
+     relay that line and the errors printed with it.
 
 3. **Resolve conflicts** exactly as in `/anchor` step 3 — AskUserQuestion
    `[Overwrite / Skip / Show diff]` per conflict, `--render <file>` (with

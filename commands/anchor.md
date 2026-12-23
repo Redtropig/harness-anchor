@@ -23,7 +23,10 @@ decisions the script refuses to make.
    ```
 
    The report lists `written:` / `kept (skip-by-default):` /
-   `conflicts (need decision):` and prints the next-steps block.
+   `conflicts (need decision):` and prints the next-steps block. Exit 1 with a
+   `failed (not written):` line instead means those targets could not be
+   written: treat it as a script failure (see edge cases) and stop. Relay a
+   `note:` line if there is one.
 
 3. **Resolve conflicts — never silently overwrite.** For each file under
    `conflicts (need decision):`, AskUserQuestion with options
@@ -36,6 +39,11 @@ decisions the script refuses to make.
    - `kept (skip-by-default)` files (feature_list.json, golden-rules.md) hold
      accumulated value — only overwrite if the user explicitly asks; mention
      they were kept.
+   - `.gitignore` is listed only while git does not ignore `.harness-anchor/`,
+     where the hooks and gates keep their logs. It is **added to, never
+     replaced**: every existing line stays. For this one, ask
+     `[Add the line / Skip / Show diff]`; the `--render` and `--overwrite`
+     calls are the same.
 
 4. **Print the script's next-steps block verbatim** (it is the report tail).
 
