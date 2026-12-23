@@ -175,10 +175,9 @@ Claude loads these when the task matches, so you don't have to invoke them.
 | `coverage-analyst` | `/test-plan` | Derive what must be tested from the code and the spec |
 | `drift-analyst` | `/gc` | Compare changed code with `golden-rules.md` |
 | `cpp-build-doctor` | Failed C/C++ builds | Find the root cause in the compiler output |
-| `index-curator` | Index rebuilds | Rebuild `PROJECT-TOC.md` |
 
 The first three grade work in a fresh context, so the agent that wrote the code
-is not the one judging it. Only `index-curator` has the Write tool. The others
+is not the one judging it. None of the four has the Write or Edit tool: they
 report, and leave the changes to the agent that called them.
 
 ## Hooks
