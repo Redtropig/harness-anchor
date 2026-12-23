@@ -42,7 +42,7 @@ hook as a prefix, so the current set for any hook is
 | Hook | Covered behaviour |
 |---|---|
 | SessionStart | Valid JSON with the state block, and valid JSON even in a non-anchored dir; the compact-caution line; meta-skill slimming (frontmatter stripped, cpp-only / os-region gating); the state-budget sentinel; honest degradation with no JSON engine; the R1 watchdog capping at ~5s with no truncated output |
-| PostToolUse | Regression warning on a pass-feature edit and silence in a non-anchored dir; the pulse fast lane (duplicate-call, cooldown); the action-side scope-expansion warn; the durable-memory flush sentinel; clang-tidy parse fidelity; Windows path normalization |
+| PostToolUse | Duplicate ids in the ledger and an edit to a passed feature's evidence are pointed out, with Python and with Node; silence about new modules, ordinary edits, repeated edits and non-anchored projects; nothing written into the project; what becomes of clang-tidy's findings; Windows path normalization |
 | PostToolUseFailure | The third identical failure with the files in the same state is pointed out once; a change to them by any tool starts the count again; the same result with Python, Node and neither; interrupted calls, subagents, and projects outside git |
 | Stop | The reminder that the handoff is behind, once per session and with nothing but a `systemMessage`; silence while background work runs, for a handoff just rewritten, and without git; the R1 watchdog under a wedged JSON engine |
 | PreCompact | The instructions added to the summary, as plain text with the active feature named; the marker written with every field and overwritten on a second compaction; trigger recorded verbatim; the uncommitted count leaving out the plugin's own files |

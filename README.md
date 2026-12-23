@@ -189,7 +189,7 @@ report, and leave the changes to the agent that called them.
 | Event | What it does | Reaches |
 |---|---|---|
 | `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
-| `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
+| `PostToolUse` | After an edit: says so if two features in the ledger share an id, or if the file is evidence for a feature that has passed. Runs clang-tidy on C/C++ files when `compile_commands.json` exists | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
 | `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |
 | `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |

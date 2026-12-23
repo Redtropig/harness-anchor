@@ -1,571 +1,127 @@
 #!/usr/bin/env bash
-# PostToolUse hook for harness-anchor.
+# PostToolUse hook for harness-anchor. It looks at the one file that Edit or Write has just
+# written, and speaks only if something is wrong with it. Warn-only.
 #
-# Triggered after Edit|Write tool calls. Warn-only — never blocks.
-# Output (when warning): JSON additionalContext for next-turn injection.
+#   1. feature_list.json has two features with the same id
+#   2. the file is evidence for a feature that has passed
+#   3. C/C++: clang-tidy has something to say about it
 #
-# Phase 3: generic framework + regression-warn check.
-# Phase 4 adds C/C++ specific clang-tidy invocation.
+# It does not judge whether a change belongs to the active feature, and does not count
+# calls or context. Those were guesses, and wrong on ordinary work.
 #
-# Hard constraints:
-#   - Must complete in <5 seconds (total watchdog, R1)
-#   - Silent on missing tools (warn-only philosophy, never pollute context with infra errors)
-#   - Never emits permissionDecision/stopReason/block
-#
-# Observation point — Check 2, clang-tidy (modified in v0.8.0; CLAUDE.md hook rule 5):
-#   Y (failure surface): lint-detectable defects / style violations in the just-edited
-#     C/C++ file — plus the fidelity failure this revision targets: the agent ACTING on
-#     diagnostics that are false because the TU never parsed.
-#   X (observed signal): clang-tidy warning/error lines for that one file, resolved via
-#     compile_commands.json (+ SDK sysroot via xcrun on Darwin).
-#   Coverage: X ⊇ Y does NOT hold universally — X is trustworthy only when the TU parses.
-#   Residual blind spots (a quiet hook is NOT proof of lint-clean):
-#     - parse failure (any clang-diagnostic-error): diagnostics withheld, ONE notice line only;
-#     - >20 findings truncated; 5s watchdog kill or missing clang-tidy/compile_commands → silent skip;
-#     - authoritative lint verdicts come from the project lint script (scripts/lint.sh) or /verify.
-#     - no JSON engine at all (python3/python/py/node): the ledger-derived checks (1, 1b, 1c)
-#       skip silently — quietness is not proof they ran (v0.13.0, scripts/lib/portable.sh).
-#   (Check 1c's observation point is documented at the check itself, lines ~160 below.)
+# Observation point (CLAUDE.md hook rule 5):
+#   Y (failure surface): status written to the wrong feature, evidence that no longer shows
+#     what it did, and defects that clang-tidy can see.
+#   X (observed signal): one file, after Edit or Write.
+#   Coverage: X ⊉ Y. Residual blind spots (silence is NOT proof that the file is fine):
+#     - a file that a shell command has written never gets here;
+#     - evidence that is outdated because the code behind it has changed;
+#     - without Python and Node, 1 and 2 are skipped;
+#     - clang-tidy: not on PATH, no compile_commands.json, or a file that takes it longer
+#       than the 5 seconds a hook has. Of more than 20 findings, the first 20 are shown.
+#       A file it could not parse gets one line that says so, and its findings are
+#       withheld, because a half-parsed file yields false ones.
 
-set -uo pipefail   # no -e: a single check failure should not abort other checks
+set -uo pipefail
 
-# Platform layer (v0.13.0): engine chain + Windows PATH shield + normalization.
-# Missing lib = broken install → silent no-op (warn-only). The engine pre-warm
-# moved INTO the slow lane (v0.15.0): probing spawns 1-4 subprocesses, and the
-# all-tool fast lane must stay spawn-free on its non-nudge path.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
 . "${SCRIPT_DIR}/../scripts/lib/portable.sh" 2>/dev/null || exit 0
 ha_platform_init hook
 
-# Context-fill thresholds (bytes of transcript JSONL; pulse watermark — Check 1d
-# migrated into the all-tool fast lane in v0.15.0). Transcript bytes are a COARSE
-# proxy for context tokens (tool-result share varies per session):
-#   T1 FLUSH ≈ a long session nearing its first auto-compaction — flush durable memory;
-#   T2 RESET ≈ deep fill — prefer /session-end + a fresh session over auto-compaction.
-# Warn-only + warn-once per stage: a miscalibration costs at most one extra/late line.
-FLUSH_THRESHOLD_BYTES=6291456
-RESET_THRESHOLD_BYTES=8388608
-# Pulse detector tuning (docs/troubleshooting.md #13).
-PULSE_DUP_N=3
-PULSE_COOLDOWN=10
-PULSE_SELFCHECK_EVERY="${PULSE_SELFCHECK_EVERY:-25}"   # env-overridable (contract tests use 5)
-
-# ---- Read stdin BEFORE backgrounding (bg commands get /dev/null stdin) ----
-# BOUNDED read (1s; same hazard class as session-start): callers holding stdin
-# open without EOF must not hang the hook; a TTY invocation is skipped outright.
-# Claude Code writes the event JSON and closes — EOF arrives in ms.
-INPUT_FILE=$(mktemp)
+# ---- Read stdin BEFORE backgrounding (bounded 1s; same hazard class as peers) ----
 HOOK_STDIN=""
 if [ ! -t 0 ]; then
     IFS= read -r -d '' -t 1 HOOK_STDIN || true
 fi
-printf '%s' "$HOOK_STDIN" > "$INPUT_FILE" 2>/dev/null || true
 
-# out_of_scope of the first in-progress feature, "; "-joined. Engine chain only
-# (arbitrary user JSON is beyond the bash tier by design — same stance as
-# ha_flist_active); empty on none/no-engine, caller substitutes "none declared".
-pulse_out_of_scope() {
+# $1 = feature_list.json, $2 = the written file, relative to it. One sentence per problem.
+ledger_problems() {
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
-            $HA_PY - "$1" <<'PY' 2>/dev/null || true
+            $HA_PY - "$1" "$2" <<'PY'
 import json, sys
-try:
-    with open(sys.argv[1]) as fh:
-        d = json.load(fh)
-    for f in d.get('features', []):
-        if f.get('status') == 'in-progress':
-            print('; '.join(str(x) for x in (f.get('out_of_scope') or [])))
-            break
-except Exception:
-    pass
+features = [f for f in json.load(open(sys.argv[1], encoding="utf-8-sig"))["features"] if isinstance(f, dict)]
+ids = [f.get("id") for f in features]
+out = []
+if sys.argv[2] == "feature_list.json":
+    for i in sorted({str(i) for i in ids if i and ids.count(i) > 1}):
+        out.append(f"feature_list.json has more than one feature with the id '{i}'. Status and evidence are looked up by id, so the newer one needs another.")
+for f in features:
+    if f.get("status") == "pass" and sys.argv[2] in ((f.get("evidence") or {}).get("artifacts") or []):
+        out.append(f"{sys.argv[2]} is evidence for '{f.get('id')}', which has the status pass. It has just changed, so that feature needs another look.")
+sys.stdout.buffer.write("\n".join(out).encode("utf-8", "replace"))
 PY
             ;;
         node)
-            node -e '
-let d; try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(0); }
-for (const f of (d.features || [])) {
-    if (f && f.status === "in-progress") { console.log((f.out_of_scope || []).join("; ")); break; }
-}' "$1" 2>/dev/null || true
+            node - "$1" "$2" <<'JS'
+const [ledger, file] = process.argv.slice(2);
+const features = JSON.parse(require("fs").readFileSync(ledger, "utf8").replace(/^\uFEFF/, "")).features.filter((f) => f && typeof f === "object");
+const ids = features.map((f) => f.id).filter(Boolean).map(String);
+const out = [];
+if (file === "feature_list.json") {
+  for (const id of [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].sort()) {
+    out.push(`feature_list.json has more than one feature with the id '${id}'. Status and evidence are looked up by id, so the newer one needs another.`);
+  }
+}
+for (const f of features) {
+  if (f.status === "pass" && ((f.evidence || {}).artifacts || []).includes(file)) {
+    out.push(`${file} is evidence for '${f.id}', which has the status pass. It has just changed, so that feature needs another look.`);
+  }
+}
+process.stdout.write(out.join("\n"));
+JS
             ;;
-    esac
+    esac 2>/dev/null
 }
 
-# ---- Pulse fast lane (v0.15.0) ----
-# Observation point (CLAUDE.md hook rule 5):
-#   Y (failure surface): agent churn — repeated identical calls, context overfill,
-#     silent scope drift — burning tokens/time.
-#   X (observed signal): per-session sliding window of (tool, input-hash) pairs in
-#     .harness-anchor/pulse-<sid>.tsv + transcript byte size.
-#   Coverage: X ⊉ Y. Residual blind spots (silence is NOT proof of health):
-#     - near-duplicate loops (input varied slightly each try) hash differently —
-#       only EXACT repeats are caught;
-#     - a FAILED call never gets here: Claude Code fires PostToolUseFailure for it
-#       (hooks/post-tool-use-failure);
-#     - unanchored projects (no feature_list.json above cwd/file_path): no pulse;
-#     - the hash segment ends at the first ,"tool_response" byte sequence —
-#       payload containing that literal truncates the hash (identical inputs still
-#       match; distinct inputs sharing the prefix may collide);
-#     - a genuine loop inside the PULSE_COOLDOWN window stays un-nudged (noise
-#       control trade-off);
-#     - subagent tool calls DO flow through this hook (docs: agent_id is present
-#       exactly when firing inside a subagent); windows are keyed per
-#       (session_id, agent_id) so main/subagent streams never interleave — but
-#       churn ALTERNATING between main thread and a subagent spans two windows
-#       and stays invisible.
-pulse_run() {
-    [ -n "$session_id" ] && [ -n "$pulse_root" ] || return 0
-    local pdir pfile lastf prev_line prev_seq inhash tbytes w last_nudge dup_n
-    pdir="$pulse_root/.harness-anchor"
-    pfile="$pdir/pulse-$pulse_key.tsv"
-    lastf="$pdir/pulse-$pulse_key.last"
-    mkdir -p "$pdir" 2>/dev/null || return 0
-
-    prev_line=$(tail -n 1 "$pfile" 2>/dev/null || true)
-    prev_seq="${prev_line%%$'\t'*}"
-    case "$prev_seq" in ''|*[!0-9]*) prev_seq=0 ;; esac
-    seq=$((prev_seq + 1))
-
-    # Input hash: bytes between "tool_input": and the first ,"tool_response".
-    # The payload is one physical line (JSON escapes newlines); a pretty-printed
-    # payload just yields inhash=0 -> the dup detector goes inert (fail-safe).
-    inhash=$(printf '%s' "$input" | awk '{
-        i = index($0, "\"tool_input\":"); if (i == 0) { print 0; exit }
-        s = substr($0, i + 13)
-        j = index(s, ",\"tool_response\""); if (j > 0) s = substr(s, 1, j - 1)
-        print substr(s, 1, 4096) }' | cksum 2>/dev/null)
-    inhash="${inhash%% *}"
-    case "$inhash" in ''|*[!0-9]*) inhash=0 ;; esac
-
-    tbytes=0
-    if [ -n "$transcript_path" ] && [ -f "$transcript_path" ]; then
-        tbytes=$(wc -c < "$transcript_path" 2>/dev/null | tr -cd '0-9')
-        [ -n "$tbytes" ] || tbytes=0
-    fi
-
-    printf '%s\t%s\t%s\t%s\n' "$seq" "$tool_name" "$inhash" "$tbytes" >> "$pfile" 2>/dev/null || return 0
-
-    # Maintenance: trim the window file; opportunistically drop stale sessions.
-    if [ $((seq % 50)) -eq 0 ]; then
-        tail -n 100 "$pfile" > "$pfile.tmp" 2>/dev/null && mv "$pfile.tmp" "$pfile" 2>/dev/null
-        find "$pdir" -maxdepth 1 -name 'pulse-*' -mtime +7 -exec rm -f {} \; 2>/dev/null || true
-    fi
-
-    # Cooldown: after any pulse nudge, hold all detectors for PULSE_COOLDOWN calls.
-    last_nudge=$(tr -cd '0-9' < "$lastf" 2>/dev/null || true)
-    [ -n "$last_nudge" ] || last_nudge=0
-    if [ "$last_nudge" -gt 0 ] && [ $((seq - last_nudge)) -lt "$PULSE_COOLDOWN" ]; then
-        return 0
-    fi
-
-    # Detectors — priority order, at most ONE nudge per invocation.
-    w=$(tail -n "$PULSE_DUP_N" "$pfile" 2>/dev/null || true)
-    if [ "$(printf '%s\n' "$w" | grep -c .)" -eq "$PULSE_DUP_N" ]; then
-        if [ "$inhash" != "0" ]; then
-            dup_n=$(printf '%s\n' "$w" | awk -F'\t' -v t="$tool_name" -v h="$inhash" '$2==t && $3==h {c++} END {print c+0}')
-            if [ "$dup_n" -eq "$PULSE_DUP_N" ]; then
-                PULSE_NUDGE="Pulse: '$tool_name' called ${PULSE_DUP_N}x with identical input. Repeating an unchanged call won't change the outcome — change the input or approach; if the tool/API itself is unclear, follow docs-lookup."
-            fi
-        fi
-    fi
-
-    # Two-stage context watermark (v0.15.0; Check 1d migrated from the slow lane —
-    # its own "fires only on Edit|Write" blind spot is fixed by living here).
-    # Checked every call: wc -c is a few ms and first-call coverage matters (a
-    # session can resume already over threshold). One-shot markers per stage; T2
-    # also plants the T1 marker so the weaker advice never follows the stronger.
-    # Inherited blind spots (unchanged from 1d): bytes ≠ tokens; the transcript
-    # file may lag the in-memory conversation; subagent transcripts are separate.
-    if [ -z "$PULSE_NUDGE" ] && [ "$tbytes" -gt 0 ]; then
-        if [ "$tbytes" -gt "$RESET_THRESHOLD_BYTES" ] && [ ! -f "$pdir/reset-advised-$pulse_key" ]; then
-            if : > "$pdir/reset-advised-$pulse_key" 2>/dev/null; then
-                : > "$pdir/flush-warned-$pulse_key" 2>/dev/null || true
-                PULSE_NUDGE="Context is heavily filled (transcript ≈$(( tbytes / 1048576 )) MB). Prefer a clean handoff over an automatic compaction: run /harness-anchor:session-end (handoff + progress + evidence paths — keep failure-attempt paths too), then continue in a fresh session (context-budget-discipline)."
-            fi
-        elif [ "$tbytes" -gt "$FLUSH_THRESHOLD_BYTES" ] && [ ! -f "$pdir/flush-warned-$pulse_key" ]; then
-            if : > "$pdir/flush-warned-$pulse_key" 2>/dev/null; then
-                PULSE_NUDGE="Context is filling (transcript ≈$(( tbytes / 1048576 )) MB). If any durable memory is still chat-only — golden-rule stubs, feature status, progress milestones — flush it to disk now while details are exact (write-at-realization; see capturing-golden-rules)."
-            fi
-        fi
-    fi
-    # Periodic feature checkpoint (issue #6's agent-side drift channel: Check 1c
-    # sees only NEW modules; this covers drift spread across existing files —
-    # between checkpoints drift stays invisible, cadence is the trade-off). The
-    # ONLY fast-lane path allowed to spawn a JSON engine (1-in-N calls).
-    if [ -z "$PULSE_NUDGE" ] && [ $((seq % PULSE_SELFCHECK_EVERY)) -eq 0 ] && [ -f "$pulse_root/feature_list.json" ]; then
-        local af oos af_s oos_s
-        af=$(ha_flist_active "$pulse_root/feature_list.json")
-        case "$af" in
-            ""|"(no in-progress feature)") : ;;
-            *)
-                oos=$(pulse_out_of_scope "$pulse_root/feature_list.json")
-                [ -n "$oos" ] || oos="none declared"
-                af_s=$(printf '%s' "$af" | tr -cd 'A-Za-z0-9 :._-')
-                oos_s=$(printf '%s' "$oos" | tr -cd 'A-Za-z0-9 ;:,()._-')
-                PULSE_NUDGE="Pulse checkpoint: active feature is '$af_s'. Out-of-scope: $oos_s. Confirm your current work still serves this feature; if it has drifted, surface the scope change to the user before continuing (Hard Rule 2)."
-                ;;
-        esac
-    fi
-    return 0
-}
-
-# ---- main() — all logic wrapped for R1 total watchdog ----
-main() {
-    # Read pre-captured stdin from tempfile.
-    input="$(cat "$INPUT_FILE" 2>/dev/null || true)"
-    [ -n "$input" ] || return 0
-
-    # ---- Fast lane: pure-bash envelope extraction (v0.15.0 — NO engine spawn) ----
-    # Claude Code serializes the envelope (session_id, transcript_path, cwd,
-    # hook_event_name, tool_name) BEFORE tool_input, so a 1 KiB head slice holds
-    # them all and payload content cannot spoof them. Empty extraction -> the
-    # dependent check skips (fail-safe = silence).
-    head_slice="${input:0:1024}"
-    fastfield() { # $1 = key; echoes the string value of "key":"value" from head_slice
-        case "$head_slice" in
-            *"\"$1\":\""*) local v="${head_slice#*\"$1\":\"}"; printf '%s' "${v%%\"*}" ;;
-        esac
-    }
-    tool_name="$(fastfield tool_name | tr -cd 'A-Za-z0-9_-')"
-    tool_name="${tool_name:0:64}"
-    session_id="$(fastfield session_id | tr -cd 'A-Za-z0-9._-')"
-    agent_id="$(fastfield agent_id | tr -cd 'A-Za-z0-9._-')"
-    # Window key: docs guarantee agent_id is present exactly when the hook fires
-    # inside a subagent — keying per (session, agent) keeps main/subagent streams
-    # from interleaving into each other's streak windows.
-    pulse_key="$session_id${agent_id:+-$agent_id}"
-    transcript_path="$(fastfield transcript_path)"
-    transcript_path="$(ha_normalize_path "${transcript_path//\\\\/\\}")"
-    hook_cwd="$(fastfield cwd)"
-    hook_cwd="$(ha_normalize_path "${hook_cwd//\\\\/\\}")"
-
-    # Pulse project root: cwd, else the edited file's directory (legacy payloads
-    # and contract fixtures omit cwd), else no pulse.
-    pulse_root=""
-    [ -n "$hook_cwd" ] && pulse_root=$(ha_find_project_root "$hook_cwd" || true)
-    if [ -z "$pulse_root" ]; then
-        fp_fast="$(fastfield file_path)"
-        fp_fast="$(ha_normalize_path "${fp_fast//\\\\/\\}")"
-        [ -n "$fp_fast" ] && pulse_root=$(ha_find_project_root "$(dirname "$fp_fast")" || true)
-    fi
-
-    PULSE_NUDGE=""
-    seq=0
-    [ -n "$tool_name" ] && pulse_run
-
-    # ---- Lane dispatch: Edit|Write (and legacy empty tool_name) continue into
-    # the slow lane; every other tool is fast-lane only. ----
-    case "$tool_name" in
-        Edit|Write|"") : ;;
-        *)
-            if [ -n "$PULSE_NUDGE" ]; then
-                printf '%s' "$seq" > "$pulse_root/.harness-anchor/pulse-$pulse_key.last" 2>/dev/null || true
-                printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PostToolUse",\n    "additionalContext": "<harness-anchor PostToolUse>\\n%s\\n</harness-anchor PostToolUse>"\n  }\n}\n' "$PULSE_NUDGE"
-            fi
-            return 0
-            ;;
-    esac
-
-    # ---- Slow lane (Edit|Write) — pre-warm the engine ONCE so the exported
-    # HA_JSON_ENGINE is inherited by every $(...) below (v0.15.0: moved here from
-    # the script top so non-Edit tools never pay the 1-4 probe subprocesses). ----
-    ha_json_engine_init
-
-    # Extract file_path field (very narrow JSON parse — avoid jq dependency).
-    file_path=$(printf '%s' "$input" | ha_json_field tool_input.file_path)
-    file_path=$(ha_normalize_path "$file_path")
-
-    # No file path → nothing to check.
-    if [ -z "$file_path" ]; then
-        return 0
-    fi
-
-    # Re-extract tool_name via the engine (authoritative parse — the fast lane's
-    # 1 KiB-slice value is empty for a legacy payload whose tool_name sits past
-    # the slice). Check 1c reads it to tell Write from Edit. transcript_path and
-    # session_id are NOT re-parsed here: their only slow-lane consumer was the
-    # old Check 1d, now the fast-lane watermark using the fast-extracted values.
-    tool_name=$(printf '%s' "$input" | ha_json_field tool_name)
-
-    # Find project root (where feature_list.json lives) — fixed-point walk-up
-    # from file_path (terminates on /, C:/, ., UNC roots; ≤64 levels). The old
-    # `!= "/"` loop never terminated on a drive-letter path and burned the 5s
-    # watchdog on every Windows edit.
-    project_root=$(ha_find_project_root "$(dirname "$file_path")" || true)
-
-    # No anchored project → nothing to check.
-    if [ -z "$project_root" ]; then
-        return 0
-    fi
-
-    warnings=()
-
-    # ---- Check 1: regression-warn ----
-    # If the edited file is referenced in evidence.artifacts of a feature marked
-    # status='pass', that's a regression risk. Surface a one-line warning.
-    rel_path="${file_path#"$project_root"/}"
-    regression=""
-    case "$HA_JSON_ENGINE" in
-        python3|python|py)
-            # shellcheck disable=SC2086
-            regression=$($HA_PY - "$project_root/feature_list.json" "$rel_path" <<'PY' 2>/dev/null || true
-import json, sys, os
-flist_path, rel = sys.argv[1], sys.argv[2]
-try:
-    with open(flist_path) as f:
-        data = json.load(f)
-    for feat in data.get('features', []):
-        if feat.get('status') != 'pass':
-            continue
-        ev = feat.get('evidence') or {}
-        artifacts = ev.get('artifacts') or []
-        # naive: warn if rel path appears as a substring of any artifact path
-        # OR if it's a source file likely to invalidate the proof
-        if any(rel in a for a in artifacts):
-            print(f"Regression risk: file '{rel}' is referenced as evidence for passed feature '{feat['id']}'. Re-verify before continuing.")
-            sys.exit(0)
-        # also warn if changing source while a feature passed without re-verify
-        # — rough heuristic: any source file change after pass
-        if rel.endswith(('.c','.cc','.cpp','.cxx','.h','.hpp','.ts','.js','.py','.rs','.go')):
-            print(f"Note: feature '{feat['id']}' is marked pass. Source change may invalidate its evidence. Consider re-running /harness-anchor:verify.")
-            sys.exit(0)
-except Exception:
-    pass
-PY
-) ;;
-        node)
-            regression=$(node -e '
-const fs = require("fs");
-let data; try { data = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(0); }
-const rel = process.argv[2];
-const exts = [".c",".cc",".cpp",".cxx",".h",".hpp",".ts",".js",".py",".rs",".go"];
-for (const feat of (data.features || [])) {
-    if (!feat || feat.status !== "pass") continue;
-    const artifacts = (feat.evidence && feat.evidence.artifacts) || [];
-    if (artifacts.some(a => typeof a === "string" && a.includes(rel))) {
-        console.log("Regression risk: file '" + rel + "' is referenced as evidence for passed feature '" + feat.id + "'. Re-verify before continuing.");
-        process.exit(0);
-    }
-    if (exts.some(e => rel.endsWith(e))) {
-        console.log("Note: feature '" + feat.id + "' is marked pass. Source change may invalidate its evidence. Consider re-running /harness-anchor:verify.");
-        process.exit(0);
-    }
-}
-' "$project_root/feature_list.json" "$rel_path" 2>/dev/null || true) ;;
-    esac
-
-    if [ -n "$regression" ]; then
-        warnings+=("$regression")
-    fi
-
-    # ---- Check 1b: duplicate feature id (only when the ledger itself was written) ----
-    # Feature ids are the lookup key for status/evidence updates (/verify flips "the" feature
-    # by id), and JSON Schema draft-07 cannot express per-field uniqueness — so a collision is
-    # invisible to the schema. Warn-only safety net behind the pre-write guidance in
-    # feature-state-keeper. Parses the just-written file; fail-silent on a transient parse error.
-    if [ "$(basename "$file_path")" = "feature_list.json" ]; then
-        dup_warn=""
-        case "$HA_JSON_ENGINE" in
-            python3|python|py)
-                # shellcheck disable=SC2086
-                dup_warn=$($HA_PY - "$file_path" <<'PY' 2>/dev/null || true
-import json, sys, re
-try:
-    with open(sys.argv[1]) as fh:
-        data = json.load(fh)
-    ids = [f.get('id') for f in data.get('features', []) if isinstance(f.get('id'), str)]
-    counts = {}
-    for i in ids:
-        counts[i] = counts.get(i, 0) + 1
-    dups = {i: n for i, n in counts.items() if n > 1}
-    if dups:
-        existing = set(ids)
-        def suggest(base):
-            m = re.match(r'^(.*?)-(\d+)$', base)
-            stem = m.group(1) if m else base
-            n = int(m.group(2)) + 1 if m else 2
-            while '%s-%d' % (stem, n) in existing:
-                n += 1
-            return '%s-%d' % (stem, n)
-        listed = ", ".join("'%s' (x%d)" % (i, n) for i, n in dups.items())
-        first = sorted(dups)[0]
-        print("Duplicate feature id(s) in feature_list.json: %s. Feature ids must be unique (they key status/evidence updates). Rename the newer entry to a unique id, e.g. '%s'." % (listed, suggest(first)))
-except Exception:
-    pass
-PY
-) ;;
-            node)
-                dup_warn=$(node -e '
-const fs = require("fs");
-let data; try { data = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(0); }
-const ids = (data.features || []).map(f => f && f.id).filter(i => typeof i === "string");
-const counts = {};
-for (const i of ids) counts[i] = (counts[i] || 0) + 1;
-const dups = {};
-for (const [i, n] of Object.entries(counts)) if (n > 1) dups[i] = n;
-if (Object.keys(dups).length) {
-    const existing = new Set(ids);
-    const suggest = (base) => {
-        const m = base.match(/^(.*?)-(\d+)$/);
-        const stem = m ? m[1] : base;
-        let n = m ? parseInt(m[2], 10) + 1 : 2;
-        while (existing.has(stem + "-" + n)) n++;
-        return stem + "-" + n;
-    };
-    const listed = Object.entries(dups).map(([i, n]) => "'" + i + "' (x" + n + ")").join(", ");
-    const first = Object.keys(dups).sort()[0];
-    console.log("Duplicate feature id(s) in feature_list.json: " + listed + ". Feature ids must be unique (they key status/evidence updates). Rename the newer entry to a unique id, e.g. '" + suggest(first) + "'.");
-}
-' "$file_path" 2>/dev/null || true) ;;
-        esac
-        if [ -n "$dup_warn" ]; then
-            warnings+=("$dup_warn")
-        fi
-    fi
-
-    # ---- Check 1c: agent-initiated scope expansion (new code module mid-feature) ----
-    # Nothing in the user's words shows scope the agent grows on its own (a new module, a rewrite) with no trigger phrase. This is the action-side
-    # observation point (issue #6 -- "observation-point mismatch"). Warn-only nudge, fires standalone.
-    #
-    # Coverage (signal observed): a brand-new code module created via Write while a feature is
-    #   in-progress. Precision: edits/overwrites/test+doc files/git-ignored files never trigger,
-    #   so legitimate in-feature edits stay silent by construction.
-    # Residual blind spots (do NOT read silence as proof of in-scope):
-    #   - scope spread across edits to existing files (churn);
-    #   - in-file structural growth (a class gaining template params / new public types);
-    #   - new scope introduced only in test/doc files;
-    #   - creation via a tool other than Write (PostToolUse fires only on Edit|Write — a file
-    #     produced by a Bash command never reaches this check);
-    #   - non-git projects (the "new = untracked" signal needs git).
-    if [ "$tool_name" = "Write" ] && command -v git >/dev/null 2>&1; then
-        case "$file_path" in
-            *.c|*.cc|*.cpp|*.cxx|*.h|*.hh|*.hpp|*.hxx|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.py|*.rs|*.go|*.java|*.kt|*.rb|*.swift|*.scala|*.cs|*.php)
-                # Deny-list: a new test/doc/build file is good behavior, not creep. Slash-bounded
-                # so "mytests/" or "docs_helper.py" are NOT mistaken for "tests/" or "docs/".
-                case "/$rel_path/" in
-                    */tests/*|*/test/*|*/spec/*|*/specs/*|*/__tests__/*|*/__mocks__/*|*/docs/*|*/doc/*|*/examples/*|*/example/*|*/samples/*|*/build/*|*/builddir/*|*/dist/*|*/out/*|*/target/*|*/vendor/*|*/third_party/*|*/node_modules/*|*/.git/*|*/.build/*|*/venv/*|*/.venv/*)
-                        : ;;  # in a deny-listed dir -> skip
-                    *)
-                        if git -C "$project_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
-                           && ! git -C "$project_root" ls-files --error-unmatch -- "$rel_path" >/dev/null 2>&1 \
-                           && ! git -C "$project_root" check-ignore -q -- "$rel_path" 2>/dev/null; then
-                            # New, untracked, non-ignored code module. Warn only if a feature is in-progress.
-                            active_feat=$(ha_flist_active "$project_root/feature_list.json")
-                            case "$active_feat" in "(no in-progress feature)") active_feat="" ;; esac
-                            if [ -n "$active_feat" ]; then
-                                warnings+=("New module '$rel_path' was created while feature '$active_feat' is in-progress. If it belongs to that feature, ignore this. If it's new scope, record it as a 'planned' feature first (feature-state-keeper) and confirm direction with the user before continuing.")
-                            fi
-                        fi
-                        ;;
-                esac
-                ;;
-        esac
-    fi
-
-    # (Check 1d — context-fill flush reminder — migrated into the pulse fast
-    # lane as the two-stage watermark in v0.15.0; see pulse_run above.)
-
-    # ---- Check 2: C/C++ static analysis (clang-tidy on changed files) ----
-    # Phase 4: invoke clang-tidy if file is C/C++ and prerequisites are in place.
-    # Silent skip on anything missing — never pollute agent context with infra errors.
-    #
-    # Signal fidelity (field-proven failure mode): Homebrew clang-tidy on macOS lacks the
-    # SDK sysroot Apple clang implies, so a bare run fails to parse ("'atomic' file not
-    # found") and the surviving diagnostics are garbage. We (a) inject the sysroot via
-    # xcrun when available, and (b) if the TU still fails to parse (any
-    # clang-diagnostic-error), suppress the diagnostics and emit ONE honest line.
-    # Residual blind spot: on parse failure only that one line is emitted — quietness is
-    # NOT lint-clean (see header note).
-    case "$file_path" in
-        *.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.hh)
-            # Need clang-tidy on PATH
-            if command -v clang-tidy >/dev/null 2>&1; then
-                # Need compile_commands.json — check root, .build/, build/
-                cc_dir=""
-                for d in "$project_root" "$project_root/.build" "$project_root/build" "$project_root/builddir"; do
-                    if [ -f "$d/compile_commands.json" ]; then
-                        cc_dir="$d"
-                        break
-                    fi
-                done
-                if [ -n "$cc_dir" ]; then
-                    # macOS: give Homebrew clang-tidy the SDK sysroot Apple clang implies.
-                    sysroot_args=()
-                    if [ "$(uname -s)" = "Darwin" ] && command -v xcrun >/dev/null 2>&1; then
-                        sdk_path=$(xcrun --show-sdk-path 2>/dev/null || true)
-                        if [ -n "$sdk_path" ]; then
-                            sysroot_args=(--extra-arg=-isysroot "--extra-arg=$sdk_path")
-                        fi
-                    fi
-                    # 5-second timeout cap (BSD/macOS `timeout` may be `gtimeout`; try both)
-                    tidy_cmd="clang-tidy"
-                    if command -v timeout >/dev/null 2>&1; then
-                        tidy_cmd="timeout 5 clang-tidy"
-                    elif command -v gtimeout >/dev/null 2>&1; then
-                        tidy_cmd="gtimeout 5 clang-tidy"
-                    fi
-                    # --quiet suppresses progress; capture warnings only
-                    tidy_out=$($tidy_cmd -p "$cc_dir" --quiet ${sysroot_args[@]+"${sysroot_args[@]}"} "$file_path" 2>/dev/null | grep -E '(warning|error):' | head -20 || true)
-                    if [[ "$tidy_out" == *clang-diagnostic-error* ]]; then
-                        # TU failed to parse — its diagnostics are unreliable. One honest line.
-                        warnings+=("clang-tidy could not fully parse $(basename "$file_path") (clang-diagnostic-error, e.g. missing SDK/include paths); diagnostics suppressed as unreliable. Verify via the build or the project lint script (see cpp-static-analysis).")
-                    elif [ -n "$tidy_out" ]; then
-                        # Truncate to ~1500 chars to stay under hook budget
-                        if [ "${#tidy_out}" -gt 1500 ]; then
-                            tidy_out="$(ha_cut "$tidy_out" 1500)
-... (truncated; run clang-tidy directly for full output)"
-                        fi
-                        warnings+=("clang-tidy on $(basename "$file_path"):
-$tidy_out
-(triage: self-correction-loop · interpretation: cpp-static-analysis)")
-                    fi
-                fi
-            fi
-            ;;
-    esac
-
-    # ---- C/C++ runtime-check nudge (v0.3.0) ----
-    # Bounded: PostToolUse may at most *suggest* /sanitize after a C/C++ change — never run
-    # sanitizers inline (they exceed the 5s budget). Rides an existing warning, so it never
-    # fires standalone (no per-edit noise).
-    case "$file_path" in
-        *.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.hh)
-            if [ "${#warnings[@]}" -gt 0 ]; then
-                warnings+=("Runtime check: consider /harness-anchor:sanitize (ASan+UBSan) to exercise this C/C++ change under instrumentation.")
-            fi
-            ;;
-    esac
-
-    # ---- Pulse nudge joins the slow lane's warning batch (v0.15.0) ----
-    if [ -n "$PULSE_NUDGE" ]; then
-        warnings+=("$PULSE_NUDGE")
-        printf '%s' "$seq" > "$pulse_root/.harness-anchor/pulse-$pulse_key.last" 2>/dev/null || true
-    fi
-
-    # ---- Emit output ----
-    if [ "${#warnings[@]}" -eq 0 ]; then
-        return 0
-    fi
-
-    # Join warnings with newlines, then escape via the shared engine chain.
-    joined=""
-    for w in "${warnings[@]}"; do
-        if [ -z "$joined" ]; then joined="$w"; else joined="$joined
-$w"; fi
+# $1 = project root, $2 = a C/C++ file. What clang-tidy says about it.
+tidy_problems() {
+    local db="" dir="" sdk="" found="" name="" args
+    command -v clang-tidy >/dev/null 2>&1 || return 0
+    for dir in "$1" "$1/.build" "$1/build" "$1/builddir"; do
+        [ ! -f "$dir/compile_commands.json" ] || { db="$dir"; break; }
     done
-    escaped=$(printf '%s' "$joined" | ha_json_escape)
-
-    printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PostToolUse",\n    "additionalContext": "<harness-anchor PostToolUse>\\n%s\\n</harness-anchor PostToolUse>"\n  }\n}\n' "$escaped"
+    [ -n "$db" ] || return 0
+    args=(-p "$db" --quiet)
+    # Homebrew's clang-tidy does not know the SDK that Apple's compiler takes for granted.
+    if [ "$(uname -s)" = "Darwin" ]; then
+        sdk=$(xcrun --show-sdk-path 2>/dev/null)
+        [ -z "$sdk" ] || args+=(--extra-arg=-isysroot "--extra-arg=$sdk")
+    fi
+    found=$(clang-tidy "${args[@]}" "$2" 2>/dev/null | grep -E '(warning|error):' | head -20)
+    name=$(basename "$2")
+    case "$found" in
+        "") : ;;
+        *clang-diagnostic-error*)
+            echo "clang-tidy could not parse $name, for example because of a missing include path. Its findings would be unreliable and are left out. The build or scripts/lint.sh can tell more, see the cpp-static-analysis skill." ;;
+        *)
+            echo "clang-tidy on $name (the cpp-static-analysis skill says how to read this):"
+            ha_cut "$found" 1500
+            [ "${#found}" -le 1500 ] || printf '\n... (cut; run clang-tidy for the rest)' ;;
+    esac
 }
 
-# ---- R1: Total watchdog (5s cap, tempfile-guarded) ----
-# SIGKILL + detached stdio, mirroring hooks/session-start (v0.10.0 lesson, measured
-# on macOS bash 3.2): a subshell blocked on `sleep` DEFERS SIGTERM until the sleep
-# completes, so the TERM watchdog (a) made every consumer's `wait` burn the full 5s
-# window and (b) never actually killed a runaway main; an attached-stdio watchdog
-# also holds a command-substitution consumer's pipe open for the same 5s.
+main() {
+    local file="" root="" said="" more=""
+    [ -n "$HOOK_STDIN" ] || return 0
+    file=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field tool_input.file_path)")
+    [ -n "$file" ] || return 0
+    root=$(ha_find_project_root "$(dirname "$file")") || return 0
+
+    said=$(ledger_problems "$root/feature_list.json" "${file#"$root"/}")
+    case "$file" in
+        *.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.hh) more=$(tidy_problems "$root" "$file") ;;
+    esac
+    said="$said${said:+${more:+$'\n'}}$more"
+    [ -n "$said" ] || return 0
+    printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PostToolUse",\n    "additionalContext": "<harness-anchor PostToolUse>\\n%s\\n</harness-anchor PostToolUse>"\n  }\n}\n' \
+        "$(printf '%s' "$said" | ha_json_escape)"
+}
+
+# ---- R1: Total watchdog (5s cap, tempfile-guarded; same pattern as peers) ----
 OUTPUT_FILE=$(mktemp)
 main > "$OUTPUT_FILE" 2>/dev/null &
 main_pid=$!
@@ -581,6 +137,6 @@ wait $watchdog_pid 2>/dev/null
 if [ "$main_rc" -eq 0 ] && [ -f "$OUTPUT_FILE" ] && [ -s "$OUTPUT_FILE" ]; then
     cat "$OUTPUT_FILE"
 fi
-rm -f "$OUTPUT_FILE" "$INPUT_FILE" 2>/dev/null
+rm -f "$OUTPUT_FILE" 2>/dev/null
 
 exit 0

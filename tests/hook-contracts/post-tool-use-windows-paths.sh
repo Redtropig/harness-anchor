@@ -33,7 +33,7 @@ if command -v cygpath >/dev/null 2>&1; then
 { "project": "fx", "features": [
   { "id": "feat-w", "name": "W", "description": "d", "status": "pass",
     "done_criteria": ["c"],
-    "evidence": { "timestamp": "2026-01-01T00:00:00Z", "commit": "abc", "artifacts": [".build/log"] } }
+    "evidence": { "timestamp": "2026-01-01T00:00:00Z", "commit": "abc", "artifacts": ["src/main.cpp"] } }
 ] }
 EOF
     echo 'int main(){return 0;}' > "$TMP/src/main.cpp"
@@ -42,7 +42,7 @@ EOF
     out3=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$winpath_json" | bash "$HOOK" 2>/dev/null || true)
     case "$out3" in
         *"feat-w"*) ok "backslash path resolved to anchored root (warning names feat-w)";;
-        *) bad "no regression warning for Windows-form path (got: $(printf '%s' "$out3" | head -c 200))";;
+        *) bad "nothing said about a Windows-form path (got: $(printf '%s' "$out3" | head -c 200))";;
     esac
 else
     echo "  SKIP lane 3 (no cygpath — not a Windows Git Bash)"
