@@ -57,6 +57,21 @@ nh=$(grep -n 'no header here' "$P2" | head -1 | cut -d: -f1)
 if [ -n "$sm" ] && [ -n "$nh" ] && [ "$sm" -lt "$nh" ]; then
     ok "headerless: safe top-prepend, content intact"; else bad "headerless handling wrong (stdin=$sm orig=$nh)"; fi
 
+# 6. an entry starts at a "## " heading, whatever stands around it
+order() { # <what> <file content> <expected order of the lines that matter>
+    printf '%s\n' "$2" > "$TMP/p.md"
+    printf '## 2026-05-01 — NEW\n\n- done\n' | node "$PP" "$TMP/p.md" - || bad "$1: exited non-zero"
+    local got=""; got=$(grep -oE 'TITLE|INTRO|EXAMPLE|NEW|FIRST|SECOND|^---$|-->' "$TMP/p.md" | paste -sd ' ' -)
+    if [ "$got" = "$3" ]; then ok "$1"; else bad "$1: got '$got', want '$3'"; fi
+}
+order "no separator: below the title"            $'# TITLE\n\n## FIRST\n\n- a'                               "TITLE NEW FIRST"
+order "no separator: below the introduction"     $'# TITLE\n\nINTRO\n\n## FIRST'                             "TITLE INTRO NEW FIRST"
+order "a line between entries is no separator"   $'# TITLE\n\n## FIRST\n\n---\n\n## SECOND'                 "TITLE NEW FIRST --- SECOND"
+order "an example in a comment is no entry"      $'# TITLE\n<!--\n## EXAMPLE\n-->\n\n---\n\n## FIRST'       "TITLE EXAMPLE --> --- NEW FIRST"
+order "nor is one in a code block"               $'# TITLE\n```\n## EXAMPLE\n```\n\n## FIRST'                 "TITLE EXAMPLE NEW FIRST"
+order "the first entry goes below the title"     $'# TITLE\n\nINTRO'                                         "TITLE INTRO NEW"
+order "or below the separator of the template"   "$(sed 's/^# Progress$/# TITLE/' "$PLUGIN_ROOT/templates/progress.md.tpl")" "TITLE --> --- NEW"
+
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

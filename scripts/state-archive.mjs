@@ -30,6 +30,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
+import { firstEntry, insertEntry } from './lib/progress.mjs';
 
 const PROGRESS_KEEP = 20;
 const PASS_KEEP = 10;
@@ -64,27 +65,16 @@ let hardError = false;
 
 // ---------- progress.md ----------
 
-/** Header = through the FIRST `---` line (progress-prepend.mjs's rule); sections at `^## `. */
+/** The header is everything above the first entry. An entry starts at `## `. */
 function splitProgress(text) {
     const lines = text.split('\n');
-    const sep = lines.findIndex(l => l.trim() === '---');
-    const headerEnd = sep === -1 ? 0 : sep + 1;
-    const header = lines.slice(0, headerEnd);
+    const first = firstEntry(lines);
     const sections = [];
-    const preamble = [];
-    let current = null;
-    for (const line of lines.slice(headerEnd)) {
-        if (line.startsWith('## ')) {
-            if (current) sections.push(current);
-            current = [line];
-        } else if (current) {
-            current.push(line);
-        } else {
-            preamble.push(line);
-        }
+    for (const line of first === -1 ? [] : lines.slice(first)) {
+        if (line.startsWith('## ')) sections.push([line]);
+        else sections.at(-1).push(line);
     }
-    if (current) sections.push(current);
-    return { header, preamble, sections };
+    return { header: lines.slice(0, Math.max(first, 0)).join('\n').trimEnd().split('\n'), sections };
 }
 
 const sectionText = (sec) => sec.join('\n').replace(/\n+$/, '');
@@ -94,7 +84,7 @@ function archiveProgress() {
     const archPath = join(target, 'progress-archive.md');
     if (!existsSync(hotPath)) { report.push('progress.md: absent — skipped'); return; }
 
-    const { header, preamble, sections } = splitProgress(readFileSync(hotPath, 'utf8'));
+    const { header, sections } = splitProgress(readFileSync(hotPath, 'utf8'));
     if (sections.length <= PROGRESS_KEEP) {
         report.push(`progress.md: ${sections.length} section(s) within hot window (${PROGRESS_KEEP})`);
         return;
@@ -126,17 +116,7 @@ function archiveProgress() {
 
     if (toAdd.length > 0) {
         const movedBlock = toAdd.map(sectionText).join('\n\n');
-        const aLines = archText.split('\n');
-        const aSep = aLines.findIndex(l => l.trim() === '---');
-        let newArch;
-        if (aSep === -1) {
-            newArch = `${movedBlock}\n\n${archText.replace(/^\n+/, '')}`;
-        } else {
-            const aHead = aLines.slice(0, aSep + 1).join('\n');
-            const aRest = aLines.slice(aSep + 1).join('\n').replace(/^\n+/, '');
-            newArch = `${aHead}\n\n${movedBlock}\n\n${aRest}`;
-        }
-        writes.push([archPath, newArch.replace(/\n*$/, '\n')]);
+        writes.push([archPath, insertEntry(archText, movedBlock)]);
     }
 
     // Hot rewrite: header (+ idempotent pointer line, for pre-v0.9.0 files) + kept sections.
@@ -146,11 +126,7 @@ function archiveProgress() {
             ? headerOut.length - 1 : headerOut.length;
         headerOut.splice(at, 0, '> Older sessions: progress-archive.md (moved by state-archive.mjs; history is never deleted).');
     }
-    const pre = preamble.join('\n').replace(/^\n+|\n+$/g, '');
-    const parts = [headerOut.join('\n')];
-    if (pre) parts.push(pre);
-    parts.push(keep.map(sectionText).join('\n\n'));
-    writes.push([hotPath, parts.join('\n\n').replace(/\n*$/, '\n')]);
+    writes.push([hotPath, `${[headerOut.join('\n').trim(), ...keep.map(sectionText)].join('\n\n')}\n`]);
 
     report.push(`progress.md: ${sections.length} sections → keep ${PROGRESS_KEEP}, archive ${move.length} (${toAdd.length} new, ${move.length - toAdd.length} already archived)`);
 }

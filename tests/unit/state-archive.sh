@@ -223,6 +223,15 @@ out=$( cd "$D" && node "$ARCHIVE" --target --dry-run 2>&1 ); rc=$?
 [ "$(sha "$D/feature_list.json")" = "$b1" ] && [ ! -f "$D/feature_archive.json" ] \
   && ok "cwd decoy untouched by all three" || bad "argv mishandling wrote into the cwd"
 
+echo "=== 12. a log whose lines separate entries, not the header ==="
+D="$TMP/lines"; mkdir -p "$D"
+{ printf '# Log\n'; for i in $(seq 22 -1 1); do printf '\n## Session %d\n\n- work item %d\n\n---\n' "$i" "$i"; done; } > "$D/progress.md"
+out=$(node "$ARCHIVE" --target "$D" 2>&1)
+if grep -q '22 sections → keep 20, archive 2 ' <<< "$out"; then ok "every entry is counted, the first one too"; else bad "miscounted: $out"; fi
+if [ "$(sed '/^$/d' "$D/progress.md" | sed -n '1p;3p')" = $'# Log\n## Session 22' ]; then ok "the title stays on top"; else bad "the file starts with: $(head -5 "$D/progress.md")"; fi
+if [ "$(grep -c '^## Session' "$D/progress.md")" = 20 ] && [ "$(grep '^## ' "$D/progress-archive.md" | paste -sd ' ' -)" = "## Session 2 ## Session 1" ]; then
+    ok "the two oldest moved"; else bad "archive has: $(grep '^## ' "$D/progress-archive.md")"; fi
+
 echo ""
 echo "==================================="
 echo " Pass: $PASS    Fail: $FAIL"
