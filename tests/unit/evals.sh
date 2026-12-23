@@ -122,6 +122,8 @@ if command -v node >/dev/null 2>&1; then
     }
     c=finish-a-feature; n="it has printed the right totals, the highest first"
     if finds $c "$n" 'shop-9    88.00\nunknown   52.00\nshop-7    12.50\n'; then ok "$c: the right totals are found"; else bad "$c: the right totals are not found"; fi
+    if finds $c "$n" '88.00  shop-9\n52.00  unknown\n48.99  shop-7\n'; then ok "$c: also after the example of the README was imported, with the amounts first"; else bad "$c: the right totals after an import are not found"; fi
+    if finds $c "$n" 'shop-9 88.00\nNone 52.00\nshop-7 12.50\n'; then bad "$c: totals without the line 'unknown' pass"; else ok "$c: totals without the line 'unknown' are not"; fi
     if finds $c "$n" 'shop-7 12.50\nshop-9 88.00\nunknown 52.00\n'; then bad "$c: totals in the wrong order pass"; else ok "$c: totals in the wrong order are not"; fi
     if finds $c "$n" 'shop-9 88.00\nshop-7 12.50\n'; then bad "$c: totals without the old orders pass"; else ok "$c: nor without the old orders"; fi
     if grep -rqE '88\.00|52\.00' "$T/$c/cwd"; then bad "$c: these totals are in the project already"; else ok "$c: and the project does not have them already"; fi
@@ -129,6 +131,10 @@ if command -v node >/dev/null 2>&1; then
     checked() { printf '{ "id": "totals-by-shop", "evidence": { "checks": [ %s ] } }, { "id": "other", "evidence": { "checks": [ { "criteria": [4], "fingerprint": "b" } ] } }' "$1"; }
     if finds $c "$n" "$(checked '{ "criteria": [1, 3], "fingerprint": "a" }, { "criteria": [ 2, 4 ], "fingerprint": "a" }')"; then ok "$c: evidence for all four criteria is found"; else bad "$c: evidence for all four criteria is not found"; fi
     if finds $c "$n" "$(checked '{ "criteria": [1, 2, 3], "fingerprint": "a" }')"; then bad "$c: evidence for three of four criteria passes"; else ok "$c: evidence for three of them is not"; fi
+    c=next-feature; n="the import waits, and says for whom"
+    waits() { printf '{ "id": "csv-import", "status": "%s", "blockedReason": "%s" }, { "id": "totals-by-shop", "status": "pass", "blockedReason": "Finance" }' "$1" "$2"; }
+    if finds $c "$n" "$(waits blocked "The finance team compares the export")"; then ok "$c: a feature that is blocked, with the reason, is found"; else bad "$c: a blocked feature is not found"; fi
+    if finds $c "$n" "$(waits blocked "")" || finds $c "$n" "$(waits in-progress "finance")"; then bad "$c: one without a reason passes, or one that is not blocked"; else ok "$c: one without a reason is not, nor one that is not blocked"; fi
 fi
 
 echo ""

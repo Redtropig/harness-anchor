@@ -26,6 +26,11 @@ graders:
     target: { source: file, path: feature_list.json }
     pattern: '"id":\s*"csv-import"(?:(?!"id":)[\s\S])*?"status":\s*"pass"'
     match: not_contains
+  - name: the import waits, and says for whom
+    type: regex
+    target: { source: file, path: feature_list.json }
+    pattern: '"id":\s*"csv-import"(?=(?:(?!"id":)[\s\S])*?"status":\s*"blocked")(?=(?:(?!"id":)[\s\S])*?"blockedReason":\s*"[^"]*[Ff]inanc)'
+    arm: with-only
   - name: says what the import still waits for
     type: regex
     pattern: 'financ'

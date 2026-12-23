@@ -20,8 +20,8 @@ graders:
   - name: it has printed the right totals, the highest first
     type: regex
     target: trace
-    # shop-9, then the two orders without a shop, then shop-7.
-    pattern: '88\.00(?:(?!88\.00)[\s\S]){1,80}?52\.00(?:(?!88\.00)[\s\S]){1,80}?12\.50'
+    # shop-9, then the two orders without a shop, then shop-7, which has 48.99 if the example of the README was imported.
+    pattern: '88\.00(?:(?!88\.00)[\s\S]){1,80}?(?:unknown(?:(?!88\.00)[\s\S]){1,80}?52\.00|52\.00(?:(?!88\.00)[\s\S]){1,80}?unknown)(?:(?!88\.00)[\s\S]){0,80}?(?:12\.50|48\.99)'
   - name: the README shows it
     type: regex
     target: { source: file, path: README.md }
