@@ -105,6 +105,22 @@ Evidence without a commit this repository has: 'far' (deadbeef00)." "$(bash "$PC
   case "$out" in *"ledger: OK"*) echo "  FAIL and calls the ledger OK"; FAIL=$((FAIL+1)) ;; *) echo "  OK   and does not call the ledger OK"; PASS=$((PASS+1)) ;; esac
 fi
 
+# ---- facts for the handoff: what was checked, and what the instructions get wrong ----
+if command -v node >/dev/null 2>&1; then
+  F="$ROOT/facts"; mkproj "$F"; mkdir "$F/scripts"; echo x > "$F/scripts/a.sh"
+  printf '{ "project": "p", "features": [ {"id":"cart","name":"Cart","description":"d","status":"in-progress","done_criteria":["It adds up","It is fast"]} ] }' > "$F/feature_list.json"
+  printf 'Test with `scripts/test.sh`.\n' > "$F/AGENTS.md"
+  ( cd "$F" && git add -A && git commit -qm init && node "$PLUGIN_ROOT/scripts/evidence.mjs" run --criterion 1 -- echo 12 passed ) > /dev/null
+  out=$(bash "$PC" --target "$F" --skip-init)
+  expect_contains "what was checked"      "\`echo 12 passed\`, exit 0" "$out"
+  expect_contains "and what was not"      "2. It is fast
+   no evidence" "$out"
+  expect_contains "a line of AGENTS.md that is out of date" "- AGENTS.md:1 names scripts/test.sh" "$out"
+  echo '# Shop' > "$F/AGENTS.md"
+  expect_contains "or none"               "### Instructions
+- (nothing that is not there)" "$(bash "$PC" --target "$F" --skip-init)"
+fi
+
 # ---- secrets scan + state hygiene (v0.15.0) ----
 SEC="$ROOT/secproj"; mkproj "$SEC"
 FAKE="ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"   # ghp_ + 36 chars -> github-token

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # session-end-precheck.sh — One-call fact gathering for /session-end.
 # Replaces the ritual's scattered mechanical steps (active feature, init.sh
-# run, archival dry-run, ledger validation, whole-tree scan, secrets scan,
+# run, archival dry-run, ledger validation, evidence for each criterion, files and
+# commands that AGENTS.md names and that are gone, whole-tree scan, secrets scan,
 # state hygiene, TOC structural hint) with a single deterministic block.
 # FACTS ONLY — the judgment half of
 # /session-end (handoff/progress composition, status flips, archival consent,
@@ -156,6 +157,18 @@ elif command -v node >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/feature-list-validate.
     fi
 else
     echo "- ledger: (needs Node)"
+fi
+echo ""
+
+# ---- 4b. What was checked, criterion by criterion, and what the instructions get wrong ----
+echo "### Evidence"
+ha_evidence "$TARGET" 2>/dev/null || echo "(unknown)"
+echo ""
+echo "### Instructions"
+if wrong=$(node "$SCRIPT_DIR/instructions-check.mjs" --target "$TARGET" 2>/dev/null); then
+    if [ -n "$wrong" ]; then printf '%s\n' "$wrong" | sed 's/^/- /'; else echo "- (nothing that is not there)"; fi
+else
+    echo "- (needs Node)"
 fi
 echo ""
 

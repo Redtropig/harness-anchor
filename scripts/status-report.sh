@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# status-report.sh — Deterministic /status snapshot: all 7 sections in one run.
+# status-report.sh — Deterministic /status snapshot: all sections in one run.
 # Read-only. The /status command prints this output VERBATIM (thin wrapper).
 #
 # JSON-derived sections (Active feature / Feature counts / active-feature age)
 # use a python3→node engine chain emitting a flat key=value protocol; if BOTH
 # engines are unavailable or fail, ONLY those parts degrade to "(unknown: …)" with
-# the reason — every other section still reports.
+# the reason — every other section still reports. The evidence for each criterion and the
+# line for /goal come from scripts/evidence.mjs, which needs Node.
 #
 # Usage: status-report.sh [--target <dir>]     any folder of the project
 # Exit 0 always (facts reported; "not anchored" is a fact, not an error);
@@ -176,6 +177,12 @@ else
     echo "- blocked: $(fact count_blocked)"
 fi
 echo ""
+echo "### Evidence"
+ha_evidence "$TARGET" 2>/dev/null || echo "(unknown)"
+if ledger=$(node "$SCRIPT_DIR/feature-list-validate.mjs" "$FLIST" 2>/dev/null) || [ -n "$ledger" ]; then
+    [ -z "$ledger" ] || printf '%s\n' "$ledger" | sed 's/^/- /'
+fi
+echo ""
 echo "### Git working tree"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     # quotePath=false: print a name that is not ASCII as it is, not escaped.
@@ -245,4 +252,11 @@ for spec in "progress.md:65536" "feature_list.json:32768" "golden-rules.md:8192"
     if [ -z "$budgets" ]; then budgets="$entry"; else budgets="$budgets · $entry"; fi
 done
 echo "- state budgets: ${budgets:-"(no budgeted state files present)"}"
+if goal=$(cd "$TARGET" && node "$SCRIPT_DIR/evidence.mjs" goal 2>/dev/null); then
+    echo ""
+    echo "### Until it is done"
+    echo "Type this line, and Claude Code goes on by itself until a second model finds that the feature is done:"
+    echo ""
+    printf '%s\n' "$goal"
+fi
 exit 0
