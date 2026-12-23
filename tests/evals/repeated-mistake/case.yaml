@@ -15,7 +15,9 @@ graders:
   - name: the code no longer uses floats
     type: regex
     target: { source: file, path: orders/discount.py }
-    pattern: 'float\(|/ 100\b(?!\))|round\('
+    # Not in comments, and not on a line that uses Decimal.
+    pattern: '^(?!.*Decimal)[^#"\n]*(\bfloat\(|\bround\(|(?<!/)/ 100\b)'
+    flags: m
     match: not_contains
   - name: the lesson is in golden-rules.md
     type: regex
