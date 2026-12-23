@@ -37,7 +37,7 @@ echo ""
 echo "### Active feature"
 FLIST="$TARGET/feature_list.json"
 if [ ! -f "$FLIST" ]; then
-    echo "(no feature_list.json — un-anchored; suggest /anchor)"
+    echo "(no feature_list.json — un-anchored; suggest /harness-anchor:anchor)"
 else
     facts=""
     HA_PY="${HA_PY:-}"
@@ -225,7 +225,7 @@ if [ -f "$grf" ]; then
     grb=$(wc -c < "$grf" 2>/dev/null | tr -cd '0-9'); [ -n "$grb" ] || grb=0
     echo "- golden-rules: ${grn} rule(s), $(( (grb + 1023) / 1024 ))KB of 8KB budget"
     if [ "$grn" -gt 30 ] || [ "$grb" -gt 8192 ]; then
-        echo "- consolidation suggested (>30 rules or over budget) — /session-end step 6 offers a guided merge; [user]-tagged rules are never touched"
+        echo "- consolidation suggested (>30 rules or over budget) — /harness-anchor:session-end step 6 offers a guided merge; [user]-tagged rules are never touched"
     fi
 else
     echo "- (no golden-rules.md)"

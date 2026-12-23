@@ -32,7 +32,7 @@ done
 
 FLIST="$TARGET/feature_list.json"
 if [ ! -f "$FLIST" ]; then
-    echo "Project not anchored — run /anchor first"
+    echo "Project not anchored — run /harness-anchor:anchor first"
     exit 0
 fi
 
@@ -185,7 +185,7 @@ echo "### Session handoff (head)"
 if [ -f "$TARGET/session-handoff.md" ]; then
     head -15 "$TARGET/session-handoff.md"
 else
-    echo "(no session-handoff.md — run /session-end after work)"
+    echo "(no session-handoff.md — run /harness-anchor:session-end after work)"
 fi
 echo ""
 echo "### Harness health"
@@ -204,9 +204,9 @@ if [ -n "$newest_drift" ] && [ -f "$newest_drift" ]; then
         *CLEAN*)         dverdict="CLEAN" ;;
         *)               dverdict="(verdict unparsed)" ;;
     esac
-    echo "- last /gc scan: $(fmt_age $((NOW - dm))) — $dverdict"
+    echo "- last gc scan: $(fmt_age $((NOW - dm))) — $dverdict"
 else
-    echo "- last /gc scan: never — run /gc"
+    echo "- last gc scan: never — run /harness-anchor:gc"
 fi
 if [ "$degraded" -eq 1 ]; then
     echo "- active feature age: (needs python3 or node)"
@@ -230,7 +230,7 @@ for spec in "progress.md:65536" "feature_list.json:32768" "golden-rules.md:8192"
     [ -f "$bp" ] || continue
     bs=$(wc -c < "$bp" 2>/dev/null | tr -cd '0-9'); bs="${bs:-0}"
     entry="$bf $(( (bs + 1023) / 1024 ))KB/$((bcap / 1024))KB"
-    [ "$bs" -gt "$bcap" ] && entry="$entry OVER — /session-end offers archival/trim"
+    [ "$bs" -gt "$bcap" ] && entry="$entry OVER — /harness-anchor:session-end offers archival/trim"
     if [ -z "$budgets" ]; then budgets="$entry"; else budgets="$budgets · $entry"; fi
 done
 echo "- state budgets: ${budgets:-"(no budgeted state files present)"}"

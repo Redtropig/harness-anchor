@@ -123,7 +123,7 @@ context-budget.md.tpl|context-budget.md|subst"
     fi
 else
     MODE_NAME="cpp"
-    [ -f "$TARGET/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /anchor first)" >&2; exit 4; }
+    [ -f "$TARGET/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /harness-anchor:anchor first)" >&2; exit 4; }
     # cpp-detect emits pretty-printed OR compact JSON depending on its engine
     # path — strip whitespace before matching so both forms parse identically.
     detect=$(bash "$SCRIPT_DIR/cpp-detect.sh" --target "$TARGET" 2>/dev/null | tr -d ' \n\t' || true)
@@ -241,8 +241,8 @@ if [ "$CPP" -eq 0 ]; then
   1. Edit AGENTS.md "Project Context" and "Verification Commands" sections.
   2. Replace the example entry in feature_list.json with a real first feature.
   3. Run `bash init.sh` to verify it executes.
-  4. (Optional) Run /index-project to generate PROJECT-TOC.md from your sources.
-  5. (Optional, C/C++ only) Run /cpp-init to add clang-format/.clang-tidy.
+  4. (Optional) Run /harness-anchor:index-project to generate PROJECT-TOC.md from your sources.
+  5. (Optional, C/C++ only) Run /harness-anchor:cpp-init to add clang-format/.clang-tidy.
   6. Leave golden-rules.md empty for now — add your first rule when a pattern recurs.
 NEXT
 else
@@ -251,7 +251,7 @@ else
   2. Review .clang-tidy and disable any checks too noisy for this codebase.
   3. Run `bash scripts/lint.sh` for a sysroot-correct clang-tidy pass.
   4. Run `clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h')` to preview.
-  5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /sanitize.
+  5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /harness-anchor:sanitize.
 NEXT
 fi
 exit 0

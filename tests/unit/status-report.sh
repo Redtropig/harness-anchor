@@ -19,7 +19,7 @@ mkgit() { mkdir -p "$1"; ( cd "$1" || exit 1; git init -q; git config user.email
 
 # ---- unanchored ----
 mkdir -p "$ROOT/bare"
-expect_contains "unanchored" "Project not anchored — run /anchor first" "$(bash "$SR" --target "$ROOT/bare")"
+expect_contains "unanchored" "Project not anchored — run /harness-anchor:anchor first" "$(bash "$SR" --target "$ROOT/bare")"
 
 # ---- anchored, full state ----
 mkgit "$ROOT/proj"
@@ -62,7 +62,7 @@ expect_contains "budget line"     "feature_list.json" "$out"
 # ---- over-budget marker ----
 i=0; while [ $i -lt 700 ]; do printf 'padding line to grow the file well past its budget cap....\n'; i=$((i+1)); done >> "$ROOT/proj/session-handoff.md"
 out=$(bash "$SR" --target "$ROOT/proj")
-expect_contains "over marker" "OVER — /session-end offers archival/trim" "$out"
+expect_contains "over marker" "OVER — /harness-anchor:session-end offers archival/trim" "$out"
 
 # ---- degraded: ALL engines fail → JSON sections degrade, rest stays ----
 # Shim every engine the v0.13.0 chain tries (python3/python/py/node), not just

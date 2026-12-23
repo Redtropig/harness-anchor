@@ -220,7 +220,7 @@ try {
     const dirMap = buildDirectoryMap(entries);
 
     const header = `<!-- generated-at-commit: ${head} -->
-<!-- DO NOT EDIT BY HAND — run /index-project or scripts/index-builder.mjs -->
+<!-- DO NOT EDIT BY HAND — run /harness-anchor:index-project or scripts/index-builder.mjs -->
 
 # PROJECT TOC
 
