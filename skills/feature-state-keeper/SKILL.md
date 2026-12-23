@@ -57,7 +57,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
 
 If one criterion has no evidence, the feature stays `in-progress`, and you say which one and what would settle it.
 
-If one criterion waits for somebody else, such as a comparison that only the user can make, the feature is `blocked`, with the reason in `blockedReason`. That makes room for the next one, if the user wants it, and its evidence can wait as well. When the answer is there, name the feature, or the script takes the active one: `note --feature <id> --criterion <n> "…"`, a check for each of the others, and `pass --feature <id>`.
+If one criterion waits for somebody else, such as a comparison that only the user can make, the feature is `blocked`, with the reason in `blockedReason`. The evidence for its other criteria can wait as well. That makes room for the next feature, if the user wants it. When the answer is there, name the feature, or the script takes the active one: `note --feature <id> --criterion <n> "…"`, a check for each of the others, and `pass --feature <id>`.
 
 Most features that are called done and are not have a green suite that never asks for what was promised. Where a mistake would be expensive, tell the user that `/harness-anchor:test-plan` looks for that.
 

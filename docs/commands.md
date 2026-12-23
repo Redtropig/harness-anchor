@@ -127,7 +127,7 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
 - **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
 - **Instructions:** files, links, imports, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names
   and that are not there any more, with the commit that removed them. A path that git has never had is taken
-  for an example.
+  for an example, and scripts that pnpm, yarn or bun start without `run` are not looked at.
 - **Code:** something written a second time, code nobody uses, a second way of handling errors.
 
 The report is saved as `.harness-anchor/drift-<time>.md`. You are offered to fix a finding, to turn it
@@ -239,10 +239,12 @@ All of them are about the active feature, or the one after `--feature`. An entry
   list into another order, the evidence goes along. If you change what a criterion says, it has none any more.
 - **The fingerprint** stands for the code: a checksum over the names and contents of the files that git
   knows or would add. It is the same before and after a commit, and in every checkout. `README.md` and other
-  prose, the state files and what a build leaves behind do not count. If a check writes a report or data that
-  git does not track, nothing is outdated by that, nor by cleaning up afterwards: the entry has the
-  fingerprint from `before` as well. One that changes a file git tracks should put it back. Outside git and during a merge conflict there is no
-  fingerprint, and `pass` then says that it cannot tell whether the code has changed.
+  prose, the state files and what a build leaves behind do not count. Outside git and during a merge conflict
+  there is no fingerprint, and `pass` then says that it cannot tell whether the code has changed.
+- **Checks that write files.** If a check only writes files that git does not track, such as a report, nothing
+  is out of date after that, nor after they are deleted. Its entry then has a second fingerprint, `before`,
+  from before it ran. If a check changes a file that git tracks, what was checked before it is out of date,
+  unless it puts the file back.
 - **The log** stays on the machine where the check ran. In another checkout the command says how to get
   the same again.
 - **Later changes.** Once a feature has passed, the code goes on changing for other reasons, so nobody
@@ -250,10 +252,9 @@ All of them are about the active feature, or the one after `--feature`. An entry
   `"scope_paths": ["src/pay", "migrations/*pay*"]`. `/status` and `/session-end` then tell when the files
   there are no longer the ones that were checked, and the agent hears, once per file, when it edits another
   one while the feature is active. Tests and documents are left out of that.
-- **By hand** still works: `timestamp`, `commit`, `artifacts` with files, `notes`, and the status. It does not
-  say which criterion it is for, or that it is for one at all. So `pass` still asks for a check or a note for
-  each, and an agent that marks a feature by hand is told the same. A feature that has passed on such evidence
-  before stays as it is.
+- **By hand** is for a computer without Node: `timestamp`, `commit`, `artifacts` with files, `notes`, and the
+  status. That does not say which criterion it is for, so where there is Node, neither `pass` nor the hook
+  takes it for enough. A feature that has passed on such evidence before stays as it is.
 
 `run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
 tell it not to ask for this script any more, you allow every command that goes through it. The command is
