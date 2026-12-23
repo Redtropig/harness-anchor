@@ -4,6 +4,48 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+Repository and documentation only. No hook, skill, command or script changed.
+
+### Changed
+
+- **`README.md` restructured around install and use.** It gains a requirements
+  table, a numbered quick start, a diagram of when each hook speaks and who sees
+  it, and the measured context cost beyond the SessionStart injection. Headings no
+  longer carry component counts, which had gone stale before and broke the anchor
+  whenever a component was added.
+- **Community files added under `.github/`**: a contributing guide, a security
+  policy that lists what the hooks read, write and run, issue forms, a pull
+  request template, and `CODEOWNERS`. The branch ruleset already required a code
+  owner's review, with no file naming one.
+- **Manifests link back to the repository.** `plugin.json` gains `homepage` and
+  `repository`. The marketplace description no longer calls itself a local
+  development marketplace. Its id stays `harness-anchor-local`, because renaming
+  a marketplace has no migration path for people who already added it.
+
+### Fixed
+
+Claims in the documentation that did not survive being run:
+
+- **Install commands.** `claude /plugin marketplace add …` is not the CLI form; a
+  shell with no terminal attached rejects it. `README.md` and
+  `docs/troubleshooting.md` #1 now use `claude plugin …`, verified end to end in a
+  clean configuration.
+- **Command names.** Typed on their own, `/status` and `/verify` run Claude Code's
+  own commands. The README and the command manual now say to use the
+  `/harness-anchor:` prefix.
+- **The scope-jump example.** "also, could you…" never triggered the
+  `UserPromptSubmit` hook, which matches " also " with a space on each side. The
+  README now quotes a phrase that does.
+- **What enforces evidence.** The README called the feature-list schema a gate.
+  No hook or script runs it; editors and external validators can, and in a session
+  the refusal comes from the skills and `/session-end`.
+- **Evaluator subagents** were described as read-only by frontmatter. They have no
+  Write or Edit tool, but they do have Bash.
+- **Windows.** Claude Code no longer requires Git for Windows. The hooks still do.
+- **Node.js** is also used by `/session-end`, not only by `/index-project`.
+- **`docs/design.md`** still said the C/C++ skills reference the detected build
+  system, which 0.18.0 had corrected everywhere else.
+
 ## [0.18.0] - 2026-07-31
 
 MINOR: watchdog coverage on two hooks that never had it is a new backward-compatible
