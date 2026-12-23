@@ -59,7 +59,7 @@ bash tests/platform/run.sh
 | If you change | Also |
 |---|---|
 | A hook | Add or extend a contract test in `tests/hook-contracts/`, and a case in `tests/platform/cases/` that runs it in a real session. State in the hook's header what it observes and what it cannot see |
-| A skill or its description | Keep the description within 500 characters. A new skill needs a case in `tests/evals/` whose prompt never names it. Changing a description needs a run of the evals before and after ([how](../tests/evals/README.md)) |
+| A skill or its description | Keep the description to one line of at most 250 characters. A new skill needs a case in `tests/evals/` whose prompt never names it. Changing a description needs a run of the evals before and after ([how](../tests/evals/README.md)) |
 | A subagent | Keep the line that stops it from calling other subagents. `validate-anchor.sh` checks for it |
 | Anything a user would notice | Add an entry under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) |
 
@@ -67,7 +67,7 @@ bash tests/platform/run.sh
 
 - A hook that blocks. Every hook is warn-only.
 - An MCP server or a package dependency.
-- A SessionStart injection over 9,500 characters.
+- Text for every session beyond the limits in `scripts/measure-context.sh`.
 - A claim that something passes, or is missing, with no evidence behind it.
 
 The reasons are in the design invariants in [CLAUDE.md](../CLAUDE.md) and in

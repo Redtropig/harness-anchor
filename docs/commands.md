@@ -1,566 +1,196 @@
-# Command Manual — harness-anchor
+# Command manual
 
-<!-- doc-align: 4e12233be4578abda543e4355421cb3c3f9326f8 · 2026-12-23 · harness-anchor v0.18.2 -->
-> **Aligned with commit** [`4e12233`](https://github.com/Redtropig/harness-anchor/commit/4e12233be4578abda543e4355421cb3c3f9326f8) (harness-anchor v0.18.2, 2026-12-23). Re-verify and bump this marker if the command set changes.
->
-> **Scope of that verification.** For v0.18.2, what that release changed was checked against
-> the implementation: the targets of `/anchor` (`scripts/scaffold.sh`), the ledger check and
-> the handoff of `/session-end` (`scripts/feature-list-validate.mjs`), who can run a command
-> (`tests/platform/cases/commands.test.mjs`, in a real session), and what each hook
-> recommends (`hooks/`). The rest was verified for v0.18.0: every command re-read against its
-> file under `commands/`, and every number, exit code, report section and file list against
-> the script behind it. Not covered: the *interaction*, such as what each `AskUserQuestion`
-> offers, is verified as written in `commands/`, not as observed at runtime.
+<!-- doc-align: 058ff6a3e2949da0ead26fe9cc50b664a927e685 · 2026-12-23 · harness-anchor v0.19.0 -->
+> **Aligned with commit** [`058ff6a`](https://github.com/Redtropig/harness-anchor/commit/058ff6a3e2949da0ead26fe9cc50b664a927e685) (harness-anchor v0.19.0, 2026-12-23).
+> Each command was read against its file under `commands/` and the script behind it. Which
+> commands the agent can run, and that the others work when typed, is tested in real sessions
+> (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.
 
-Reference for every slash command shipped by harness-anchor: what it does, **when to
-reach for it**, its arguments, prerequisites, outputs, and how the harness reminds you to
-use it.
+The nine commands: what each one is for, what it writes, and when it refuses.
 
-> **Who runs a command.** You can type any of them. The agent can run them too, with its
-> Skill tool, and Claude Code asks you first unless you have allowed it. No hook ever runs
-> one: hooks and the session-start text only **recommend** the right command at the right
-> moment. The "How it surfaces" line on each command tells you where that nudge comes from.
->
-> **Type the plugin prefix.** Claude Code namespaces plugin commands, so the full name of
-> `/verify` is `/harness-anchor:verify`. This manual uses the short names. The prefix matters
-> most for `/status` and `/verify`: on their own, those names run Claude Code's own commands.
+**Type the plugin prefix**, as in `/harness-anchor:verify`. This manual uses the short names. The
+prefix matters most for `/status` and `/verify`: on their own, those run Claude Code's own commands.
 
----
+| Command | What for | Who can start it | Writes |
+|---|---|---|---|
+| [`/anchor`](#anchor) | Set a project up | You | The state files |
+| [`/cpp-init`](#cpp-init) | Add the C/C++ files | You | Configuration and scripts |
+| [`/index-project`](#index-project) | List every file in one place | You | `PROJECT-TOC.md` |
+| [`/verify`](#verify) | Is it done? | You and the agent | Logs; code only with `--fix` |
+| [`/test-plan`](#test-plan) | What do the tests miss? | You and the agent | A report |
+| [`/gc`](#gc) | Does the change fit the project? | You and the agent | A report |
+| [`/sanitize`](#sanitize) | C/C++: is memory handled correctly? | You and the agent | A build and a log |
+| [`/status`](#status) | Where do things stand? | You and the agent | Nothing |
+| [`/session-end`](#session-end) | Leave the project for the next session | You and the agent | The state files |
 
-## Conventions shared by all commands
+"The agent" means that Claude can start the command with its Skill tool when it fits. Claude Code asks
+you first, unless you have allowed it. No hook starts a command.
 
-- **Never silent-overwrite.** A command that would write a file that already exists and is
-  non-empty asks first via `AskUserQuestion` `[Overwrite / Skip / Show diff]` — this applies
-  to the scaffolding commands `/anchor` and `/cpp-init`. Since v0.11.0 this is enforced
-  **structurally**: `scaffold.sh`'s default path physically has no overwrite branch — approved
-  files are written only via an explicit `--overwrite <allowlist>` follow-up call.
-  (`/session-end` deliberately *overwrites* `session-handoff.md` each session — it is a living
-  snapshot, not user content.)
-- **Mechanical halves are scripts (v0.11.0).** `/status`, `/anchor`, `/cpp-init`, and
-  `/session-end` are thin wrappers: a deterministic `scripts/*` helper does the gathering /
-  template placement (single source of truth, unit-tested, byte-stable output); the command
-  markdown keeps only judgment and interaction. If the script fails, the command reports the
-  error and stops — **only read-only `/status` may degrade to a manual snapshot**.
-- **Never auto-commit.** Commands stage or *suggest* a commit but leave the decision to you;
-  source-code changes are always your call. `/session-end` and `/index-project` offer a
-  commit of *state files only*, never your source.
-- **Never silent-archive.** `/session-end`'s budget step moves cold history (old `progress.md`
-  sections; long-completed `pass` features) to git-tracked archive files only after you
-  confirm, via the deterministic `state-archive.mjs` (idempotent; refuses malformed JSON).
-- **Default-FAIL evidence.** Nothing is reported "passing" without a concrete artifact
-  (a build/test log, a `.harness-anchor/*.log` path). Missing evidence ⇒ the status stays
-  `in-progress` and the command says so.
-- **`${CLAUDE_PLUGIN_ROOT}`** is the installed plugin path; commands call their helper
-  scripts (`cpp-detect.sh`, `index-builder.mjs`, …) from there.
+Three things hold for all of them:
 
----
-
-## Quick reference
-
-| Command | One-line purpose | When | Writes? | Scope |
-|---|---|---|---|---|
-| [`/anchor`](#anchor) | Scaffold harness state files into a project | Project is un-anchored (no `feature_list.json`) | ✍️ creates files | any |
-| [`/cpp-init`](#cpp-init) | Add C/C++ config + sanitizer build | Right after `/anchor` in a C/C++ project | ✍️ creates files | C/C++ |
-| [`/index-project`](#index-project) | (Re)build `PROJECT-TOC.md` file index | TOC missing/stale, or before a broad file search | ✍️ writes TOC | any (git) |
-| [`/verify`](#verify) | Fresh-context build/test/lint evaluation | Before marking a feature `pass` / claiming "done" | 🔒 read-only (`--fix` writes) | any |
-| [`/test-plan`](#test-plan) | Fresh-context coverage-gap analysis | After implementing, before marking a feature `pass` | 🔒 read-only | any |
-| [`/gc`](#gc) | Fresh-context code-drift / entropy scan | After a batch of generated code, before `/session-end` | 🔒 read-only | any |
-| [`/sanitize`](#sanitize) | Run tests under ASan+UBSan (TSan separately) | After a C/C++ change, or before merging C/C++ | ✍️ build + log only | C/C++ |
-| [`/status`](#status) | Read-only "where am I" snapshot | Anytime you want the current state | 🔒 read-only | any |
-| [`/session-end`](#session-end) | Write handoff + progress, offer archival + commit | At a stopping point / before ending | ✍️ writes state files | any |
-
----
-
-## Typical lifecycle
-
-```
-New project       /anchor ──▶ /cpp-init (C/C++ only) ──▶ /index-project ──▶ bash init.sh
-                     │
-During work        edit ──▶ /verify    (before flipping a feature to "pass")
-                        ├─▶ /test-plan (coverage gaps: untested paths / outside the run scope)
-                        ├─▶ /gc        (drift / entropy: dead code, duplication, doc-drift, golden-rule violations)
-                        └─▶ /sanitize  (C/C++ runtime check: crashes / leaks / UB / races)
-Check state        /status            (anytime, read-only, writes nothing)
-End of session     /session-end ──▶ offers TOC refresh + commit of state files
-```
+- **A file you have is never replaced without a question.** `scripts/scaffold.sh` has no way to do it
+  except by naming the file in `--overwrite`.
+- **You commit.** `/session-end` offers a commit of the state files. No command commits your code.
+- **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
 ---
 
 ## `/anchor`
 
-**Purpose.** Initialize harness-anchor's state files in the current project (the
-"Initializer Agent" pattern from Anthropic's harness guidance).
+Sets a project up. Run it once, at the start; it is safe to run again.
 
-**When to use.** The very first time you bring a project under harness-anchor — i.e. there's
-no `feature_list.json` yet. Run it once per project.
+It writes the files that are missing: `AGENTS.md`, `golden-rules.md`, `feature_list.json` with its
+schema, `init.sh`, `progress.md` and `session-handoff.md`. For a file that exists it asks: overwrite,
+skip, or show the difference. `feature_list.json` and `golden-rules.md` are kept without a question,
+because they hold work.
 
-**What it does.** Runs `scripts/scaffold.sh --target "$(pwd)"` — the single source of truth
-for the template map, placeholder substitution (project name, ISO-8601 timestamp, git SHA),
-writes, and chmod. Targets: `AGENTS.md`, `golden-rules.md`, `feature_list.json`,
-`feature_list.schema.json`, `init.sh` (+x), `progress.md`, `session-handoff.md`,
-`PROJECT-TOC.md`, `context-budget.md`. The script writes only **missing/empty** targets and
-reports the rest as `kept (skip-by-default)` (feature_list.json, golden-rules.md — accumulated
-value) or `conflicts (need decision)`. The agent's job is the interaction: AskUserQuestion per
-conflict (`Show diff` uses `--render <file>`), then ONE `--overwrite <f1,f2>` call for the
-approved set. While git does not ignore `.harness-anchor/`, `.gitignore` is a target too: a
-missing one is created with that rule, and an existing one is offered as a conflict that
-appends the rule and changes nothing else. `CLAUDE.md` becomes a target where Claude Code
-would read it, or one like it in a parent directory, instead of `AGENTS.md`: the line
-`@AGENTS.md` is offered for an existing one, or a new one is created with just that line.
-If the script fails, or lists a target under
-`failed (not written)` and exits 1, the error is reported verbatim — templates are never
-hand-copied as a substitute. Finally, it runs `scripts/cpp-detect.sh` and, if the project is
-C/C++ with `.clang-format`/`.clang-tidy` still absent, closes the reply with a concrete
-`/cpp-init` recommendation — at the moment of maximum relevance, rather than relying on the
-agent to recall it later from the SessionStart command list.
+Two files are only added to, if you agree:
 
-**Arguments.** None.
+- `.gitignore` gets `.harness-anchor/`.
+- `CLAUDE.md` gets the line `@AGENTS.md`. Claude Code reads that file *instead of* `AGENTS.md`, so the
+  manual would never load without it. If the file in the way is in another folder, a `CLAUDE.md` with
+  just that line is created.
 
-**Prerequisites.** Best run inside a git repo — if not, it asks whether to `git init` first
-(recommended) or continue (TOC freshness then can't be verified — reports `not-git`). A
-repository with no commits yet is fine; `PROJECT-TOC.md` gets its commit anchor from
-`/index-project`, after the first commit.
-
-**Writes / side effects.** Creates the files above. Existing non-empty files trigger the
-overwrite prompt. Does **not** commit (review the diff yourself first).
-
-**How it surfaces.** The SessionStart banner shows
-`Active feature: none (run /harness-anchor:anchor to scaffold)` when the project isn't
-anchored.
-
-**Refuses / asks when.** Not a git repo (asks); `feature_list.json` already valid (skips it,
-tells you); state files over their hot-window budgets (points at `/session-end`'s archival
-step instead of archiving during scaffolding).
-
-**Related.** `/cpp-init` (C/C++ layer on top) · `/index-project` (fills the TOC) ·
-`using-harness-anchor` skill.
+Outside a git repository it asks whether to run `git init` first. For a C/C++ project without
+`.clang-format` or `.clang-tidy`, it ends by recommending `/cpp-init`. If a file cannot be written, it
+reports that and stops.
 
 ---
 
 ## `/cpp-init`
 
-**Purpose.** Add C/C++-specific harness files on top of a generic `/anchor` scaffold.
+Adds what a C/C++ project needs, after `/anchor`:
 
-**When to use.** Right **after `/anchor`** in a C/C++ project — especially when the project
-has no `.clang-format` / `.clang-tidy` yet.
+| File | |
+|---|---|
+| `.clang-format`, `.clang-tidy` | A baseline to change: LLVM style with 4 spaces and 100 columns; bugprone, cert, analyzer and core guidelines checks |
+| `scripts/lint.sh` | Runs clang-tidy with the right build directory and, on macOS, the SDK it needs |
+| `init.sh` | For CMake and Meson: checks the tools, configures, builds |
+| `scripts/sanitizer-build.sh` | For CMake: build and tests with ASan and UBSan |
 
-**What it does.** First resolves the C/C++ toolchain via
-`scripts/cpp-tool-discovery.sh clang-format clang-tidy` (PATH *and* the platform's known
-install locations — VS-bundled LLVM on Windows, keg-only Homebrew llvm on macOS, ...). Then
-runs `scripts/scaffold.sh --target "$(pwd)" --cpp`, which confirms the prerequisites itself
-(exit 4 = not anchored → run `/anchor` first; exit 3 = not a C/C++ project), detects the build
-system via `cpp-detect.sh`, and places the C/C++ map:
+It looks for the tools first, also where installers put them without adding them to `PATH`. If one was
+found off `PATH`, `scripts/lint.sh` looks on `PATH` first and falls back to that place, so that the file
+still works for others. If none was found, `AGENTS.md` gets a note of what was searched and when.
 
-- `init.sh` from the build-system template (`cmake` / `meson`; `make`/`bazel` keep the
-  generic one — the report carries a `note:` line).
-- `.clang-format` (LLVM base, 4-space indent, 100-col) and `.clang-tidy`
-  (bugprone / cert / clang-analyzer / cppcoreguidelines baseline).
-- `scripts/lint.sh` — the sysroot-correct clang-tidy entry point (macOS Homebrew
-  clang-tidy fails to parse without the SDK sysroot; see `cpp-static-analysis`).
-- `scripts/sanitizer-build.sh` (CMake projects).
-
-Same conflict protocol as `/anchor`: existing non-empty files (a customized `init.sh`,
-`.clang-format`, `.clang-tidy`) land in `conflicts (need decision)` — resolved interactively,
-applied via `--cpp --overwrite <list>`. Finally, it records the resolved tools in the generated
-`scripts/lint.sh` and in `AGENTS.md`'s `# Lint:` line (an in-place edit of the file `/anchor`
-created) so later sessions never re-discover — and mis-conclude — them. What it records depends
-on how the tool was found: a tool already on `PATH` keeps its **bare name** (both files are
-git-tracked, so hardcoding a machine-local path there would break the next machine and CI),
-while a tool found off `PATH` gets a `PATH`-first lookup with the resolved path as fallback.
-If every tool was `NOT_FOUND`, it writes an honest "searched PATH + listed locations,
-not found (as of \<YYYY-MM-DD\>)" placeholder instead of asserting the tool isn't installed —
-the date is what keeps it honest a month later, once the tool may have arrived.
-
-**Arguments.** None.
-
-**Prerequisites.** `/anchor` already run (`feature_list.json` present) **and** a C/C++ project
-(`cpp-detect.sh` → `is_cpp_project: true`). Refuses otherwise.
-
-**Writes / side effects.** Creates the config files above; existing non-empty ones trigger
-the overwrite prompt. Also **edits `AGENTS.md`** in place — its `# Lint:` line is rewritten
-with the lint command implied by step 1's discovery result (bare tool name when it is already
-on `PATH`; a `PATH`-first lookup with the resolved path as fallback when it is not). Does
-**not** commit.
-
-**How it surfaces.** The SessionStart banner shows
-`C/C++ setup: not initialized (no .clang-format/.clang-tidy) — run /harness-anchor:cpp-init` when
-the project is detected as C/C++, is anchored, but has no clang config.
-
-**Refuses when.** Not C/C++; build system `unknown` with no C/C++ sources (suggests picking
-a build system first).
-
-**Related.** `/anchor` · `/sanitize` (uses the sanitizer build this drops) ·
-`cpp-static-analysis` / `cpp-formatting` skills.
+It refuses without a `feature_list.json`, and in a project that is not C/C++.
 
 ---
 
 ## `/index-project`
 
-**Purpose.** (Re)build `PROJECT-TOC.md` — a `## Directory map` (per-directory file/subdir
-counts) over a one-line-per-file `## Files` index of every git-tracked source file, with a
-git-commit freshness anchor.
+Writes `PROJECT-TOC.md`: the folders with their number of files, and a line per file that git tracks,
+taken from the first comment or sentence in it. Files over 100 KB, binaries and build folders are left
+out. The `## Decisions` section is yours and stays.
 
-**When to use.** When `PROJECT-TOC.md` is absent or **stale** (its commit anchor no longer
-matches `HEAD`), or before a broad search for files, so the agent can consult the index
-instead.
+Most projects do without it: agents find their way by searching. It can help in a very large
+repository, and with small models. The start-up text says that the file is there and how many files
+have changed since; it does not copy the list into the session.
 
-**What it does.** Runs `scripts/index-builder.mjs`, which reads `git ls-files`, skips
-binaries / files > 100 KB / build dirs, extracts a ≤ 80-char summary per file, **emits a
-`## Directory map`** (per-directory counts) above `## Files`, **preserves the human-edited
-`## Decisions` section**, and stamps
-`<!-- generated-at-commit: <HEAD SHA> -->`. Then reports the diff (N added / M removed / K
-updated) and suggests `git commit -m 'chore: refresh project index'`.
-
-**Arguments.** None.
-
-**Prerequisites.** A git repository (errors out otherwise) and **Node.js** (for
-`index-builder.mjs`). `/session-end` also uses Node for archival, ledger validation and
-sorting, and reports or skips those steps without it. Everything else is bash + git, plus a
-JSON engine: python3/python/py or node.
-
-**Writes / side effects.** Writes `PROJECT-TOC.md`. Bootstraps it from the template if
-missing. Does **not** commit.
-
-**How it surfaces.** The SessionStart banner shows
-`TOC freshness: absent … run /harness-anchor:index-project` or
-`stale … run /harness-anchor:index-project`.
-
-**When not to run.** Mid-feature after changing only 1–2 files (ignore the stale-TOC warning
-and regenerate at `/session-end`); in CI.
-
-**Related.** `/anchor` (cleaner first scaffold) · `index-curator` agent (the sole TOC
-writer) · `project-indexing` skill.
+It needs Node.js and a git repository with at least one commit.
 
 ---
 
 ## `/verify`
 
-**Purpose.** Run the project's full verification suite (build / type-check / tests / lint) in
-a **fresh-context** subagent and produce an evidence-based report. This is the Anthropic
-three-agent architecture's "evaluator" role, kept independent from the code-writing agent to
-minimize leniency bias.
+Has a feature checked by a subagent that has not seen how the code was written.
+`verification-runner` runs `init.sh`, the build, the type check, the tests and the linter, as
+`AGENTS.md` says or as the project suggests. Then it goes through the `done_criteria`: met, not met, or
+not shown. Where the tests do not touch a criterion, it tries the program itself. It also says whether
+the evidence holds for a commit or only for the working tree, and which tests changed together with
+the code.
 
-**When to use.** Before you mark a feature `pass` in `feature_list.json`, or before claiming
-anything is "done / fixed / passing".
+The report is shown as it is. If every criterion is met, you are asked whether to mark the feature as
+`pass`, and the evidence goes into `feature_list.json`.
 
-**What it does.** Dispatches the `verification-runner` subagent (read-only), which runs the
-documented verification commands (from `AGENTS.md`, else inferred from project type) and
-returns a fixed nine-section report: `### Environment`, `### Build`, `### Type-check`,
-`### Tests`, `### Static analysis`, `### Deliverable state` (clean tree → evidence reflects
-the committed `HEAD`; dirty tree → evidence reflects only the working tree, so `HEAD` isn't
-proven buildable), `### Integrity`, `### Verdict`, `### Recommendation` — the authoritative
-list is `agents/verification-runner.md`. The command surfaces that report **verbatim**. On a `READY` verdict it offers to update
-`feature_list.json` with the evidence; on `NOT READY` it surfaces the failing criteria.
-
-**Arguments.**
-
-- *(none)* — read-only verification.
-- **`--fix`** — opt into a **bounded auto-fix loop**. Only on an explicit `/verify --fix`
-  (or a direct "verify and fix" request), never on a bare `/verify`.
-
-**`--fix` mode (hard limits).** On a `NOT READY` verdict it applies only the report's
-`### Recommendation`-scoped fixes (every change shown), then **re-verifies with a fresh
-`verification-runner`** — repeating at most **2 cycles**, stopping on pass or budget
-exhaustion. It never self-grades, never widens scope without asking, and never claims pass
-without a fresh PASS (invariant #8). Triage each finding with `superpowers:receiving-code-review`
-rigor — verify it against the code before applying, never blind-application (see
-`self-correction-loop`).
-
-**Prerequisites.** Some code written for the active feature. Not callable from inside a
-subagent (subagents are single-level).
-
-**Writes / side effects.** **Read-only by default.** Only `--fix` edits files (transparently,
-recommendation-scoped). Updating `feature_list.json` happens only with your confirmation.
-
-**How it surfaces.** PostToolUse warns "consider re-running /verify" after you edit source
-that a passed feature depends on; the `anti-hallucination-gates` skill points here before any
-"done" claim.
-
-**Output budget.** Report ≤ 500 lines; beyond that the verifier writes `verify-summary.md`
-and hands back the path.
-
-**Related.** `verification-runner` agent · `anti-hallucination-gates` skill ·
-`feature-state-keeper` skill · `/sanitize` (runtime-instrumented deepening).
+**`--fix`** repairs what the report names, shows every change, and has a new subagent check again. After
+two rounds it stops, whatever the result. Without `--fix`, nothing in your project changes.
 
 ---
 
 ## `/test-plan`
 
-**Purpose.** Produce a **coverage plan** for the active feature in a **fresh-context** subagent:
-what *must* be tested, what the suite already covers, what's missing — including paths the test
-runner never executes — and the minimal set of tests to close the gaps. The post-implementation,
-code-aware counterpart to superpowers' (deliberately code-blind) TDD.
+`/verify` runs your tests. This asks whether they are the right ones. The subagent `coverage-analyst`
+lists what the spec promises and where the code is fragile, and looks for a test of each. It also finds
+tests that exist and never run, such as a file whose name the runner does not match, or a binary that
+was never registered with `add_test`.
 
-**When to use.** After implementing a feature, before flipping it to `pass`; or whenever tests
-pass but you're unsure they exercise the real risks (numeric / large-data / no-oracle code).
+It recommends the fewest tests that would close the gaps. Where it cannot tell what the right answer
+is, it asks you instead of making one up. The report is saved as `.harness-anchor/coverage-<time>.md`.
+Offered, not done: writing the tests.
 
-**What it does.** Dispatches the `coverage-analyst` subagent (read-only), which (1) scans the code
-against a risk-construct checklist, (2) derives the spec's behavioural obligations, (3) diffs both
-against the suite **and the verified run scope** — flagging the run-scope pattern of a binary built but
-never registered with the test runner (so `/verify` + `/sanitize` silently skip it) — and (4)
-recommends a minimal **oracle-independent-first** test set (metamorphic / differential / property —
-correctness from a relation, not a guessed expected value). Returns a fixed report
-(`### Obligations derived` · `### Run-scope gaps` · `### Recommended tests` · `### Coverage verdict`
-· `### Uncertainties`) and persists it to `.harness-anchor/coverage-<ts>.md`.
-
-**Arguments.** *(optional)* a feature id or path; else the active feature from `feature_list.json`.
-
-**Prerequisites.** Code written for the active feature (it reads the implementation). Not callable
-from inside a subagent (single-level).
-
-**Writes / side effects.** **Read-only** — it recommends; you write the tests. The only file it
-creates is the evidence report under `.harness-anchor/` (the gitignored runtime path).
-
-**How it surfaces.** The `test-coverage-design` skill points here when deciding what to test or
-before a "done" claim; `anti-hallucination-gates`'s "Coverage obligations" criterion takes the
-`coverage-<ts>.md` report as evidence; `verification-runner` recommends it when it spots a built
-binary the runner never runs.
-
-**Reliability note.** Because code and tests are both LLM-generated, a "different agent" only
-decorrelates context bias, not shared model priors — so the analyst prefers oracle-independent
-tests and a deterministic risk checklist, and **escalates** ambiguous oracles to you rather than
-fabricating an expected value.
-
-**Related.** `coverage-analyst` agent · `test-coverage-design` skill · `anti-hallucination-gates`
-skill · `/verify` (runs the registered suite; pair them) · superpowers `test-driven-development`
-(the pre-implementation counterpart).
+You can name a feature or a path.
 
 ---
 
 ## `/gc`
 
-**Purpose.** Scan recent work for **drift / entropy / AI slop** — code that compiles and passes
-tests but has rotted from the project's conventions (duplicated helpers, dead code, inconsistent
-error handling, stale docs, golden-rule violations). The garbage-collection sensor of
-harness-engineering's Concept ⑥ — **not** `git gc`.
+Asks whether recent changes still fit the project. It has nothing to do with `git gc`. The subagent
+`drift-analyst` looks at what is not committed, or at what the branch has changed:
 
-**When to use.** After a batch of generated code, before `/session-end`; before merging; or when
-`golden-rules.md` has grown and you want recent changes checked against it.
+- **Rules:** it runs the check of every rule in `golden-rules.md` and reads the change for the rest. A
+  check that is broken is reported as broken, not as passed.
+- **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
+- **Code:** something written a second time, code nobody uses, a second way of handling errors.
 
-**What it does.** Dispatches the `drift-analyst` subagent (read-only, fresh-context), which loads
-`golden-rules.md`, bounds the scope to **changed files** (`git diff` vs `HEAD`) or the active
-feature — with one deliberate exception: an unchanged `*.md` file still enters scope when it
-mentions a symbol the change touched, so a stale doc claim about code that changed elsewhere
-stays reachable — runs the rules' **mechanical tier via `golden-rules-check.sh`** (three-state:
-CLEAN / FINDINGS / CHECK-ERROR — a broken or timed-out Check is surfaced, never counted clean;
-FINDINGS lines are candidates the analyst adjudicates) and hand-reviews the `[MANUAL]` tier,
-applies generic drift heuristics (duplication, dead code, oversized
-files, TODO pileup, **doc-drift**), grades findings **must / should / nice**, and persists
-`.harness-anchor/drift-<ts>.md`. Returns a fixed report (`### Golden-rule violations` ·
-`### Generic drift findings` · `### Recommended actions` · `### Verdict` CLEAN / DRIFT FOUND ·
-`### Uncertainties`), surfaced **verbatim**.
+The report is saved as `.harness-anchor/drift-<time>.md`. You are offered to fix a finding, to turn it
+into a rule, or to leave it. Nothing changes without your answer.
 
-**Doc-drift scanning is bounded, and says so (v0.17.1).** `scripts/doc-drift-scan.sh` drops
-symbols under 3 characters (prefix matching makes their rows undecidable), caps candidate
-rows at 12 per symbol and 400 overall, and announces each of those on **stderr** — `not
-searched`, `per-symbol cap`, `candidate list truncated`, plus a closing `scanned … shown`
-line. Empty output therefore means "no candidates" **only** when that closing line reports
-every symbol searched and no `PARTIAL` or `not searched` note precedes it. A `/gc` verdict of
-CLEAN on a truncated scan is a CLEAN over the part that was scanned — the analyst is required
-to say which.
+The scan of the documents has limits and names them: it knows functions and not variables, skips names
+under three characters, and shows at most 12 lines per name and 400 in all. If one of the limits was
+reached, the report says that this part is incomplete.
 
-**Arguments.** *(optional)* a path or feature id; else changed files / the active feature.
-
-**Prerequisites.** Code written or changed to scan. Not callable from inside a subagent
-(single-level).
-
-**Writes / side effects.** **Read-only** — it recommends; you decide. The only file it creates is
-the evidence report under `.harness-anchor/` (the gitignored runtime path). On DRIFT FOUND it
-*offers* (never auto-applies) scoped fixes, a golden-rule capture, or a handoff note — it never
-bulk-refactors.
-
-**How it surfaces.** No hook nudge by design (like `/status`) — the `capturing-golden-rules` skill
-and the `using-harness-anchor` meta-skill recommend it (after a batch of generated code, before
-wrapping up). One of three read-only sensors: `/verify` (build/test/lint pass), `/test-plan`
-(coverage / run-scope), `/gc` (drift / maintainability).
-
-**Distinct from.** `/verify` and `/test-plan` answer "does it pass?" and "is it tested?"; `/gc`
-answers "has it drifted?" — different sensors, pair them.
-
-**Related.** `drift-analyst` agent · `capturing-golden-rules` skill (turn a finding into a rule) ·
-`/verify` · `/test-plan` · `golden-rules.md` state file.
+You can name a feature or a path.
 
 ---
 
 ## `/sanitize`
 
-**Purpose.** Build a C/C++ project under runtime sanitizers and run its tests, reporting in
-fixed sections. Catches what static analysis can't: use-after-free, leaks, undefined
-behavior, data races.
+Builds a C/C++ project with sanitizers and runs its tests: ASan and UBSan together, or TSan if the
+symptom points to threads. It uses `scripts/sanitizer-build.sh` if there is one. The output is saved as
+`.harness-anchor/sanitize-<which>-<time>.log`, and the result is one of three:
 
-**When to use.** After a C/C++ source change, before merging C/C++ work, or to chase a
-crash / leak / hang / intermittent failure.
+| Result | Meaning |
+|---|---|
+| CLEAN | Nothing was found on the paths the tests took |
+| DIRTY | Something was found: what, where, and a proposal |
+| NOT RUN | The tools failed before a test ran. That says nothing about the code |
 
-**What it does.** Confirms C/C++ (`cpp-detect.sh`), locates or materializes
-`scripts/sanitizer-build.sh`, then builds + tests under the chosen config and tees output to
-`.harness-anchor/sanitize-<config>-<ts>.log`. Reports:
-`### Build` · `### Tests` · `### Sanitizer findings` · `### Verdict` (CLEAN / DIRTY /
-INFRA-FAIL) · `### Recommendation`. An abort of the sanitizer tooling *itself* (e.g. an
-`ASAN_OPTIONS` flag unsupported on this OS) is reported as **INFRA-FAIL** — not a code
-finding, and never CLEAN; the fix path is `cpp-sanitizers` platform notes / `docs-lookup`.
-The named case is Windows: TSan does not exist there, so a TSan request is INFRA-FAIL with a
-pointer to WSL2 / Linux CI / Intel Inspector; ASan+UBSan run normally under clang or MinGW,
-while pure MSVC offers ASan only — UBSan flags fail at configure, which is also INFRA-FAIL
-rather than CLEAN.
-
-**Arguments.** None (it asks which config when the symptom is ambiguous).
-
-**Configuration.** **ASan + UBSan by default** (combinable, widest coverage). **TSan runs in
-a separate build** (mutually exclusive with ASan) — reach for it on a suspected data race or
-hang.
-
-**Prerequisites.** A C/C++ project **with tests** (sanitizers instrument *test execution* —
-no tests, nothing to exercise). A clang/gcc toolchain; missing tools are reported as
-`MISSING TOOLCHAIN`, never silently skipped.
-
-**Writes / side effects.** A sanitizer build dir + the evidence log under `.harness-anchor/`
-(the one gitignored runtime path). No source changes. **Never auto-suppresses** a finding —
-third-party noise gets a suppression *suggestion* for you to approve.
-
-**How it surfaces.** PostToolUse appends a one-line "consider /sanitize" suggestion to an
-existing warning after a C/C++ source edit — it never runs the sanitizer inline (a
-build+test cycle far exceeds the ≤ 5 s warn-only hook budget; that's why this is a command,
-not a hook).
-
-**Refuses when.** Not C/C++; no tests; called from inside a hook.
-
-**Related.** `cpp-sanitizers` skill (what each catches, reading output, suppressions) ·
-`/verify` (general gate) · `templates/cpp/sanitizer-build.sh.tpl`.
+TSan does not exist on Windows, and MSVC has no UBSan. The `cpp-sanitizers` skill has the alternatives.
+The command refuses in a project that is not C/C++.
 
 ---
 
 ## `/status`
 
-**Purpose.** A read-only "where am I?" snapshot of the project. Everything at a glance,
-nothing written.
-
-**When to use.** Anytime you want the current state — mid-session re-orientation, or when a
-fresh agent asks "what's going on here?". It's the on-demand, read-only sibling of the
-SessionStart banner.
-
-**What it does.** Runs `scripts/status-report.sh --target "$(pwd)"` and prints its output
-**verbatim** — the script is the single source of truth for all 7 sections, in fixed order:
-`## Status — <project>`, `### Active feature`, `### Feature counts`
-(planned / in-progress / pass / blocked), `### Git working tree` (`git status --porcelain`),
-`### TOC freshness` (`toc-freshness.sh`), `### Session handoff (head)` (first 15 lines), and
-`### Harness health` (golden-rules count as `N rule(s) (K mechanical)` via
-`golden-rules-check.sh --count`, last `/gc` scan age + verdict, active-feature + handoff
-staleness, and a state-budget line using the SessionStart sentinel's thresholds — a few
-signals, not a dashboard). Feature counts show archived `pass` entries as
-`pass: N (+M archived)`. The agent appends at most ONE suggestion line (`/anchor` when
-un-anchored; `/session-end` on an `OVER` budget entry; `/index-project` on a stale/absent
-TOC). JSON parsing goes through `scripts/lib/portable.sh`'s engine chain —
-python3 → python → py -3 → node → a narrow pure-bash tier — and only the JSON-derived
-lines degrade to `(needs python3 or node)` when none of them is available; the other
-sections still report. If the script itself fails,
-the error is reported first; being read-only, `/status` may then fall back to a minimal
-manual snapshot (the only thin-wrapper command allowed to).
-
-**Arguments.** None.
-
-**Prerequisites.** An anchored project — if `feature_list.json` is missing it reports
-"Project not anchored — run `/anchor` first" and stops.
-
-**Writes / side effects.** **None.** It never touches `feature_list.json`, `progress.md`, or
-`session-handoff.md`. Use it freely.
-
-**How it surfaces.** By design it has **no hook nudge** — it would duplicate the SessionStart
-banner and create noise. Instead the `using-harness-anchor` meta-skill recommends it
-whenever you ask "where am I / what's the state".
-
-**Related.** `/session-end` (the *writing* sibling) · `feature-state-keeper` skill.
+Prints the active feature, the number of features by status, the git status, the age
+of the index, the first lines of the handoff, and whether a state file has grown too long. The text
+comes from `scripts/status-report.sh` and is always laid out the same. It reads and writes nothing.
 
 ---
 
 ## `/session-end`
 
-**Purpose.** End the session cleanly: write a structured handoff, log progress, and optionally
-refresh the TOC and commit state files (the "clean restart path").
+Leaves the project so that a session that knows nothing of this one can go on:
 
-**When to use.** At a meaningful stopping point or before you end work — so the next session
-can resume from disk, not from chat memory.
+1. `scripts/session-end-precheck.sh` collects the facts: the active feature, the result of `init.sh`
+   (60 seconds at most), problems in the ledger, what is not committed, possible secrets in the state
+   files. If that fails, the command stops, because everything after it writes files.
+2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
+   and how many commits old it is.
+3. `progress.md` gets an entry at the top.
+4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
+   criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
+   you are asked whether to run the check or to take the `pass` back.
+5. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
+   only in the chat, rebuild the index, commit the state files.
 
-**What it does (in order).**
+**Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
+`feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
+`feature_archive.json`. It refuses to touch a ledger that does not parse.
 
-1. **Gathers all facts in ONE call** — `scripts/session-end-precheck.sh --target "$(pwd)"`
-   reports: active feature + counts · init.sh result (60 s watchdog; `--skip-init` only on
-   explicit request) · archival backlog (`state-archive.mjs --dry-run` relay) · ledger
-   validation (`feature-list-validate.mjs` relay) · the working tree in two columns
-   (state files / source) · **a secrets scan over the state files** · **state hygiene**
-   (golden-rules count and size) · TOC structural changes since the anchor. If the script
-   fails the ritual stops and reports — the gathering is never hand-replayed (writes follow it).
-2. Identifies the active feature from the facts (asks if none).
-3. **Overwrites** `session-handoff.md` (timestamp, active feature, the ONE next action,
-   what's in flight, build/test/lint state, risks; ≤ 300 words). The next session's banner
-   shows the next action, and how many commits the file is behind.
-4. **Prepends** a dated entry to `progress.md` (append-only history) — via
-   `progress-prepend.mjs`, which inserts after the header without loading the whole file.
-5. Updates `feature_list.json` status if warranted (`pass` only with evidence; else
-   `blocked` / stays `in-progress`), keeps it **actionable-first** via `feature-list-sort.mjs`;
-   a duplicate-id fact from step 1 is resolved by renaming the newer entry before committing.
-   For a `pass` with no evidence, or whose evidence was not found, it asks you whether to
-   run the check now or to take the `pass` back. Logs that belong to another checkout and
-   commits lost in a squash are only mentioned.
-6. **Archival (consent-gated)** — step 1's dry-run fact is the backlog; on a backlog
-   (progress.md beyond its newest 20 sections / `pass` features beyond the 10 most recent) it
-   **offers** archival to `progress-archive.md` / `feature_archive.json` (verbatim move,
-   evidence intact, explicit confirmation; archives join the state-file commit).
-7. **Flywheel reflection** — the safety net for the write-at-realization contract: lessons
-   should already be on disk (`capturing-golden-rules` writes in the turn a signal appears);
-   this step catches anything still chat-only. Usually nothing, a few-seconds reflex.
-   **Golden-rules consolidation (consent-gated)**: when step 1's state-hygiene fact shows the
-   file over budget (>30 rules or >8 KB) it *offers* a guided merge of near-duplicate rules and
-   pruning of ones whose origin no longer applies — showing the diff first. Rules whose
-   `Why / origin` line carries `[user]` are protected: never merged, reworded, or deleted.
-8. Offers a `PROJECT-TOC.md` refresh if step 1's structural-change fact is non-empty.
-9. **Surfaces any secrets finding first.** If step 1's secrets scan is not `(clean)`, every
-   `SECRET?` line is shown **before** the commit offer, with a recommendation to redact
-   (replace the value with `[REDACTED]`). Your state files are never auto-edited; if you
-   knowingly choose to commit anyway, it proceeds — warn-only, like everything else here.
-10. **Surfaces uncommitted source** (step 1's two-column tree fact) with a HEAD-buildability
-   caveat — a `pass` whose source isn't committed leaves the committed HEAD unbuildable —
-   then offers to commit **state files only** (`chore(harness): session N handoff —
-   <feature id>`); it still never auto-commits your source.
-
-**Arguments.** None.
-
-**Prerequisites.** An anchored project (suggests `/anchor` if `feature_list.json` is missing).
-
-**Writes / side effects.** Writes the state files above; archival (opt-in) writes the two
-archive files. The verification-before-handoff order means the handoff reflects reality, not
-optimism. Commits **only** state files, only if you say yes — never your source changes.
-
-**How it surfaces.** The Stop hook mentions it, at most once per session, when
-`session-handoff.md` is three or more commits behind.
-
-**Refuses when.** You ask to mark `pass` but evidence is incomplete — it refuses and names the
-missing evidence (Default-FAIL contract).
-
-**Related.** `/status` (read-only snapshot) · `/index-project` (the TOC refresh it offers) ·
-`feature-state-keeper` skill.
+A line that looks like a password or a key is named before any commit. Your code is never committed.
 
 ---
 
-## How commands get recommended (discoverability)
-
-No hook runs a command. They surface the right one at the right moment instead:
-
-| Channel | Timing | Recommends |
-|---|---|---|
-| **SessionStart** banner | Session start, on missing artifacts | `/anchor` (no state), `/cpp-init` (C/C++, no clang config), `/index-project` (TOC absent/stale) |
-| **PostToolUse** hook | After **any** tool call since v0.15.0; these two nudges stay `Edit`/`Write`-gated | `/verify` (edited a passed feature's files), `/sanitize` (C/C++ source change) |
-| **Stop** hook | After a turn, at most once per session | `/session-end` (the handoff is three or more commits behind) |
-| **`using-harness-anchor`** meta-skill | Injected every session (model-facing) | All commands, each with a *when-to-recommend* trigger — including `/status` and `/gc`, which have no hook nudge by design |
-
-Hooks are **warn-only**: they inject a suggestion, never block and never run the command for
-you.
-
----
-
-## See also
-
-- [`README.md`](../README.md) — install, quick start, the command/hook/skill tables.
-- [`docs/troubleshooting.md`](troubleshooting.md) — when a hook or command misbehaves.
-- [`CHANGELOG.md`](../CHANGELOG.md) — what changed in each release.
-- The canonical source for each command is its own file under
-  [`commands/`](../commands/) — this manual is derived from those and should match them.
+[README](../README.md) · [Design notes](design.md) · [Troubleshooting](troubleshooting.md) ·
+[Changelog](../CHANGELOG.md)

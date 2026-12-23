@@ -17,27 +17,22 @@ Stop. Read this before doing anything.
 ## Design Invariants (do not break)
 
 1. **Warn-only hooks.** No hook may block: no `"permissionDecision": "deny"`, no `"decision": "block"`, no `"continue": false`. Each event has its own channel. SessionStart, PostToolUse and PostToolUseFailure add `additionalContext`, which the agent can act on. **PreCompact**'s plain stdout becomes part of the instructions for the summary; its `systemMessage` is discarded. **Stop** uses `systemMessage`, which only the user sees. It could also return `additionalContext`, but that makes the agent go on working, so this plugin does not.
-2. **SessionStart injects at most 9,500 characters.** Claude Code passes a hook's `additionalContext` to the model whole only up to 10,000 characters; beyond that the model gets a file path and a 2,000-character preview, so going over loses nearly everything. What must survive goes first: banner, rules, then the file index, which shrinks or drops out. The meta-skill body is injected *slimmed* (frontmatter stripped; conditional regions dropped when their gate doesn't match — `cpp-only` by project type, `os-<name>` by HA_OS platform) — headroom belongs to the project-specific TOC/handoff, not to a fatter generic body.
+2. **What every session carries stays small.** The start-up text and the list of skills,
+   commands and subagents are sent with every request, whether the session uses them or not.
+   The limits, in characters: 1,800 for the start-up text of an anchored project, 200 for
+   any other project, 3,600 for the list. `scripts/measure-context.sh` holds them and CI
+   fails above them. A line of the start-up text is a fact about this project that Claude
+   Code does not supply itself. A way of working belongs in a skill, which costs nothing
+   until it is loaded, or nowhere. (The hard limit is Claude Code's: of more than 10,000
+   characters from a hook, the model gets a preview.)
 3. **Subagents are single-level.** Their `tools` list leaves out `Agent`, which is what keeps them from starting others. Every subagent prompt also says so: *"Do not invoke other subagents from this one."*
 4. **State files are git-tracked by default.** `.harness-anchor/` (error log dir) is the only gitignored runtime path.
-5. **C/C++ components stay dormant in non-C/C++ projects — through two different
-   gates, and only one of them is `cpp-detect.sh`.** That script is the mechanical
-   gate: it sets the banner's project type, decides whether the meta-skill's
-   `cpp-only` regions are injected at all, and makes `/cpp-init` (exit 3) and
-   `/sanitize` refuse outright. It does **not** gate skill loading — skills are
-   selected by description matching, and nothing consults `cpp-detect.sh` at the
-   moment one loads. So the gate on the skills is their own frontmatter: every
-   `skills/cpp-*` description must scope itself to C/C++ within its first 80
-   characters, the window invariant #6 says carries the load. That string is the
-   only thing between a clang-tidy skill and a Python repo. Enforced by
-   `validate-anchor` [3-4/12].
-
-   The earlier wording of this invariant ("must include a frontmatter trigger
-   condition referencing the detected build system") described neither what the
-   files do — three of the four name no build system, and clang-format has no
-   reason to — nor what actually gates them, and nothing enforced it. An
-   unenforced entry in this list contradicts what the section below promises about
-   it.
+5. **C/C++ parts stay out of other projects, through two gates.** `scripts/cpp-detect.sh`
+   decides whether the start-up text mentions C/C++, and makes `/cpp-init` (exit 3) and
+   `/sanitize` refuse. It does not decide which skills load: Claude picks those by their
+   description. So every `skills/cpp-*` names C/C++ within its first 80 characters, which is
+   all that stands between a clang-tidy skill and a Python project. `validate-anchor`
+   [3-4/12] checks that.
 6. **A description changes only on the evidence of an eval.** It decides whether Claude
    loads the skill, and its first ~80 characters should carry the words that set it apart.
    Whether they do is a property of what Claude does with them, not of the text: a grep would
@@ -47,7 +42,9 @@ Stop. Read this before doing anything.
    The evals themselves need an account and cost money, so they are a duty owed to a release
    and not a gate that will stop you. The release notes give the model, the runs, and the
    scores before and after, or say that the evals were not run.
-7. **Hooks must time out in ≤ 5 seconds** and fail silent on missing tools.
+7. **A hook is over after 5 seconds at most**, leaves nothing running, and is silent when a
+   tool is missing. Its last line is `ha_hook main` (`scripts/lib/portable.sh`), which sees
+   to the first two.
 8. **Default-FAIL evaluation contracts, both directions.** No skill or agent should
    mark anything "done" without an evidence path — **and** none should assert that
    something is **absent** (not installed / not available / no such symbol) without
@@ -75,6 +72,11 @@ Stop. Read this before doing anything.
     `tests/unit/platform-cases.sh` checks that the cases exist, and
     `.github/workflows/platform.yml` runs them every week and on pull requests that touch
     what they cover. Before relying on a doc page or on memory, try the behaviour there.
+12. **Every part names what it makes up for.** A skill, a hook or a subagent is here because
+    a model did something badly without it, and models change. `docs/design.md` lists for
+    each part what that was, and how to see whether it is still so. Look again when a new
+    generation of models is out. Take away one part at a time, with the evals before and
+    after, because nobody can tell from a big cut which part of it mattered.
 
 ## Shell hazards no tool in this repo catches
 
@@ -105,10 +107,10 @@ would imply a check that does not exist.
 ## Authoring a New Skill (when explicitly asked)
 
 1. Decide if it's generic (language-agnostic) or C/C++ specific. The frontmatter description must make this clear.
-2. SKILL.md keeps the main flow in ≤200 lines. Heavy reference → sibling `.md` files. Platform-specific content splits by decision weight: facts an agent needs to *judge* correctly (availability, verdict rules) stay inline; operational depth (substitute tools, commands, workarounds) goes to `platform/<os>.md` (os ∈ the HA_OS taxonomy) behind an inline "On <OS>, read …" pointer using a same-skill relative path (cross-skill mentions name the skill, never a path). Don't create a platform file for <10 lines of pure decision facts.
-3. Frontmatter description: ≤500 chars, front-load with "Use when X" trigger.
+2. Say what a good result is, and the facts the model cannot know or often gets wrong. Give steps only where the order matters. A skill that is loaded stays in the conversation, so keep it under 100 lines. No version history, no capitals for emphasis: the reason for a rule works better. What only one platform needs goes to `platform/<os>.md` (os ∈ the HA_OS taxonomy) behind "Windows: read …", with a path relative to the skill. Name another skill by its name, never by a path.
+3. The description is one line of at most 250 characters without `: `, and starts with when to use the skill.
 4. Add a case under `tests/evals/` (its README says how). The prompt is what a user would type, never names the skill, and the first check is about the result, not about whether the skill was loaded.
-5. Update `scripts/validate-anchor.sh` checklist if needed.
+5. Add it to the table in `docs/design.md` (invariant #12).
 
 ## Authoring a New Hook (very rarely)
 
@@ -116,7 +118,7 @@ Hooks are the **most dangerous** component because they fire automatically. Befo
 
 1. State why this can't be a skill instead.
 2. Provide a concrete failure mode being prevented.
-3. Implement timeout, silent fail, and bounded output.
+3. Source `scripts/lib/portable.sh`, put the work into `main()`, and end with `ha_hook main`. Bound the output.
 4. Add a contract test under `tests/hook-contracts/`, and a case under `tests/platform/cases/` (invariant #11).
 5. **State the observation-point.** Name the failure's *manifestation surface* (Y — where the bad outcome actually appears) and the *signal the hook observes* (X). Assert **X ⊇ Y**; where it can't, **document the residual blind spot** in the hook header so a silent warn-only pass is not mistaken for coverage. A guardrail keyed on a proxy narrower than its target failure is silently blind — e.g. a scope check reading only the prompt misses agent-initiated scope creep (issue #6).
 

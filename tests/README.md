@@ -1,63 +1,56 @@
-# harness-anchor tests
+# Tests
 
-Test layers, in order of cost:
-
-| Layer | What it tests | Speed | Requires Claude session? |
+| Layer | Question | Takes | Needs |
 |---|---|---|---|
-| `scripts/validate-anchor.sh` | Plugin self-consistency: file structure, JSON validity, skill/agent/command frontmatter (incl. `allowed-tools` shape), hook output shape | <1s | No |
-| `tests/unit/` | **Script unit tests**: `index-builder` summary extraction (every comment marker + truncation + `## Decisions` preservation + binary/lockfile skip) and **`## Directory map`**, `toc-freshness` status branches, `feature_list.schema.json` enforcement + **fixture id-uniqueness**, **`feature-list-sort` actionable-first reorder** (idempotent + lossless), **`feature-list-validate` id-uniqueness** (default + `--check` + read-only), **`progress-prepend` newest-first insert**, **C/C++ tool discovery**, **doc-drift symbol scan**, **mandated negative-capability phrasing**, **full command names in shipped text**, **`doc-align` marker integrity** (sha resolves, is an ancestor of HEAD, agrees with the abbreviated form), **eval cases** (complete, one per skill, their projects build) | About a minute | No |
-| `tests/hook-contracts/` | Hook **contract**: given synthetic stdin, hook produces expected JSON | <5s each, except `timeout.sh`, which waits out the 5s limit of a hook | No |
-| `tests/bench/` | Hook **timing**: wall-clock per hook vs. the 5s budget (invariant #7), plus a coverage guard that fails if a hook on disk is not benchmarked | <20s | No |
-| `tests/cpp-detection/` | **Build system detection**: `cpp-detect.sh` identifies CMake/Meson/Make/Bazel, plus a negative `non-cpp-fixture` → `is_cpp_project:false` (invariant #5) | <1s | No |
-| `tests/platform/` | **Real sessions** with a scripted model: what the model and the user actually receive from the hooks, commands and subagents ([details](platform/README.md)) | ~1s per session | The Claude Code program, but no login and no paid call |
-| `tests/evals/` | **Outcome**: does a session with the plugin end better than one without, and does a change make it worse ([details](evals/README.md)) | Minutes, and it costs money or plan usage | **Yes**, signed in |
+| `scripts/validate-anchor.sh` | Is the plugin complete and consistent? Files, JSON, frontmatter, hooks that cannot block | A second | |
+| `tests/unit/` | Do the scripts do what they say? Is the shipped text free of names that no longer exist? | A minute | |
+| `tests/hook-contracts/` | Does each hook give the right answer to input we have written? | Half a minute | |
+| `tests/bench/` | Is each hook well below its limit of 5 seconds? | Seconds | |
+| `scripts/measure-context.sh` | Does a session carry no more from this plugin than allowed? | Seconds | |
+| [`tests/platform/`](platform/README.md) | Does Claude Code do what we rely on? Real sessions with a scripted model | A second per session | Claude Code, no login |
+| [`tests/evals/`](evals/README.md) | Is a session with the plugin better than one without? Real sessions with a real model | Half an hour | Claude Code, an account, and money or plan usage |
 
-## Quick test (no Claude required)
+Everything but the last two:
 
 ```bash
 bash scripts/validate-anchor.sh
-# Glob, not an enumeration — CI does the same, for the reason its own comment
-# gives: enumeration rots. This list had already gone stale, silently omitting
-# the two unit tests v0.16.0 added.
-for t in tests/unit/*.sh; do bash "$t"; done
-# Same reason: this list used to name five hook-contract tests while sixteen
-# shipped. </dev/null matters — a hook that reads stdin must not inherit yours.
-for t in tests/hook-contracts/*.sh; do bash "$t" </dev/null; done
-bash tests/bench/hook-timing.sh
-for fix in cmake meson make bazel; do
-  bash scripts/cpp-detect.sh --target "tests/cpp-detection/$fix-fixture"
+for t in tests/unit/*.sh tests/hook-contracts/*.sh; do
+  bash "$t" </dev/null >/dev/null 2>&1 || echo "FAILED: $t"
 done
+bash tests/bench/hook-timing.sh
+bash scripts/measure-context.sh
 ```
 
-All should report PASSED with zero failures.
+`</dev/null` matters: a hook reads its input, and must not read yours.
 
-## Hook contract tests
+## Hook contracts
 
-Given synthetic stdin, each script asserts one hook's output shape. **Indexed by
-hook, not by file** — the previous per-file table named five tests while sixteen
-shipped, and every release that added one made it staler. File names carry the
-hook as a prefix, so the current set for any hook is
-`ls tests/hook-contracts/<hook>-*.sh`.
+The files are named after the hook. A hook that is registered in `hooks/hooks.json` and missing from
+`timeout.sh`, from `tests/bench/hook-timing.sh` or from `tests/platform/cases/` fails a test.
 
-| Hook | Covered behaviour |
+| Hook | What is checked |
 |---|---|
-| SessionStart | Which facts and rules an anchored project gets, and what is left out when there is nothing to say; one line for any other project; the state without the rules after a resume; an upper limit whatever the state files contain; the same with Node and with no JSON engine |
-| PostToolUse | Duplicate ids in the ledger and an edit to a passed feature's evidence are pointed out, with Python and with Node; silence about new modules, ordinary edits, repeated edits and non-anchored projects; nothing written into the project; what becomes of clang-tidy's findings; Windows path normalization |
-| PostToolUseFailure | The third identical failure with the files in the same state is pointed out once; a change to them by any tool starts the count again; the same result with Python, Node and neither; interrupted calls, subagents, and projects outside git |
-| Stop | The reminder that the handoff is behind, once per session and with nothing but a `systemMessage`; silence while background work runs, for a handoff just rewritten, and without git |
-| PreCompact | The instructions added to the summary, as plain text with the active feature named; no file written |
+| `session-start` | The facts and rules an anchored project gets, and what is left out when there is nothing to say. One line for any other project. The state without the rules after a resume. An upper limit, whatever the state files contain. The same with Node, and with no JSON engine |
+| `post-tool-use` | Two features with one id, and an edit to a passed feature's evidence, with Python and with Node. Silence about new files, ordinary edits, and projects that do not use the plugin. Nothing written into the project. What becomes of clang-tidy's findings. Windows paths |
+| `post-tool-use-failure` | The third identical failure is pointed out once, if the files are in the same state. A change to them starts the count again. The same with Python, Node and neither. Interrupted calls, subagents, projects outside git |
+| `stop` | The reminder that the handoff is behind, once per session and only for the user. Silence while background work runs, for a new handoff, and without git |
+| `pre-compact` | The instructions for the summary, as plain text, with the active feature. Nothing written |
 
-`timeout.sh` runs every registered hook with a Python and a Node that hang. Each has
-to end after 5 seconds, silently, and leave nothing running. It takes about 6 seconds,
-because that is what it measures.
+`timeout.sh` runs every hook with a Python and a Node that hang. Each has to end after 5 seconds without a
+word, and leave nothing running.
 
 ## Fixtures
 
-- `tests/cpp-detection/{cmake,meson,make,bazel}-fixture/` — minimal projects for verifying `cpp-detect.sh` build-system detection; `non-cpp-fixture/` covers the detect-**false** path (invariant #5)
-- `tests/e2e-cpp-fixture/` — slightly fuller minimal CMake project for `/anchor` + `/cpp-init` + `/verify` end-to-end flow
-- `tests/manifest-fixtures/` — negative JSON fixtures for validating `validate-manifests.sh` error paths
-- `tests/command-fixtures/` — `good-*`/`bad-*` command files for validating `check-allowed-tools.sh` (R4) accept/reject paths
+- `cpp-detection/`: a small project for each build system, and one that is not C/C++.
+- `e2e-cpp-fixture/`: a CMake project with state files. `bootstrap.sh` makes a repository of it.
+- `manifest-fixtures/`, `command-fixtures/`: broken files that the validators have to reject.
 
 ## CI
 
-`.github/workflows/validate.yml` runs the **fast** layers on every push (matrix: ubuntu + macOS + Windows — several steps are gated `if: runner.os != 'Windows'`, so the Windows leg runs a curated core subset by design): validate-anchor, manifest + command negative fixtures, all hook contracts, POSIX-compat, e2e structural, context-budget + hook-timing budgets, cpp-detect (positive ×4 + negative), and the `tests/unit/` script tests, one of which checks that the eval cases are fit to run. A separate `shellcheck` job lints all shell — the suite is shellcheck-clean at `warning`, so the job **gates at `--severity=warning`** (notes/style surfaced informationally). The evals need an account and cost money, so they run by hand before a release ([when](evals/README.md#when-they-are-due)).
+`.github/workflows/validate.yml` runs the first five layers on every pull request, on Linux, macOS and Windows.
+Windows runs a smaller set, because starting a process there takes many times as long. ShellCheck fails at the level
+of a warning. `.github/workflows/platform.yml` runs the real sessions on pull requests that touch what they
+cover, and every Monday, because Claude Code changes without us. The evals run by hand before a release
+([when](evals/README.md#when-they-are-due)).
+
+Tests are found by their folder, never by a list, because lists are forgotten.
