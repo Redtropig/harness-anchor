@@ -64,19 +64,11 @@ jobs:
         if: runner.os != 'Windows'
         run: bash scripts/check-allowed-tools.sh --fixtures tests/command-fixtures
 
-      # Glob, not an enumerated list: a hardcoded list silently omits newly added
-      # tests (it had already omitted post-tool-use-tidy-fidelity.sh once).
-      # </dev/null: a hook that reads stdin must not inherit the runner's.
-      - name: Hook contracts (every tests/hook-contracts/*.sh)
+      # Several at a time: one by one they took 8 minutes on Windows. The runner finds
+      # the tests by their folder, so a new one cannot be forgotten here.
+      - name: Unit tests and hook contracts
         shell: bash
-        run: |
-          set -uo pipefail
-          failed=()
-          for t in tests/hook-contracts/*.sh; do
-            echo "=== $t"
-            bash "$t" </dev/null || failed+=("$t")
-          done
-          [ "${#failed[@]}" -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
+        run: bash tests/run.sh --verbose
 
       - name: POSIX compatibility
         if: runner.os != 'Windows'
@@ -158,18 +150,6 @@ jobs:
           grep -q 'main.c' PROJECT-TOC.md
           grep -q 'generated-at-commit' PROJECT-TOC.md
           echo "OK index-builder smoke pass"
-
-      # Glob for the same reason as the hook-contracts step: enumeration rots.
-      - name: Script unit tests (every tests/unit/*.sh)
-        shell: bash
-        run: |
-          set -uo pipefail
-          failed=()
-          for t in tests/unit/*.sh; do
-            echo "=== $t"
-            bash "$t" </dev/null || failed+=("$t")
-          done
-          [ "${#failed[@]}" -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
 
       - name: cpp-detect — negative fixture (non-C/C++ stays dormant)
         shell: bash

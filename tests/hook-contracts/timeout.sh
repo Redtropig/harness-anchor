@@ -5,6 +5,7 @@
 # 0 and without a word, and must leave nothing running: a hook that is called again and
 # again would otherwise pile up processes. The hooks run at the same time, because each
 # of them spends those seconds waiting.
+# Runs alone: the limit of 5 seconds is what it looks at.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Unit test for scripts/golden-rules-check.sh — tier precedence, three-state
 # verdicts (CLEAN / FINDINGS / CHECK-ERROR incl. timeout), --count, edge files.
+# Runs alone: a check that hangs has to be stopped in time.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

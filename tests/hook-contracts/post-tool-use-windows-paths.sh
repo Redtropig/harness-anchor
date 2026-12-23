@@ -2,6 +2,7 @@
 # Contract: post-tool-use must terminate promptly and behave correctly on
 # Windows-shaped file paths. Windows path bugs are string bugs — lanes 1-2 run
 # on every platform; lane 3 (real Windows path round-trip) runs where cygpath exists.
+# Runs alone: the hook has to answer within 4 seconds.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

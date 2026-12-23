@@ -14,14 +14,14 @@ Everything but the last two:
 
 ```bash
 bash scripts/validate-anchor.sh
-for t in tests/unit/*.sh tests/hook-contracts/*.sh; do
-  bash "$t" </dev/null >/dev/null 2>&1 || echo "FAILED: $t"
-done
+bash tests/run.sh                  # tests/unit and tests/hook-contracts, several at a time
 bash tests/bench/hook-timing.sh
 bash scripts/measure-context.sh
 ```
 
-`</dev/null` matters: a hook reads its input, and must not read yours.
+`tests/run.sh` prints a line for each test and the whole output of one that fails. It also takes the names of
+files or folders. A test that measures time would fail on a busy machine, so it says `# Runs alone:` and why, and
+runs by itself at the end.
 
 ## Hook contracts
 
