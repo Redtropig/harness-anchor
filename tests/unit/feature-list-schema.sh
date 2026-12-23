@@ -25,7 +25,7 @@ if command -v node >/dev/null 2>&1; then
     (cd "$T" && mkdir sub && cd sub && node "$PLUGIN_ROOT/scripts/evidence.mjs" run --criterion 1 -- true &&
         node "$PLUGIN_ROOT/scripts/evidence.mjs" note --criterion 2 "looked at it" && node "$PLUGIN_ROOT/scripts/evidence.mjs" pass) > /dev/null 2>&1
     WRITTEN="$T/feature_list.json"
-fi
+else echo "  SKIP what evidence.mjs writes, held against the schema: node not found"; fi
 
 # shellcheck disable=SC2086
 $PYBIN - "$PLUGIN_ROOT" "$WRITTEN" <<'PY'

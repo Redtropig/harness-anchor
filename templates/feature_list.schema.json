@@ -105,7 +105,7 @@
                         },
                         "description": "The same for the scope_paths of the feature alone"
                       },
-                      "log": { "type": "string", "description": "What it printed. Git ignores the folder, so the file is only where the check ran" }
+                      "log": { "type": "string", "description": "What it printed, or what a reviewer has noted. Git ignores the folder, so the file is only where that was" }
                     }
                   }
                 },

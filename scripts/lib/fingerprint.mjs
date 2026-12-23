@@ -124,13 +124,15 @@ export function fingerprint(files, paths) {
 
 /**
  * What is different in `after`. Both come from codeFiles, before and after a command has run.
- *   code   source files. Whoever has changed them, what was shown before is out of date.
- *   data   anything else, such as a report. The command has probably written it itself, and
- *          that is no reason to doubt what was shown before.
+ *   code     what git tracks, and new source files. Whoever has changed that, it is not the
+ *            code any more that the command, or a check before it, has begun with.
+ *   output   other files that git does not track, such as a report. The command has probably
+ *            written them itself, and that is no reason to doubt anything.
  */
 export function changes(before, after) {
     const all = [...new Set([...before.keys(), ...after.keys()])].filter((path) => !PROSE.test(path) && before.get(path) !== after.get(path));
-    return { code: all.filter((path) => SOURCE.test(path)), data: all.filter((path) => !SOURCE.test(path)) };
+    const isOutput = (path) => !SOURCE.test(path) && (before.loose.has(path) || after.loose.has(path));
+    return { code: all.filter((path) => !isOutput(path)), output: all.filter(isOutput) };
 }
 
 const differing = new Map();   // a commit → the files that are not as they are in it

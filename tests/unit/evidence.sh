@@ -84,10 +84,10 @@ is    "the status is not its business" "$(get f.status)" in-progress
 has   "and it says for which" "entered for 'checkout', criterion 1 (Unit tests pass)"; hasnt "without pressing for the others" "Works offline"
 is    "the rest of the ledger is as it was" "$(node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); l.features[0].evidence = null; process.stdout.write(JSON.stringify(l, null, 2) + "\n")' "$P/feature_list.json")" "$before"
 
-e run --criterion 2 -- echo 47 passed
-is    "the same command again replaces its earlier result, and still shows what it showed" "$(get "c.map((c) => c.criteria)")" '[[1,2]]'
+first=$(get "c[0].log"); e run --criterion 2 -- echo 47 passed; second=$(get "c[0].log")
+is    "the same command again replaces its earlier result, and still shows what it showed" "$(get "[c.map((c) => c.criteria), '$second' !== '$first']")" '[[[1,2]],true]'
 e run --feature checkout -- echo 47 passed
-is    "also if no criterion is named" "$(get "c.map((c) => c.criteria)")" '[[1,2]]'
+is    "also if no criterion is named" "$(get "[c.map((c) => c.criteria), c[0].log !== '$second']")" '[[[1,2]],true]'
 e run --criterion 3 -- 'printf "a b" | grep -c "a b"'
 is    "one argument is a command line" "$(get "[c.length, c[1].command]")" '[2,"printf \"a b\" | grep -c \"a b\""]'
 has   "with everything shown, it says what comes next" "\`pass\` can mark it"
@@ -167,6 +167,15 @@ is    "nor a file that no check has written" "$rc" 2
 printf '[evidence] {"command": "true", ' > "$P/.harness-anchor/cut.log"; e add --criterion 1 .harness-anchor/cut.log
 is    "nor one that is cut off" "$rc" 2; hasnt "which is no reason for a stack trace" "at JSON.parse"
 
+# A reviewer looks at something, and it is entered later, when somebody may have gone on working.
+ledger in-progress; before=$(cat "$P/feature_list.json"); e note --log-only --criterion 2 "Charged a card twice: one booking"; seen=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)
+is    "a note can wait in a log as well" "$rc $([ "$(cat "$P/feature_list.json")" = "$before" ] && echo unchanged) $(head -1 "$P/$seen")" "0 unchanged Charged a card twice: one booking"
+echo later > "$P/src/pay.py"; e add "$seen"; is "and is entered from there" "$rc $(get "c.map((c) => [c.criteria, c.note])")" '0 [[[2],"Charged a card twice: one booking"]]'
+e run --criterion 1,3 -- true; hasnt "with the code of the moment when it was seen" "can mark it"; e pass; is "so it does not count for what was changed after that" "$rc" 3; has "which it says" "criterion 2: src/pay.py has changed since this was seen"
+git -C "$P" checkout -q src/pay.py; e note --log-only --feature nope --criterion 1 "x"; is "for a feature that is not there: refused" "$rc" 2
+e run --log-only --criterion 1 -- 'echo more >> src/pay.py'; changed=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1); git -C "$P" checkout -q src/pay.py; ledger in-progress; e add "$changed"
+is    "nor does add take a check that has changed the code" "$rc $(get f.evidence)" "3 null"; has "which it says, with the file" "src/pay.py"
+
 echo "=== pass ==="
 ledger in-progress; before=$(cat "$P/feature_list.json")
 e pass; is "nothing is shown, so nothing passes" "$rc" 3
@@ -209,13 +218,14 @@ ledger in-progress; for c in 1 2 3; do e run --log-only --criterion $c -- "$repo
 e add $(sort -r "$T/logs"); e pass; is "the same with logs that are added later, in any order" "$rc" 0
 echo later >> "$P/report.xml"; ledger in-progress; for c in 1 2; do e run --criterion $c -- "$report; echo $c"; done; echo seven > "$P/src/pay.py"; e run --criterion 3 -- "$report"; e pass
 is    "but a change of the code in between does" "$rc" 3; has "for both of them" "criterion 2"
-for c in 1 2 3; do e run --criterion $c -- "echo '# $c' >> src/pay.py"; done; e pass; is "and so does a check that changes the code" "$rc" 3; has "which it says" "src/pay.py has changed since"
+ledger in-progress; e run --criterion 1,2,3 -- "echo '# more' >> src/pay.py"; is "a check that changes the code is not entered" "$rc $(get f.evidence)" "0 null"; e pass; is "so nothing passes on it" "$rc" 3
+for c in 1 2; do e run --criterion 1,2,3 -- "echo formatted > src/pay.py"; done; e pass; is "but one that finds nothing left to change is" "$rc" 0
 rm "$P/report.xml"; ledger in-progress; for c in 1 2 3; do e run --criterion $c -- "$report; echo $c"; done; rm "$P/report.xml"; e pass; is "reports may be removed when all is checked" "$rc" 0
 echo stays > "$P/notes.txt"; ledger in-progress; e run --criterion 1,2,3 -- true; rm "$P/notes.txt"; e pass; has "a file that git never knew cannot be named" "perhaps a file that git does not track"
 git -C "$P" checkout -q src/pay.py; echo '{ "currency": "EUR" }' > "$P/config.json"; git -C "$P" add -A; git -C "$P" commit -qm config
-echo 'currency: EUR' > "$P/new.yml"; ledger in-progress; e run --criterion 1 -- grep EUR new.yml; e run --criterion 2 -- "echo 'currency: USD' > new.yml"; has "nor is a new file with settings taken for output" "changed while it ran: new.yml"; rm "$P/new.yml"
+echo 'currency: EUR' > "$P/new.yml"; ledger in-progress; e run --criterion 1 -- grep EUR new.yml; e run --criterion 2 -- "echo 'currency: USD' > new.yml"; has "nor is a new file with settings taken for output" "changed while it ran: new.yml"; is "and what has written it shows nothing" "$(get "c.map((c) => c.criteria)")" '[[1]]'; rm "$P/new.yml"
 ledger in-progress; e run --criterion 1 -- grep EUR config.json; e run --criterion 2 -- "echo '{ \"currency\": \"USD\" }' > config.json"; has "a file that git tracks may have been changed by somebody else" "changed while it ran: config.json"
-e run --criterion 3 -- true; e pass; is "so what was shown before is out of date" "$rc" 3; has "by name" "criterion 1: config.json has changed since"; git -C "$P" checkout -q config.json
+e run --criterion 2,3 -- true; e pass; is "and what was shown before is out of date" "$rc" 3; has "by name" "criterion 1: config.json has changed since"; git -C "$P" checkout -q config.json
 # Two features, checked in turns, each check with a report of its own.
 ledger in-progress; edit 'f.done_criteria.pop(); l.features[1].status = "in-progress"; l.features[1].done_criteria.push("It prints")'
 for x in "checkout 1 a" "reports 1 b" "checkout 2 c" "reports 2 d"; do read -r f n r <<< "$x"; e run --log-only --feature "$f" --criterion "$n" -- "date +%s%N > $r.xml"; grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1; done > "$T/logs"
@@ -267,6 +277,8 @@ echo "# Handoff" > "$P/session-handoff.md"; touch -t 202001010000 "$P/session-ha
 for n in 1 2 3; do e run --criterion $n -- echo 47 passed; done; e pass; e show
 has   "a feature that has passed since the last handoff is shown as well" "'checkout' (pass)"
 touch "$P/session-handoff.md"; e show; hasnt "an older one is not" "'checkout'"
+ledger in-progress; e run --criterion 1,2,3 -- true; node -e 'setTimeout(() => {}, 1050 - Date.now() % 1000)'; touch "$P/session-handoff.md"; e pass; e show
+has   "one that has passed in the same second, but later, is" "'checkout' (pass)"
 ledger blocked; edit 'f.blockedReason = "finance compares the export"'; e show; has "a feature that waits is shown with what it waits for" "'checkout' (blocked): finance compares the export"
 edit 'l.features[1].status = "in-progress"'; for c in 1 2 3; do e note --feature checkout --criterion $c "finance has compared it"; done; e pass --feature checkout
 is    "when the answer is there, it can pass, and waits for nothing any more" "$(get "[f.status, 'blockedReason' in f]")" '["pass",false]'

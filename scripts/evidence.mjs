@@ -10,18 +10,20 @@
  *
  *   run  [--feature <id>] [--criterion <n>]... [--log-only] -- <command>
  *        Runs the command here, in bash with pipefail, shows what it prints, and saves that
- *        in .harness-anchor/. If it passes, it is entered as evidence for these criteria (1
- *        is the first). Without a criterion, or with --log-only, only the log is written.
+ *        in .harness-anchor/. If it passes, and the code is the same before and after it, it
+ *        is entered as evidence for these criteria (1 is the first). Without a criterion, or
+ *        with --log-only, only the log is written.
  *        Run again, a command replaces its earlier result and keeps its criteria. If one of
  *        them was wrong, delete the entry first.
  *        The ledger keeps the command as it is, and git tracks it, so no secret in it: in
  *        single quotes, '$TOKEN' stays a name.
- *   note [--feature <id>] --criterion <n>... <what was looked at, and what was seen>
- *        For what no command can tell. A second note for the same criteria replaces the first.
+ *   note [--feature <id>] --criterion <n>... [--log-only] <what was looked at, and what was seen>
+ *        For what no command can tell. It is tied to the code as it is when you enter it, so do
+ *        that right away. A second note for the same criteria replaces the first.
  *   add  [--feature <id>] [--criterion <n>]... <log>...
- *        Enters checks that were run with --log-only, for example by a reviewer. One that
- *        failed takes the earlier success of the same command out, so give all of them at
- *        once, also those that failed.
+ *        Enters checks and notes that were made with --log-only, for example by a reviewer. A
+ *        check that failed takes the earlier success of the same command out, so give all of
+ *        them at once, also those that failed.
  *   pass [--feature <id>]
  *        Marks the feature as pass if every criterion has a check or a note and the code has
  *        not changed since. Otherwise it says what is missing, and changes nothing.
@@ -61,7 +63,8 @@ const here = process.cwd();
 const root = projectDir(here);
 const ledgerPath = join(root, 'feature_list.json');
 const logs = join(root, '.harness-anchor');
-const RECEIPT = '[evidence] {';
+const RECEIPT = '[evidence] {';   // how the last line of a log begins
+const receipt = (check) => `${RECEIPT.slice(0, -1)}${JSON.stringify(check)}\n`;
 
 class Refusal extends Error {}
 const refuse = (message) => { throw new Refusal(message); };
@@ -117,20 +120,27 @@ function change(edit) {
     said.forEach(say);
 }
 
-/** Puts `text` in place of the ledger in one step, so nobody reads half of it, and a full disk leaves the old one. */
+/** Puts `text` in place of the ledger in one step: nobody reads half of it, and whatever goes wrong leaves the old one. */
 function write(text) {
     accessSync(ledgerPath, mode.W_OK);
-    const target = realpathSync(ledgerPath), next = join(logs, 'ledger.new');
-    writeFileSync(next, text);
-    chmodSync(next, statSync(target).mode);
-    for (let tries = 0; tries < 20; tries++) {
-        try { return renameSync(next, target); } catch (error) {
-            if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) break;
-            pause();   // on Windows, while somebody has it open
+    const target = realpathSync(ledgerPath);
+    // The first place is one that git does not look at. If the ledger is a link to another disk, only the second will do.
+    const places = [join(logs, 'ledger.new'), `${target}.new`];
+    for (const next of places) {
+        try {
+            writeFileSync(next, text);
+            chmodSync(next, statSync(target).mode);
+            for (let tries = 0; ; tries++) {
+                try { return renameSync(next, target); } catch (error) {
+                    if (tries > 60 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+                    pause();   // on Windows, while somebody has it open
+                }
+            }
+        } catch (error) {
+            rmSync(next, { force: true });
+            if (error.code !== 'EXDEV' || next === places.at(-1)) throw error;
         }
     }
-    copyFileSync(next, target);   // it is on another disk, for example
-    rmSync(next);
 }
 
 /** What a check is for: the numbers of the criteria, and an id for the text of each. */
@@ -161,6 +171,7 @@ function enter(ledger, feature, { feature: id, ...check }, code = check.fingerpr
         say(`${what}. Its earlier result, of ${seconds(earlier.at)}, is taken out`);
         return true;
     }
+    if (check.changed) return say(`not entered, because ${check.changed} changed while it ran: \`${cut(check.command, 80)}\``);
     if (shown.length < check.criteria.length) {
         const lost = check.criteria.find((n, i) => !criteriaOf(feature).some((text) => idOf(text) === check.asked[i]));
         return say(`not entered, because criterion ${lost} of '${feature.id}' says something else now, or is gone. \`add --criterion <n> ${check.log}\` enters it for another one`);
@@ -328,19 +339,18 @@ async function run({ feature: id, criteria: wanted, logOnly, words }) {
     if (stopped) return;
     if (exit === 141) say('141: a part of the pipe has stopped reading before the end, as `grep -q` and `head` do. `grep ... > /dev/null` reads all of it');
 
-    const files = codeFiles(root);
-    const { code, data } = before && files ? changes(before, files) : { code: [], data: [] };
-    const maybe = [...code, ...data.filter((name) => !before.loose.has(name) && !files.loose.has(name))];
-    if (maybe.length) {
-        say(`changed while it ran: ${few(maybe)}. If somebody else did that, run it again. `
-            + 'If the command did, let it put that back at its end, or what was checked before it is out of date');
-    } else if (data.length) say(`wrote ${few(data)}, which git does not track. That is taken for output, and not for a change of the code`);
+    const files = before && codeFiles(root);
+    const { code, output: written } = files ? changes(before, files) : { code: [], output: [] };
+    if (code.length && isFor) {
+        say(`changed while it ran: ${few(code)}. Nobody can tell which version it has seen, so run it again. `
+            + 'If the command itself changes that every time, let it work on a copy, or put it back at its end');
+    } else if (written.length) say(`wrote ${few(written)}, which git does not track. That is taken for output, and not for a change of the code`);
     const result = {
         feature: isFor?.id, ...askedFor(isFor ?? {}, wanted), command, exit, dir: slashes(relative(root, here)) || undefined,
-        ...stateOf(files, isFor, maybe.length ? null : before), log: path !== output ? slashes(relative(root, path)) : undefined,
+        changed: code.length ? few(code) : undefined, ...stateOf(files, isFor, before), log: path !== output ? slashes(relative(root, path)) : undefined,
     };
     try {
-        appendFileSync(path, `${RECEIPT.slice(0, -1)}${JSON.stringify(result)}\n`);
+        appendFileSync(path, receipt(result));
         if (isFor && !logOnly) change((ledger) => enter(ledger, pick(ledger, isFor.id), result));
     } catch (error) {
         if (!(error instanceof Refusal) && !error.code) throw error;
@@ -355,13 +365,16 @@ function checkNumbers(feature, numbers) {
     for (const n of numbers) if (n > count) refuse(`'${feature.id}' has ${count} done_criteria, so there is no criterion ${n}`);
 }
 
-function note({ feature: id, criteria: wanted, words }) {
+function note({ feature: id, criteria: wanted, logOnly, words }) {
     const seen = words.join(' ').trim();
     if (!wanted.length || !seen) refuse('usage: evidence.mjs note --criterion <n> "what you looked at, and what you saw"');
     const isFor = pick(read().ledger, id);
     checkNumbers(isFor, wanted);
     const check = { ...askedFor(isFor, wanted), note: seen, ...stateOf(codeFiles(root), isFor) };
-    change((ledger) => enter(ledger, pick(ledger, isFor.id), check));
+    if (!logOnly) return change((ledger) => enter(ledger, pick(ledger, isFor.id), check));
+    const output = join(temporary(), 'output.log');
+    writeFileSync(output, `${seen}\n${receipt({ feature: isFor.id, ...check })}`);
+    return say(`noted in ${shown(keep(output, `note ${seen}`))}`);
 }
 
 function add({ feature: id, criteria: wanted, words }) {
@@ -379,7 +392,7 @@ function add({ feature: id, criteria: wanted, words }) {
             const feature = pick(ledger, result.feature);
             checkNumbers(feature, wanted);
             const isNew = enter(ledger, feature, { ...result, ...(wanted.length ? askedFor(feature, wanted) : {}) }, code);
-            if (result.exit !== 0 || (!isNew && result.criteria.length)) process.exitCode = 3;
+            if ((result.command !== undefined && result.exit !== 0) || (!isNew && result.criteria.length)) process.exitCode = 3;
             return isNew;
         });
         return entered.some(Boolean);
@@ -399,9 +412,9 @@ function pass({ feature: id }) {
             if (unshown(feature).length) say('`run --criterion <n> -- <command>` enters a check, `note --criterion <n> "<what you saw>"` what no command can tell');
             return false;
         }
-        if (already) return say(`'${feature.id}' is pass already${feature.completedAt ? `, since ${feature.completedAt}` : ''}`);
+        if (already) return say(`'${feature.id}' is pass already${feature.completedAt ? `, since ${seconds(feature.completedAt)}` : ''}`);
         feature.status = 'pass';
-        feature.completedAt = seconds(new Date().toISOString());
+        feature.completedAt = new Date().toISOString();
         delete feature.blockedReason;   // it waits for nothing any more
         const all = criteriaOf(feature);
         const isMadeWith = (codes) => all.every((_, i) => showing(feature, i + 1).some((check) => codes.has(check.fingerprint)));
