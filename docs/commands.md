@@ -180,7 +180,7 @@ Leaves the project so that a session that knows nothing of this one can go on:
    files. If that fails, the command stops, because everything after it writes files.
 2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
    and how many commits old it is.
-3. `progress.md` gets an entry at the top.
+3. `progress.md` gets an entry at the top, for the work that is not in it yet.
 4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
    criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
    you are asked whether to run the check or to take the `pass` back.

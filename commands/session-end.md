@@ -17,7 +17,7 @@ Leave the project so that the next session, which knows nothing of this one, can
 
 2. **Write `session-handoff.md`.** The `feature-state-keeper` skill has the format. `## Next action` comes first, because the next session is shown that paragraph. Write what you have seen, and mark what somebody only said: whoever reads this cannot ask.
 
-3. **Add an entry to `progress.md`**: what was achieved, the evidence, what is open, what was decided and why.
+3. **Add an entry to `progress.md`** for the work that is not in it yet: what was achieved, the evidence, what is open, what was decided and why.
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>
