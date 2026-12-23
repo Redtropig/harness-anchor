@@ -235,6 +235,8 @@ e pass; has "what is new has no evidence" "1 (No refund is booked twice)"
 edit 'f.done_criteria[1] = "Unit tests pass, most of them"'; e show; hasnt "nor has what says something else now" "47 passed"
 ledger in-progress; edit 'f.done_criteria = [{ text: "It parses", met: false }]'; e run --criterion 1 -- true; e pass; is "criteria of another shape than the schema asks for" "$rc" 0
 
+ledger in-progress; for c in 1 2 3; do e run --criterion $c -- echo $c; done; edit 'delete f.evidence.checks[1].fingerprint'; e pass; is "a check that does not say which code it was made with" "$rc" 0; has "is taken as it is, and that is said" "cannot be told for all of it"
+
 echo "=== what has changed ==="
 ledger in-progress; git -C "$P" add -A; git -C "$P" commit -qm now; for f in a b c d; do echo $f > "$P/src/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm four
 e run --criterion 1,2,3 -- true; git clone -q "$P" "$T/fresh"; cp "$P/feature_list.json" "$T/fresh/"; echo x >> "$T/fresh/src/b.py"; echo "# Shop?" > "$T/fresh/README.md"

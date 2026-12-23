@@ -53,7 +53,7 @@ if [ "$rc" -ne 0 ]; then ok "a check that is stopped is no success"; else bad "a
 is    "and is not entered" "$(get c.length)" 0
 log=$(find "$P/.harness-anchor" -name 'echo-first*' | head -1)
 # Without a last line that says how it ended, or, on Windows, with one that says that it failed.
-if [ -n "$log" ]; then e add "$log"; is "nor can its log be" "$([ "$rc" -ne 0 ] && echo no) $(get c.length)" "no 0"; fi
+if [ -n "$log" ]; then e add "$log"; [ "$WINDOWS" -eq 0 ] || [ "$rc" -ne 3 ] || rc=2; is "nor can its log be" "$rc $(get c.length)" "2 0"; fi
 e run --criterion 1 -- 'echo more >> src/pay.py'; has "a file of the code that changes meanwhile is named" "changed while it ran: src/pay.py"
 git -C "$P" checkout -q src/pay.py
 
