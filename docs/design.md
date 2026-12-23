@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: 420d7687a04177104daacf3509dcd4af37c1708f · 2026-07-31 · harness-anchor v0.18.0 -->
+<!-- doc-align: 4e12233be4578abda543e4355421cb3c3f9326f8 · 2026-12-23 · harness-anchor v0.18.2 -->
 
 Why harness-anchor is shaped the way it is. [README.md](../README.md) states what
 each component does; this file states why it was built that way and what was
@@ -16,11 +16,11 @@ the three-state golden-rules Check (`scripts/golden-rules-check.sh`), and what
 choice was made — is argument, not fact, and is traceable to `CLAUDE.md`,
 `CHANGELOG.md`, or the named `SKILL.md` rather than independently verifiable.
 
-One claim in the first draft of this file did not survive that check: it said
-`cpp-detect.sh` gates which C/C++ skills load. It does not — skills are selected
-by description matching, and `cpp-detect.sh` gates the injected meta-skill
-regions and the two C/C++ commands. The C/C++ section below now says which gate
-is which.
+For v0.18.2, the sections on hook channels, on the injection limit and on evidence were
+rewritten and checked in real sessions (`tests/platform/`). They had said that Stop has no
+channel to the agent, that PreCompact can show a message to the user, and that 12,000
+characters of injected text reach the model. None of that holds for the Claude Code of
+today, and no test here could tell.
 
 ## The five-subsystem mapping
 

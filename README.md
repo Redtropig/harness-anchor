@@ -64,7 +64,7 @@ actions, such as writing a new module while a feature is still in progress.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lifecycle-dark.svg">
-  <img src=".github/assets/lifecycle-light.svg" width="100%" alt="One session, five hooks. SessionStart, UserPromptSubmit and PostToolUse add context for the agent. PreCompact and Stop show a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
+  <img src=".github/assets/lifecycle-light.svg" width="100%" alt="Five moments in one session. SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add context for the agent. PreCompact tells the compaction summary what to keep. Stop shows a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
 </picture>
 
 A session then opens with this in the agent's context. It is real output from an
@@ -206,7 +206,8 @@ others look for that file and stay silent without it.
 Every hook also stays silent when a tool it needs is missing. A hook that runs
 longer than 5 seconds is stopped, emits nothing and exits 0.
 `scripts/validate-anchor.sh` checks that every registered hook carries that
-watchdog.
+watchdog, and [`tests/platform/`](tests/platform/README.md) runs each one in a real
+Claude Code session.
 
 ## What it deliberately does not do
 

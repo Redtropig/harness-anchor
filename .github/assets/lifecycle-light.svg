@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="976" height="364" viewBox="-8 -10 976 364" role="img" aria-labelledby="t d">
   <!-- lifecycle-dark.svg is this file with the other palette: only the :root line differs. Edit both. -->
   <title id="t">Where harness-anchor speaks up during a session</title>
-  <desc id="d">Five hooks along one session. SessionStart, UserPromptSubmit and PostToolUse add context for the agent. PreCompact and Stop show a message to the user. Skills and commands write state files that are tracked in git, and the next SessionStart reads them back.</desc>
+  <desc id="d">Five moments in one session. SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add context for the agent. PreCompact tells the compaction summary what to keep. Stop shows a message to the user. Skills and commands write state files that are tracked in git, and the next SessionStart reads them back.</desc>
   <style>
     :root { --canvas: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --card: #ffffff; --bar: #f6f8fa; --rail: #afb8c1; --agent: #0969da; --agentbg: #ddf4ff; --you: #9a5b00; --youbg: #fff1d6; --accent: #c77700; }
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 13px; fill: var(--muted); }
@@ -30,9 +30,9 @@
   <circle class="dot" cx="96" cy="42" r="6"/>
   <rect class="card" x="8.5" y="62.5" width="175" height="152" rx="8"/>
   <text class="hook mono" x="22" y="88">SessionStart</text>
-  <text x="22" y="110">State banner, file</text>
-  <text x="22" y="128">index and working</text>
-  <text x="22" y="146">rules, capped at</text>
+  <text x="22" y="110">State banner, working</text>
+  <text x="22" y="128">rules and file index,</text>
+  <text x="22" y="146">capped at</text>
   <text x="22" y="164">9,500 characters</text>
   <rect class="pill-agent" x="22" y="182" width="76" height="22" rx="11"/>
   <text class="tag agent" x="60" y="197">→ agent</text>
@@ -52,8 +52,8 @@
   <circle class="dot" cx="480" cy="42" r="6"/>
   <rect class="card" x="392.5" y="62.5" width="175" height="152" rx="8"/>
   <text class="hook mono" x="406" y="88">PostToolUse</text>
-  <text x="406" y="110">Repeated calls, error</text>
-  <text x="406" y="128">streaks, a filling</text>
+  <text x="406" y="110">Repeated and failing</text>
+  <text x="406" y="128">calls, a filling</text>
   <text x="406" y="146">context, new modules,</text>
   <text x="406" y="164">clang-tidy findings</text>
   <rect class="pill-agent" x="406" y="182" width="76" height="22" rx="11"/>
@@ -63,21 +63,21 @@
   <circle class="dot" cx="672" cy="42" r="6"/>
   <rect class="card" x="584.5" y="62.5" width="175" height="152" rx="8"/>
   <text class="hook mono" x="598" y="88">PreCompact</text>
-  <text x="598" y="110">Records branch, dirty</text>
-  <text x="598" y="128">files and handoff age;</text>
-  <text x="598" y="146">warns when the</text>
-  <text x="598" y="164">handoff is stale</text>
-  <rect class="pill-you" x="598" y="182" width="62" height="22" rx="11"/>
-  <text class="tag you" x="629" y="197">→ you</text>
+  <text x="598" y="110">Says what to keep:</text>
+  <text x="598" y="128">the active feature, its</text>
+  <text x="598" y="146">criteria, and decisions</text>
+  <text x="598" y="164">not yet in a file</text>
+  <rect class="pill-agent" x="598" y="182" width="92" height="22" rx="11"/>
+  <text class="tag agent" x="644" y="197">→ summary</text>
 
   <text class="when" x="864" y="22">Agent stops</text>
   <circle class="dot" cx="864" cy="42" r="6"/>
   <rect class="card" x="776.5" y="62.5" width="175" height="152" rx="8"/>
   <text class="hook mono" x="790" y="88">Stop</text>
-  <text x="790" y="110">Reminds you of an</text>
-  <text x="790" y="128">open feature, and of</text>
-  <text x="790" y="146">progress or handoff</text>
-  <text x="790" y="164">files gone stale</text>
+  <text x="790" y="110">Once per session, if</text>
+  <text x="790" y="128">the handoff is three</text>
+  <text x="790" y="146">or more commits</text>
+  <text x="790" y="164">behind</text>
   <rect class="pill-you" x="790" y="182" width="62" height="22" rx="11"/>
   <text class="tag you" x="821" y="197">→ you</text>
 

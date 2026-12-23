@@ -1,19 +1,13 @@
 # Troubleshooting — harness-anchor
 
-<!-- doc-align: 420d7687a04177104daacf3509dcd4af37c1708f · 2026-07-31 · harness-anchor v0.18.0 -->
-> **Aligned with commit** [`420d768`](https://github.com/Redtropig/harness-anchor/commit/420d7687a04177104daacf3509dcd4af37c1708f) (harness-anchor v0.18.0, 2026-07-31).
-> **Scope of that verification:** entry **#16 is new** in this pass — every hook now
-> carries the 5s watchdog, so "the hook went silent" became a diagnosable symptom with
-> no entry covering it. Its claims were checked against the code, not written from
-> memory: the engine-probe order and the fact that the probe *executes* each
-> interpreter (`scripts/lib/portable.sh`), the emit-nothing-exit-0 timeout behaviour
-> (`hooks/*` R1 blocks), and the bench's five-hook coverage guard
-> (`tests/bench/hook-timing.sh`, run). Entries #1–#15 were verified at `230abfc`
-> (v0.17.1) and are unchanged since; the hook edits in this release touched only the
-> watchdog wrapper, which none of them describe. Prose advice that is not mechanically
-> checkable — "choose skip for files you customized" — was read, not executed.
-> Re-verify and bump this marker when the hooks or scripts change; it once sat at
-> v0.9.0 through eight releases, including two that added entries to this very file.
+<!-- doc-align: 4e12233be4578abda543e4355421cb3c3f9326f8 · 2026-12-23 · harness-anchor v0.18.2 -->
+> **Aligned with commit** [`4e12233`](https://github.com/Redtropig/harness-anchor/commit/4e12233be4578abda543e4355421cb3c3f9326f8) (harness-anchor v0.18.2, 2026-12-23).
+> **Scope of that verification:** entries #3, #4, #6, #8, #13, #16 and #17 describe what
+> this release changed, and were checked against the code and against real sessions
+> (`tests/platform/`). The other entries were verified for v0.18.0 or earlier, and nothing
+> they describe has changed since. Advice that cannot be checked mechanically, such as
+> "choose skip for files you customized", was read, not executed. Re-verify and bump this
+> marker when the hooks or scripts change.
 
 Common failure modes with diagnosis and fix steps.
 
@@ -87,7 +81,7 @@ diagnostics would be garbage and are withheld. Fix the toolchain, not the code: 
 **Fix:**
 - Choose "skip" for files you've customized (e.g., `feature_list.json` with your features).
 - Choose "overwrite" only for files you want to reset to defaults (e.g., `init.sh`).
-- For `.gitignore` the question is only whether to add the line `.harness-anchor/`. Nothing already in the file changes.
+- For `.gitignore` and `CLAUDE.md` the question is only whether to add a line, `.harness-anchor/` or `@AGENTS.md`. Nothing already in the file changes. Entry 17 says why `CLAUDE.md` needs that line.
 - To start completely fresh, delete the existing anchor files first, then run `/harness-anchor:anchor`.
 
 ---
@@ -137,6 +131,10 @@ interpreter is the pre-0.13.0 reflex and will waste your time.
 - If `validate-anchor.sh` also fails, fix the underlying issue first.
 - Read the SKIP lines before concluding the suite passed: a run that is all-SKIP on
   the JSON assertions checked less than a run that is all-OK.
+
+**They pass, but the hook does nothing in a session?** The contract tests feed each hook
+input we wrote, so they cannot notice when Claude Code sends something else or ignores the
+answer. Run `bash tests/platform/run.sh`, which starts real sessions and needs no login.
 
 ---
 
@@ -196,8 +194,7 @@ order is wrong — but the plugin's hooks are fine.
 shield themselves (`ha_platform_init` prepends `/usr/bin`), but scripts you run
 outside the hooks inherit your own PATH.
 
-**Fix:** In your scripts, source `${CLAUDE_PLUGIN_ROOT}/scripts/lib/portable.sh` and
-call `ha_platform_init`, or put Git's `/usr/bin` first on PATH yourself.
+**Fix:** Put Git's `/usr/bin` first on PATH in your scripts.
 
 ## 12. Platform content not injected / injected on the wrong platform
 
@@ -278,7 +275,7 @@ discount its rows as a unit rather than reading each. Run the scan yourself to s
 both streams:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/doc-drift-scan.sh" --base <ref> --target "$(pwd)"
+bash "/path/to/harness-anchor/scripts/doc-drift-scan.sh" --base <ref> --target "$(pwd)"
 ```
 
 Tuning lives in named constants in that script: `SCAN_PATHSPEC` (add your
@@ -306,7 +303,7 @@ or a user-chosen prefix is in none of those.
 `vcvars64.bat` in the shell first — then re-run discovery to confirm:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" clang-tidy clang-format
+bash "/path/to/harness-anchor/scripts/cpp-tool-discovery.sh" clang-tidy clang-format
 ```
 
 A `FOUND` line's absolute path is usable directly; the tool does not need to be on
@@ -338,10 +335,11 @@ Microsoft Store that blocks on a store lookup, and a PATH entry on a disconnecte
 network share.
 
 **Confirm it:** time the hook by hand. Under 5s means the watchdog is not your
-problem; a hard 5s means it is.
+problem; a hard 5s means it is. `claude plugin list --json` prints the plugin's
+directory as `installPath`.
 
 ```bash
-time ( cd /your/project && bash "${CLAUDE_PLUGIN_ROOT}/hooks/stop" </dev/null )
+time ( cd /your/project && printf '{"session_id":"t","cwd":"%s"}' "$PWD" | bash "/path/to/harness-anchor/hooks/stop" )
 ```
 
 Then time the engine probe on its own — if this is slow, the hook was never the
@@ -362,8 +360,8 @@ reporting a false zero.
 
 **Not this entry:** if the hook emits *malformed* output rather than none, see #8.
 
-`bash tests/bench/hook-timing.sh` measures all five hooks against the budget and
-fails if any hook on disk is not benchmarked.
+`bash tests/bench/hook-timing.sh` measures every hook against the budget and fails if
+one on disk is not benchmarked.
 
 ## 17. The agent doesn't know what AGENTS.md or golden-rules.md says
 

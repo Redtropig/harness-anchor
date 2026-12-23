@@ -1,30 +1,16 @@
 # Command Manual — harness-anchor
 
-<!-- doc-align: d0574fa1000872b4f70c216bdc43de0f9551b2dd · 2026-07-31 · harness-anchor v0.18.0 -->
-> **Aligned with commit** [`d0574fa1000872b4f70c216bdc43de0f9551b2dd`](https://github.com/Redtropig/harness-anchor/commit/d0574fa1000872b4f70c216bdc43de0f9551b2dd) (harness-anchor v0.18.0, 2026-07-31). Re-verify and bump this marker if the command set changes.
+<!-- doc-align: 4e12233be4578abda543e4355421cb3c3f9326f8 · 2026-12-23 · harness-anchor v0.18.2 -->
+> **Aligned with commit** [`4e12233`](https://github.com/Redtropig/harness-anchor/commit/4e12233be4578abda543e4355421cb3c3f9326f8) (harness-anchor v0.18.2, 2026-12-23). Re-verify and bump this marker if the command set changes.
 >
-> **Scope of that verification.** Every one of the nine commands was re-read against its
-> own file under `commands/`, and each claim below that names a number, an exit code, a
-> report section, or a file list was checked against the implementation rather than the
-> command prose: `scripts/scaffold.sh` (the nine `/anchor` targets; `--cpp` exit 4 = not
-> anchored, exit 3 = not C/C++), `scripts/index-builder.mjs` (100 KB skip, ≤80-char
-> summary), `scripts/status-report.sh` (section set, `N rule(s) (K mechanical)`),
-> `scripts/session-end-precheck.sh` (60 s init watchdog), `scripts/lib/portable.sh` (the
-> engine chain), `scripts/doc-drift-scan.sh` (the 3-character floor and row caps),
-> `agents/verification-runner.md` (the nine report sections), and `hooks/hooks.json`
-> (matchers). Not covered: no command was executed end-to-end for this pass, so the prose
-> describing *interaction* — what each `AskUserQuestion` offers, the exact wording of a
-> recommendation — is verified as written in `commands/`, not as observed at runtime.
->
-> The previous marker stood at `74a06eb` (v0.12.0, 2026-07-14) through six releases. What
-> that staleness had hidden, found on this pass: the `/verify` report was described with
-> five sections when the agent emits nine and had gained `### Integrity`; `/status` was
-> documented as parsing JSON with `python3→node` when the chain has been
-> python3 → python → py -3 → node → pure-bash since v0.13.0; `/session-end`'s fact-gathering
-> omitted the secrets scan and state-hygiene facts, and its numbered steps omitted the
-> consent-gated golden-rules consolidation and the secrets-before-commit gate; `/gc` did not
-> mention that doc-drift scanning is bounded and can return PARTIAL; the discoverability
-> table still described PostToolUse as firing only on `Edit`/`Write`.
+> **Scope of that verification.** For v0.18.2, what that release changed was checked against
+> the implementation: the targets of `/anchor` (`scripts/scaffold.sh`), the ledger check and
+> the handoff of `/session-end` (`scripts/feature-list-validate.mjs`), who can run a command
+> (`tests/platform/cases/commands.test.mjs`, in a real session), and what each hook
+> recommends (`hooks/`). The rest was verified for v0.18.0: every command re-read against its
+> file under `commands/`, and every number, exit code, report section and file list against
+> the script behind it. Not covered: the *interaction*, such as what each `AskUserQuestion`
+> offers, is verified as written in `commands/`, not as observed at runtime.
 
 Reference for every slash command shipped by harness-anchor: what it does, **when to
 reach for it**, its arguments, prerequisites, outputs, and how the harness reminds you to
