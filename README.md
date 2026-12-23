@@ -52,9 +52,9 @@ An empty `command -v` only shows that a tool is not on `PATH`: VS-bundled LLVM
 needs `vcvars`, and Homebrew's is keg-only.
 
 **State that lived in the chat, and a compaction ate it.** Feature status,
-progress and handoff live in files. Four reminders fire when that memory is most
+progress and handoff live in files. The plugin speaks up when that memory is most
 at risk: as context fills up, when compaction is about to run, right after it,
-and when the agent stops.
+and when the handoff has fallen behind your commits.
 
 **The change that quietly grew.** One active feature at a time. Scope growth is
 flagged in your prompts ("while you're at it, …") and in the agent's own
@@ -64,7 +64,7 @@ actions, such as writing a new module while a feature is still in progress.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lifecycle-dark.svg">
-  <img src=".github/assets/lifecycle-light.svg" width="100%" alt="One session, five hooks. SessionStart, UserPromptSubmit and PostToolUse add context for the agent. PreCompact and Stop show a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
+  <img src=".github/assets/lifecycle-light.svg" width="100%" alt="Five moments in one session. SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add context for the agent. PreCompact tells the compaction summary what to keep. Stop shows a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
 </picture>
 
 A session then opens with this in the agent's context. It is real output from an
@@ -72,18 +72,14 @@ anchored project, with only the path shortened:
 
 ```text
 <harness-anchor-state>
-Plugin:           harness-anchor v0.18.0
+Plugin:           harness-anchor v0.18.2
 Project root:     /Users/you/invoice-service
 Active feature:   feat-3: PDF export pipeline
 Project type:     generic
 Platform:         darwin
-TOC freshness:    fresh (3f3989cc3e66)
-Golden rules:     3 rule(s) — /gc scans changed code against them
-Last session handoff (first 10 lines):
-# Session Handoff
-Last updated: 2026-07-30
-Active feature: feat-3
-Next action: wire the renderer into the CLI, then run scripts/lint.sh
+TOC freshness:    fresh (efda5d85892b)
+Golden rules:     3 rule(s) — /harness-anchor:gc scans changed code against them
+Next action:      Wire the renderer into the CLI, then run scripts/lint.sh. (session-handoff.md, 1 commit behind)
 </harness-anchor-state>
 ```
 
@@ -195,17 +191,19 @@ report, and leave the changes to the agent that called them.
 |---|---|---|
 | `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
 | `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
-| `PostToolUse` | Flags repeated identical calls, error streaks, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
-| `PreCompact` | Records the branch, uncommitted files and handoff age for the notice after compaction. Warns if the handoff is stale | You |
-| `Stop` | Reminds you of an open feature, or a stale progress or handoff file | You |
+| `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
+| `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
+| `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |
+| `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The
-other four look for that file and stay silent without it.
+others look for that file and stay silent without it.
 
 Every hook also stays silent when a tool it needs is missing. A hook that runs
 longer than 5 seconds is stopped, emits nothing and exits 0.
 `scripts/validate-anchor.sh` checks that every registered hook carries that
-watchdog.
+watchdog, and [`tests/platform/`](tests/platform/README.md) runs each one in a real
+Claude Code session.
 
 ## What it deliberately does not do
 
@@ -214,8 +212,8 @@ watchdog.
 - **It never refactors on its own.** `/gc` reports drift and stops there.
 - **It makes no network calls and installs nothing.** The hooks and scripts are
   bash, plus a few Node scripts that use only built-in modules.
-- **Its context cost is bounded.** SessionStart injects at most 12,000
-  characters, about 3,000 tokens. The listing of skills, subagents and commands
+- **Its context cost is bounded.** SessionStart injects at most 9,500
+  characters, about 2,400 tokens. The listing of skills, subagents and commands
   adds roughly 1,600 more to each session; `claude plugin details harness-anchor`
   prints the current estimate.
 

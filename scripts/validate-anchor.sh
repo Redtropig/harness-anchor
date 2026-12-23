@@ -114,7 +114,7 @@ echo "[3-4/12] SKILL.md frontmatter (name + desc ≤500 chars; invariant #5 C/C+
 CPP_SKILLS_SEEN=0
 LOOKUP_MENTIONS=0
 while IFS= read -r skill; do
-    if ! head -1 "$skill" | grep -q '^---$'; then
+    if [ "$(head -1 "$skill")" != "---" ]; then
         fail "$skill: missing frontmatter opener"
         continue
     fi
@@ -165,7 +165,7 @@ while IFS= read -r skill; do
         skills/cpp-*)
             CPP_SKILLS_SEEN=$((CPP_SKILLS_SEEN+1))
             head80=$(printf '%s' "$desc" | cut -c1-80)
-            if printf '%s' "$head80" | grep -qF 'C/C++'; then
+            if grep -qF 'C/C++' <<< "$head80"; then
                 ok "$skill scopes to C/C++ in its first 80 chars"
             else
                 fail "$skill: no 'C/C++' in the first 80 chars of the description — it can trigger in a non-C/C++ project (invariant #5)"
@@ -193,7 +193,7 @@ echo "[5/12] Agent frontmatter + single-level constraint (invariant #3) + fresh-
 if [ -d agents ]; then
     while IFS= read -r agent; do
         [ -e "$agent" ] || continue
-        if ! head -1 "$agent" | grep -q '^---$'; then
+        if [ "$(head -1 "$agent")" != "---" ]; then
             fail "$agent: missing frontmatter opener"
             continue
         fi
@@ -238,7 +238,7 @@ echo "[6/12] Command frontmatter (description ≤500 chars + allowed-tools shape
 if [ -d commands ]; then
     while IFS= read -r cmd; do
         [ -e "$cmd" ] || continue
-        if ! head -1 "$cmd" | grep -q '^---$'; then
+        if [ "$(head -1 "$cmd")" != "---" ]; then
             fail "$cmd: missing frontmatter opener"
             continue
         fi
@@ -254,7 +254,7 @@ if [ -d commands ]; then
         # allowed-tools shape (R4) — delegate to the shared single-source validator
         # so the rule can never drift from the negative-fixture CI check.
         at_result=$(bash scripts/check-allowed-tools.sh "$cmd" 2>/dev/null)
-        if printf '%s' "$at_result" | grep -q '^PASS'; then
+        if grep -q '^PASS' <<< "$at_result"; then
             ok "$cmd allowed-tools shape"
         else
             fail "$cmd allowed-tools: ${at_result#FAIL: }"
@@ -463,7 +463,7 @@ if [ -f "$LIB" ]; then
             continue
         fi
         if grep -q 'scripts/lib/portable\.sh' "$h"; then ok "$h sources portable.sh"; else fail "$h does not source portable.sh (engine chain unwired)"; fi
-        if grep -q 'ha_platform_init' "$h"; then ok "$h calls ha_platform_init"; else fail "$h missing ha_platform_init call"; fi
+        if grep -q '^ha_platform_init hook$' "$h"; then ok "$h calls ha_platform_init hook"; else fail "$h missing the call 'ha_platform_init hook'"; fi
         # CLAUDE.md invariant #7: hooks must time out in <=5s. Sourcing the lib is
         # what CREATES the exposure — ha_json_engine_init probes by running
         # `python3 -c` for real, so a wedged interpreter hangs the hook with
@@ -477,6 +477,13 @@ if [ -f "$LIB" ]; then
             ok "$h has the R1 watchdog"
         else
             fail "$h has no R1 watchdog (invariant #7: hooks must time out in <=5s)"
+        fi
+        # CLAUDE.md invariant #1: hooks warn, they never block. A comment may name the
+        # fields that block; code may not, and exit 2 blocks as well.
+        if grep -qE 'permissionDecision|stopReason|"decision|continue\\*"[[:space:]]*:|exit 2' <<< "$(grep -vE '^[[:space:]]*#' "$h")"; then
+            fail "$h can block (invariant #1: hooks are warn-only)"
+        else
+            ok "$h cannot block"
         fi
     done
 else

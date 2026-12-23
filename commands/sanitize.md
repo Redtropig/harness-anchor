@@ -17,7 +17,7 @@ the ≤5s warn-only hook budget (CLAUDE.md invariants #4 and #7). PostToolUse ma
 1. **Detect C/C++ and the build system:**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh"
    ```
 
    Parse the JSON. If `is_cpp_project` is `false`, refuse — `/harness-anchor:sanitize` is C/C++ only.

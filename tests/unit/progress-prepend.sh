@@ -31,7 +31,7 @@ printf '## 2026-05-01 12:00 — Session 2\nNEW-ENTRY-MARKER\n' > "$TMP/entry.md"
 node "$PP" "$PM" "$TMP/entry.md" || bad "progress-prepend exited non-zero"
 
 # 1. header preserved
-if head -1 "$PM" | grep -qF '# Progress Log'; then ok "header preserved"; else bad "header lost"; fi
+if [[ "$(head -1 "$PM")" == *'# Progress Log'* ]]; then ok "header preserved"; else bad "header lost"; fi
 
 new_line=$(grep -n 'NEW-ENTRY-MARKER' "$PM" | head -1 | cut -d: -f1)
 old_line=$(grep -n 'OLD-ENTRY-MARKER' "$PM" | head -1 | cut -d: -f1)

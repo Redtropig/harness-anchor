@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Contract test for the R1 self-timeout in hooks/stop and hooks/user-prompt-submit.
+# Contract test for the R1 self-timeout in hooks/stop, hooks/user-prompt-submit and
+# hooks/post-tool-use-failure.
 #
-# Proves the TOTAL watchdog cap works on the two hooks that gained it in v0.18.0:
-# when the JSON engine wedges, each hook exits 0 within ~6 seconds and emits
-# nothing (no truncated JSON).
+# Proves the TOTAL watchdog cap works: when the JSON engine wedges, each hook exits 0
+# within ~6 seconds and emits nothing (no truncated JSON). The three run at the same
+# time, because each spends those seconds waiting.
 #
 # Strategy:
 #   1. Build a stub dir whose python3 / python / py / node all `sleep 30`
@@ -11,10 +12,10 @@
 #      Windows PATH shield is a no-op and cannot shadow the stubs
 #   3. Run each hook; assert wall-clock ≤ 8s, exit 0, and empty-or-valid output
 #
-# Why the engine is the right thing to wedge: both hooks call ha_json_engine_init,
-# which probes by RUNNING `python3 -c 'print(1)'`. That probe is the first forking
+# Why the engine is the right thing to wedge: every one of them needs it, and the
+# lib finds it by RUNNING `python3 -c 'print(1)'`. That probe is the first forking
 # call in each hook — if the watchdog does not cover it, nothing does. This test
-# fails if ha_json_engine_init is ever moved back outside main().
+# fails if the engine is ever used outside main().
 
 set -uo pipefail
 
@@ -44,10 +45,7 @@ cat > "$FIXTURE/feature_list.json" <<'EOF'
 { "project": "t", "features": [ { "id": "f1", "name": "F1", "description": "d",
   "status": "in-progress", "done_criteria": ["build"] } ] }
 EOF
-printf '# progress\n' > "$FIXTURE/progress.md"
 printf '# handoff\n'  > "$FIXTURE/session-handoff.md"
-# Backdate both so hooks/stop's staleness checks fire and it wants to emit.
-touch -t 202001010000 "$FIXTURE/progress.md" "$FIXTURE/session-handoff.md" 2>/dev/null || true
 
 # /usr/bin listed explicitly: ha_platform_init only prepends it when absent, so
 # including it here keeps STUB_DIR in front on Git-Bash as well as POSIX.
@@ -95,13 +93,19 @@ run_timed() {  # $1=label  $2=hook path  $3=stdin payload
     fi
 }
 
-echo "=== hooks/stop under a wedged engine ==="
-run_timed "stop" "$PLUGIN_ROOT/hooks/stop" ""
-
-echo ""
-echo "=== hooks/user-prompt-submit under a wedged engine ==="
+echo "=== three hooks under a wedged engine ==="
+run_timed "stop" "$PLUGIN_ROOT/hooks/stop" \
+    '{"session_id":"s","cwd":"'"$FIXTURE"'","stop_hook_active":false,"background_tasks":[],"session_crons":[]}' > "$STUB_DIR/1.out" &
 run_timed "user-prompt-submit" "$PLUGIN_ROOT/hooks/user-prompt-submit" \
-    '{"prompt":"by the way, could you also refactor the parser"}'
+    '{"prompt":"by the way, could you also refactor the parser"}' > "$STUB_DIR/2.out" &
+run_timed "post-tool-use-failure" "$PLUGIN_ROOT/hooks/post-tool-use-failure" \
+    '{"session_id":"s","cwd":"'"$FIXTURE"'","tool_name":"Bash","tool_input":{"command":"make"},"tool_use_id":"t","is_interrupt":false}' > "$STUB_DIR/3.out" &
+wait
+cat "$STUB_DIR"/[123].out
+# Each ran in a subshell, so its counts are read from what it printed.
+PASS=$(cat "$STUB_DIR"/[123].out | grep -c '^  OK')
+FAIL=$(cat "$STUB_DIR"/[123].out | grep -c '^  FAIL')
+[ $((PASS + FAIL)) -ge 6 ] || { echo "  FAIL only $((PASS + FAIL)) results from three hooks"; FAIL=$((FAIL+1)); }
 
 echo ""
 echo "==================================="

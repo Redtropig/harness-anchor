@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# measure-context.sh — Measure SessionStart hook context output vs the 12000-char cap.
+# measure-context.sh — Measure SessionStart hook context output vs Claude Code's limit.
 #
 # Bootstraps the e2e fixture, invokes hooks/session-start with it, decodes the
 # JSON additionalContext, and prints a byte breakdown per section.
-# Exit 1 if total exceeds 12000 chars; warn at ≥ 10800 chars (90%).
+# Exit 1 above 10,000 characters: beyond that the model gets a short preview instead
+# (https://code.claude.com/docs/en/hooks#json-output). Warn from 90%.
 #
 # Usage: bash scripts/measure-context.sh
 
@@ -78,8 +79,8 @@ fi
 
 # ---- 4. Measure per-section CHAR counts (via _charlen — ${#} would be bytes) ----
 TOTAL=$(_charlen "$CONTEXT")
-CAP=12000
-WARN=$((CAP * 90 / 100))  # 10800
+CAP=10000
+WARN=$((CAP * 90 / 100))
 
 # Extract sections by marker tags
 STATE_SECTION=$(printf '%s' "$CONTEXT" | awk '/<harness-anchor-state>/,/<\/harness-anchor-state>/' || true)

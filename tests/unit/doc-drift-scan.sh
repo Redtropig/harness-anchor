@@ -38,6 +38,7 @@ cat > README.md <<'EOF'
 - Throughput is generally excellent.
 - max_retries defaults to 3.
 EOF
+printf 'Call cancel before shutdown.\n' > '说明 a.md'   # git prints such a path escaped
 git add -A && git commit -qm base
 
 # ---- the change: cancel()'s BODY changes, its SIGNATURE does not; the same
@@ -67,6 +68,9 @@ if [ "$rc" -eq 0 ]; then echo "  OK   exit 0"; PASS=$((PASS+1)); else echo "  FA
 TAB="$(printf '\t')"
 expect_contains "cancel + README.md:3 + claim co-occur on one tab-separated record" \
   "README.md:3${TAB}cancel${TAB}Cancellation is safe to call at any time." "$out"
+
+expect_contains "a doc whose name is not ASCII is scanned too" \
+  "说明 a.md:1${TAB}cancel${TAB}Call cancel before shutdown." "$out"
 
 # ---- 3. unrelated doc lines must NOT be reported (noise control) ----
 expect_not_contains "does not flag unrelated 4-threads line" "4 threads" "$out"

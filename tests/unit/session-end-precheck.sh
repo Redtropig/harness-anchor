@@ -30,12 +30,15 @@ EOF
 # ---- full pass path ----
 mkproj "$ROOT/ok"
 printf '#!/bin/sh\necho env ok\nexit 0\n' > "$ROOT/ok/init.sh"; chmod +x "$ROOT/ok/init.sh"
+mkdir "$ROOT/ok/sub dir"; echo a > "$ROOT/ok/sub dir/session-handoff.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm init )
 anchor=$(cd "$ROOT/ok" && git rev-parse HEAD)
 printf '<!-- generated-at-commit: %s -->\n# TOC\n' "$anchor" > "$ROOT/ok/PROJECT-TOC.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm toc )
 echo new > "$ROOT/ok/newfile.c"
+echo new > "$ROOT/ok/模块 b.c"   # git prints such a path escaped
 echo touch >> "$ROOT/ok/progress.md"
+echo touch >> "$ROOT/ok/sub dir/session-handoff.md"
 
 out=$(bash "$PC" --target "$ROOT/ok")
 expect_contains "header"        "## Session-end pre-check" "$out"
@@ -47,6 +50,17 @@ expect_contains "tree state entry" "progress.md" "$out"
 expect_contains "tree source col"  "source/other:" "$out"
 expect_contains "tree source entry" "newfile.c" "$out"
 expect_contains "toc changes"   "newfile.c" "$out"
+TAB=$(printf '\t')
+expect_contains "a state file below a directory with a space is a state file" "session-handoff.md" \
+  "$(printf '%s\n' "$out" | sed -n '/^state files:/,/^source/p')"
+expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
+expect_contains "a path outside ASCII, in the toc changes" "A(untracked)${TAB}模块 b.c" "$out"
+# The index was committed after the commit it describes, as it always is. That is no
+# reason to offer rebuilding it.
+case "$(printf '%s\n' "$out" | sed -n '/^### TOC structural/,$p')" in
+  *PROJECT-TOC.md*) echo "  FAIL the index counts as a change to itself"; FAIL=$((FAIL+1)) ;;
+  *) echo "  OK   the index does not count as a change to itself"; PASS=$((PASS+1)) ;;
+esac
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"
   expect_contains "ledger ok"      "ledger: OK" "$out"
@@ -59,6 +73,11 @@ expect_contains "init fail"     "init.sh: FAIL (exit 7)" "$out"
 expect_contains "init fail tail" "boom" "$out"
 out=$(bash "$PC" --target "$ROOT/ok" --skip-init)
 expect_contains "init skipped"  "init.sh: SKIPPED (--skip-init)" "$out"
+
+# ---- init.sh is the user's program: it sees none of the settings our own commands use ----
+printf 'env | grep -E "^(PYTHONUTF8|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)=" > seen.txt; exit 0\n' > "$ROOT/ok/init.sh"
+env -u PYTHONUTF8 -u GIT_OPTIONAL_LOCKS -u GIT_NO_LAZY_FETCH bash "$PC" --target "$ROOT/ok" >/dev/null; seen=$(cat "$ROOT/ok/seen.txt"); rm "$ROOT/ok/seen.txt"
+if [ -z "$seen" ]; then echo "  OK   init.sh runs in the user's own environment"; PASS=$((PASS+1)); else echo "  FAIL init.sh was given: $seen"; FAIL=$((FAIL+1)); fi
 
 # ---- absent init.sh ----
 mkproj "$ROOT/noinit"
@@ -75,6 +94,15 @@ if command -v node >/dev/null 2>&1; then
 EOF
   out=$(bash "$PC" --target "$ROOT/noinit")
   expect_contains "dup relay"   "Duplicate feature id(s)" "$out"
+
+  # What cannot be settled here is shown below an OK; a pass without evidence is not OK.
+  pass() { printf '{ "project": "p", "features": [ {"id":"far","name":"A","description":"d","status":"pass","evidence":%s} ] }' "$1" > "$ROOT/ok/feature_list.json"; }
+  pass '{"timestamp":"t","commit":"deadbeef00","artifacts":["session-handoff.md"]}'
+  expect_contains "a note, below OK" "- ledger: OK
+Evidence without a commit this repository has: 'far' (deadbeef00)." "$(bash "$PC" --target "$ROOT/ok" --skip-init)"
+  pass null; out=$(bash "$PC" --target "$ROOT/ok" --skip-init)
+  expect_contains "a pass without evidence" "Marked \"pass\" without evidence: 'far'." "$out"
+  case "$out" in *"ledger: OK"*) echo "  FAIL and calls the ledger OK"; FAIL=$((FAIL+1)) ;; *) echo "  OK   and does not call the ledger OK"; PASS=$((PASS+1)) ;; esac
 fi
 
 # ---- secrets scan + state hygiene (v0.15.0) ----

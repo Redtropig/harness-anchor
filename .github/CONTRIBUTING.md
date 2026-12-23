@@ -44,13 +44,21 @@ done
 Run the hook contracts one at a time, as the loop does. Some of them assert on
 elapsed time, and running them in parallel can fail a correct hook.
 
+If you touched a hook, a command, a subagent or a template, also run the platform
+tests. They start real sessions with a scripted model, so they need Claude Code but
+no login, and they cost nothing:
+
+```bash
+bash tests/platform/run.sh
+```
+
 [tests/README.md](../tests/README.md) describes every test layer.
 
 ## What each kind of change needs
 
 | If you change | Also |
 |---|---|
-| A hook | Add or extend a contract test in `tests/hook-contracts/`. State in the hook's header what it observes and what it cannot see |
+| A hook | Add or extend a contract test in `tests/hook-contracts/`, and a case in `tests/platform/cases/` that runs it in a real session. State in the hook's header what it observes and what it cannot see |
 | A skill or its description | Keep the description within 500 characters. Add a prompt under `tests/skill-triggering/prompts/` that never names the skill, and run it with `tests/skill-triggering/run-test.sh`, which needs the Claude CLI |
 | A subagent | Keep the line that stops it from calling other subagents. `validate-anchor.sh` checks for it |
 | Anything a user would notice | Add an entry under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) |
@@ -59,7 +67,7 @@ elapsed time, and running them in parallel can fail a correct hook.
 
 - A hook that blocks. Every hook is warn-only.
 - An MCP server or a package dependency.
-- A SessionStart injection over 12,000 characters.
+- A SessionStart injection over 9,500 characters.
 - A claim that something passes, or is missing, with no evidence behind it.
 
 The reasons are in the design invariants in [CLAUDE.md](../CLAUDE.md) and in

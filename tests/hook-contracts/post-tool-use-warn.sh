@@ -53,7 +53,7 @@ PASS=0
 FAIL=0
 
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"
         PASS=$((PASS+1))
     else
@@ -142,7 +142,7 @@ cat > "$TMPDIR3/feature_list.json" <<'EOF'
 }
 EOF
 output4=$(printf '%s' "$input_json3" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-if printf '%s' "$output4" | grep -q "Duplicate feature id"; then
+if grep -q "Duplicate feature id" <<< "$output4"; then
     echo "  FAIL unique ledger wrongly flagged as duplicate"
     FAIL=$((FAIL+1))
 else

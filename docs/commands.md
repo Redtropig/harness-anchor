@@ -1,41 +1,25 @@
 # Command Manual — harness-anchor
 
-<!-- doc-align: d0574fa1000872b4f70c216bdc43de0f9551b2dd · 2026-07-31 · harness-anchor v0.18.0 -->
-> **Aligned with commit** [`d0574fa1000872b4f70c216bdc43de0f9551b2dd`](https://github.com/Redtropig/harness-anchor/commit/d0574fa1000872b4f70c216bdc43de0f9551b2dd) (harness-anchor v0.18.0, 2026-07-31). Re-verify and bump this marker if the command set changes.
+<!-- doc-align: 4e12233be4578abda543e4355421cb3c3f9326f8 · 2026-12-23 · harness-anchor v0.18.2 -->
+> **Aligned with commit** [`4e12233`](https://github.com/Redtropig/harness-anchor/commit/4e12233be4578abda543e4355421cb3c3f9326f8) (harness-anchor v0.18.2, 2026-12-23). Re-verify and bump this marker if the command set changes.
 >
-> **Scope of that verification.** Every one of the nine commands was re-read against its
-> own file under `commands/`, and each claim below that names a number, an exit code, a
-> report section, or a file list was checked against the implementation rather than the
-> command prose: `scripts/scaffold.sh` (the nine `/anchor` targets; `--cpp` exit 4 = not
-> anchored, exit 3 = not C/C++), `scripts/index-builder.mjs` (100 KB skip, ≤80-char
-> summary), `scripts/status-report.sh` (section set, `N rule(s) (K mechanical)`),
-> `scripts/session-end-precheck.sh` (60 s init watchdog), `scripts/lib/portable.sh` (the
-> engine chain), `scripts/doc-drift-scan.sh` (the 3-character floor and row caps),
-> `agents/verification-runner.md` (the nine report sections), and `hooks/hooks.json`
-> (matchers). Not covered: no command was executed end-to-end for this pass, so the prose
-> describing *interaction* — what each `AskUserQuestion` offers, the exact wording of a
-> recommendation — is verified as written in `commands/`, not as observed at runtime.
->
-> The previous marker stood at `74a06eb` (v0.12.0, 2026-07-14) through six releases. What
-> that staleness had hidden, found on this pass: the `/verify` report was described with
-> five sections when the agent emits nine and had gained `### Integrity`; `/status` was
-> documented as parsing JSON with `python3→node` when the chain has been
-> python3 → python → py -3 → node → pure-bash since v0.13.0; `/session-end`'s fact-gathering
-> omitted the secrets scan and state-hygiene facts, and its numbered steps omitted the
-> consent-gated golden-rules consolidation and the secrets-before-commit gate; `/gc` did not
-> mention that doc-drift scanning is bounded and can return PARTIAL; the discoverability
-> table still described PostToolUse as firing only on `Edit`/`Write`.
+> **Scope of that verification.** For v0.18.2, what that release changed was checked against
+> the implementation: the targets of `/anchor` (`scripts/scaffold.sh`), the ledger check and
+> the handoff of `/session-end` (`scripts/feature-list-validate.mjs`), who can run a command
+> (`tests/platform/cases/commands.test.mjs`, in a real session), and what each hook
+> recommends (`hooks/`). The rest was verified for v0.18.0: every command re-read against its
+> file under `commands/`, and every number, exit code, report section and file list against
+> the script behind it. Not covered: the *interaction*, such as what each `AskUserQuestion`
+> offers, is verified as written in `commands/`, not as observed at runtime.
 
 Reference for every slash command shipped by harness-anchor: what it does, **when to
 reach for it**, its arguments, prerequisites, outputs, and how the harness reminds you to
 use it.
 
-> **All commands are manual.** In Claude Code, slash commands are **user-invoked and never
-> auto-trigger** — only *skills* auto-load (the model pulls them by `description`). So every
-> command below runs only when you type it. The harness can't run them for you; what it
-> *can* do is **recommend** the right one at the right moment (via hooks and the
-> session-start meta-skill). The "How it surfaces" line on each command tells you where that
-> nudge comes from.
+> **Who runs a command.** You can type any of them. The agent can run them too, with its
+> Skill tool, and Claude Code asks you first unless you have allowed it. No hook ever runs
+> one: hooks and the session-start text only **recommend** the right command at the right
+> moment. The "How it surfaces" line on each command tells you where that nudge comes from.
 >
 > **Type the plugin prefix.** Claude Code namespaces plugin commands, so the full name of
 > `/verify` is `/harness-anchor:verify`. This manual uses the short names. The prefix matters
@@ -120,7 +104,10 @@ value) or `conflicts (need decision)`. The agent's job is the interaction: AskUs
 conflict (`Show diff` uses `--render <file>`), then ONE `--overwrite <f1,f2>` call for the
 approved set. While git does not ignore `.harness-anchor/`, `.gitignore` is a target too: a
 missing one is created with that rule, and an existing one is offered as a conflict that
-appends the rule and changes nothing else. If the script fails, or lists a target under
+appends the rule and changes nothing else. `CLAUDE.md` becomes a target where Claude Code
+would read it, or one like it in a parent directory, instead of `AGENTS.md`: the line
+`@AGENTS.md` is offered for an existing one, or a new one is created with just that line.
+If the script fails, or lists a target under
 `failed (not written)` and exits 1, the error is reported verbatim — templates are never
 hand-copied as a substitute. Finally, it runs `scripts/cpp-detect.sh` and, if the project is
 C/C++ with `.clang-format`/`.clang-tidy` still absent, closes the reply with a concrete
@@ -138,9 +125,8 @@ repository with no commits yet is fine; `PROJECT-TOC.md` gets its commit anchor 
 overwrite prompt. Does **not** commit (review the diff yourself first).
 
 **How it surfaces.** The SessionStart banner shows
-`Active feature: none (run /harness-anchor:anchor to scaffold)` and
-`Last session handoff: (no session-handoff.md — run /harness-anchor:anchor …)` when the project
-isn't anchored.
+`Active feature: none (run /harness-anchor:anchor to scaffold)` when the project isn't
+anchored.
 
 **Refuses / asks when.** Not a git repo (asks); `feature_list.json` already valid (skips it,
 tells you); state files over their hot-window budgets (points at `/session-end`'s archival
@@ -215,8 +201,8 @@ counts) over a one-line-per-file `## Files` index of every git-tracked source fi
 git-commit freshness anchor.
 
 **When to use.** When `PROJECT-TOC.md` is absent or **stale** (its commit anchor no longer
-matches `HEAD`), or before a broad file-finding sweep so the agent consults the index instead
-of `Glob`.
+matches `HEAD`), or before a broad search for files, so the agent can consult the index
+instead.
 
 **What it does.** Runs `scripts/index-builder.mjs`, which reads `git ls-files`, skips
 binaries / files > 100 KB / build dirs, extracts a ≤ 80-char summary per file, **emits a
@@ -504,13 +490,17 @@ can resume from disk, not from chat memory.
    (golden-rules count and size) · TOC structural changes since the anchor. If the script
    fails the ritual stops and reports — the gathering is never hand-replayed (writes follow it).
 2. Identifies the active feature from the facts (asks if none).
-3. **Overwrites** `session-handoff.md` (timestamp, active feature, what's in flight,
-   build/test/lint state, the ONE next action, risks; ≤ 300 words).
+3. **Overwrites** `session-handoff.md` (timestamp, active feature, the ONE next action,
+   what's in flight, build/test/lint state, risks; ≤ 300 words). The next session's banner
+   shows the next action, and how many commits the file is behind.
 4. **Prepends** a dated entry to `progress.md` (append-only history) — via
    `progress-prepend.mjs`, which inserts after the header without loading the whole file.
 5. Updates `feature_list.json` status if warranted (`pass` only with evidence; else
    `blocked` / stays `in-progress`), keeps it **actionable-first** via `feature-list-sort.mjs`;
    a duplicate-id fact from step 1 is resolved by renaming the newer entry before committing.
+   For a `pass` with no evidence, or whose evidence was not found, it asks you whether to
+   run the check now or to take the `pass` back. Logs that belong to another checkout and
+   commits lost in a squash are only mentioned.
 6. **Archival (consent-gated)** — step 1's dry-run fact is the backlog; on a backlog
    (progress.md beyond its newest 20 sections / `pass` features beyond the 10 most recent) it
    **offers** archival to `progress-archive.md` / `feature_archive.json` (verbatim move,
@@ -540,8 +530,8 @@ can resume from disk, not from chat memory.
 archive files. The verification-before-handoff order means the handoff reflects reality, not
 optimism. Commits **only** state files, only if you say yes — never your source changes.
 
-**How it surfaces.** The Stop hook nudges it when `progress.md` looks un-updated this session
-or `session-handoff.md` is > 24 h old.
+**How it surfaces.** The Stop hook mentions it, at most once per session, when
+`session-handoff.md` is three or more commits behind.
 
 **Refuses when.** You ask to mark `pass` but evidence is incomplete — it refuses and names the
 missing evidence (Default-FAIL contract).
@@ -553,14 +543,13 @@ missing evidence (Default-FAIL contract).
 
 ## How commands get recommended (discoverability)
 
-Because commands never fire on their own, harness-anchor surfaces them at the right moment
-through two channels:
+No hook runs a command. They surface the right one at the right moment instead:
 
 | Channel | Timing | Recommends |
 |---|---|---|
 | **SessionStart** banner | Session start, on missing artifacts | `/anchor` (no state), `/cpp-init` (C/C++, no clang config), `/index-project` (TOC absent/stale) |
 | **PostToolUse** hook | After **any** tool call since v0.15.0; these two nudges stay `Edit`/`Write`-gated | `/verify` (edited a passed feature's files), `/sanitize` (C/C++ source change) |
-| **Stop** hook | When the agent wraps up | `/session-end` (stale progress / handoff) |
+| **Stop** hook | After a turn, at most once per session | `/session-end` (the handoff is three or more commits behind) |
 | **`using-harness-anchor`** meta-skill | Injected every session (model-facing) | All commands, each with a *when-to-recommend* trigger — including `/status` and `/gc`, which have no hook nudge by design |
 
 Hooks are **warn-only**: they inject a suggestion, never block and never run the command for

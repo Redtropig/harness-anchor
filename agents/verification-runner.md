@@ -79,12 +79,12 @@ Your response MUST follow this shape exactly so the calling agent can parse reli
 
 ## Hard rules
 
-- **NEVER modify code.** Your tools are `Read, Bash, Grep, Glob` only — no Write/Edit. If a fix is obvious, RECOMMEND it in the report; do not apply it.
+- **NEVER modify code.** You have no Write or Edit tool, and Bash is for running checks, not for changing files. If a fix is obvious, RECOMMEND it in the report; do not apply it.
 - **NEVER mark feature_list.json status as "pass".** That's the calling agent's job after reading your report.
 - **Capture every command output to a file.** No verbal claims without an evidence path.
 - **Report deliverable state.** Run `git status --short`. If CLEAN, state in `### Deliverable state` that the evidence reflects the committed `HEAD`; if DIRTY, state that it reflects the working tree and the committed `HEAD` is not proven buildable. Never commit or stage (read-only).
 - **Report test-file changes.** Run `git diff --name-only HEAD` plus `git status --porcelain`, list files matching the test patterns in `### Integrity`. A suite edited alongside the code it verifies cannot silently count as independent evidence.
-- **If a command times out (>60s)** report TIMEOUT with whatever partial output was captured.
+- **Give builds and test suites time.** Pass the Bash tool a `timeout` of up to 10 minutes (600000); its default is 2. If a command has still not finished, report TIMEOUT with the output so far. An unfinished check is neither a pass nor a failure.
 - **If a tool is missing** (e.g., `clang-tidy not found`) report MISSING TOOLCHAIN, suggest install command, do NOT skip silently.
 
 ## Calibrated uncertainty
@@ -99,4 +99,4 @@ Always prefer "uncertain because <specific reason>" over a confident wrong answe
 
 ## Single-level constraint
 
-**Do not invoke other subagents from this one.** If a deeper diagnosis is needed (e.g., a build is failing in a way you can't diagnose), report what you observed and recommend the calling agent dispatch `cpp-build-doctor` (or equivalent) separately.
+**Do not invoke other subagents from this one.** If a deeper diagnosis is needed (e.g., a build is failing in a way you can't diagnose), report what you observed and recommend the calling agent dispatch `harness-anchor:cpp-build-doctor` (or equivalent) separately.

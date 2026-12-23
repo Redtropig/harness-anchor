@@ -19,7 +19,7 @@ decisions the script refuses to make.
 2. **Run the scaffold:**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh --target "$(pwd)"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)"
    ```
 
    The report lists `written:` / `kept (skip-by-default):` /
@@ -32,10 +32,10 @@ decisions the script refuses to make.
    `conflicts (need decision):`, AskUserQuestion with options
    `[Overwrite / Skip / Show diff]`.
    - **Show diff** → run
-     `diff "$(pwd)/<file>" <(bash ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh --target "$(pwd)" --render <file>)`
+     `diff "$(pwd)/<file>" <(bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --render <file>)`
      and show it, then re-ask.
    - Collect the approved files and apply them in ONE call:
-     `bash ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh --target "$(pwd)" --overwrite <f1,f2>`
+     `bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --overwrite <f1,f2>`
    - `kept (skip-by-default)` files (feature_list.json, golden-rules.md) hold
      accumulated value — only overwrite if the user explicitly asks; mention
      they were kept.
@@ -44,6 +44,10 @@ decisions the script refuses to make.
      replaced**: every existing line stays. For this one, ask
      `[Add the line / Skip / Show diff]`; the `--render` and `--overwrite`
      calls are the same.
+   - `CLAUDE.md` is listed when Claude Code would read it **instead of**
+     `AGENTS.md`, so that the manual this command writes would never load. It is
+     added to in the same way: the one line `@AGENTS.md`, and every existing
+     line stays. Say why when you ask.
 
 4. **Print the script's next-steps block verbatim** (it is the report tail).
 
@@ -52,7 +56,7 @@ decisions the script refuses to make.
 6. **Hand off to `/harness-anchor:cpp-init` if this is a C/C++ project missing its config.**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh --target "$(pwd)"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target "$(pwd)"
    ```
 
    If `is_cpp_project` is `true` and either `has_clang_format` or `has_clang_tidy`

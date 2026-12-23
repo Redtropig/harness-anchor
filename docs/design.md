@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: 420d7687a04177104daacf3509dcd4af37c1708f · 2026-07-31 · harness-anchor v0.18.0 -->
+<!-- doc-align: 4e12233be4578abda543e4355421cb3c3f9326f8 · 2026-12-23 · harness-anchor v0.18.2 -->
 
 Why harness-anchor is shaped the way it is. [README.md](../README.md) states what
 each component does; this file states why it was built that way and what was
@@ -16,11 +16,11 @@ the three-state golden-rules Check (`scripts/golden-rules-check.sh`), and what
 choice was made — is argument, not fact, and is traceable to `CLAUDE.md`,
 `CHANGELOG.md`, or the named `SKILL.md` rather than independently verifiable.
 
-One claim in the first draft of this file did not survive that check: it said
-`cpp-detect.sh` gates which C/C++ skills load. It does not — skills are selected
-by description matching, and `cpp-detect.sh` gates the injected meta-skill
-regions and the two C/C++ commands. The C/C++ section below now says which gate
-is which.
+For v0.18.2, the sections on hook channels, on the injection limit and on evidence were
+rewritten and checked in real sessions (`tests/platform/`). They had said that Stop has no
+channel to the agent, that PreCompact can show a message to the user, and that 12,000
+characters of injected text reach the model. None of that holds for the Claude Code of
+today, and no test here could tell.
 
 ## The five-subsystem mapping
 
@@ -38,13 +38,18 @@ five-subsystem model.
 
 ## Warn-only by design
 
-PostToolUse / Stop / UserPromptSubmit / PreCompact hooks **never block**. Each
-surfaces its reminder through whatever channel its event actually has:
-PostToolUse and UserPromptSubmit — and SessionStart — inject `additionalContext`
-the agent can self-correct from; Stop has no such channel, so its reminder uses
-`systemMessage`; PreCompact reaches only the user, via a marker file plus
-`systemMessage`, because no agent turn exists before compaction runs. The shape
-follows Anthropic's "feedback loops > gates" guidance.
+No hook ever blocks. Each speaks through the channel its event has:
+
+- SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add
+  `additionalContext`, which the agent can act on.
+- PreCompact's plain output becomes part of the instructions for the summary. The
+  agent gets no turn before compaction, and Claude Code discards the event's
+  `systemMessage`.
+- Stop uses `systemMessage`, which only the user sees. It could answer with
+  `additionalContext` too, but that makes the agent go on working, and ending a turn
+  is not a mistake to correct.
+
+The shape follows Anthropic's "feedback loops > gates" guidance.
 
 The rejected alternative is the obvious one: make the hooks refuse. A `deny`
 decision on a scope-creep warning would stop the wrong edits and also the right
@@ -62,10 +67,11 @@ invariant, not a preference: no hook may emit `"permissionDecision": "deny"`,
 Every criterion starts false; the agent must produce a concrete evidence path
 (build log, test output, lint report) before a feature counts as done. That
 stance has one formal expression: under `feature_list.schema.json`,
-`evidence: null` means `status` cannot be `pass`. No hook or script runs that
-schema. An editor that follows the file's `$schema` key flags the pair, and so
-does an external validator; in a session, the refusal comes from the skills and
-from `/session-end`. `done_criteria` itself is a list of statements rather than
+`evidence: null` means `status` cannot be `pass`. An editor that follows the file's
+`$schema` key flags the pair, and so does an external validator. In a session the
+refusal comes from the skills and from `/session-end`, whose ledger check goes one
+step further than the schema can: it looks whether the evidence is there.
+`done_criteria` itself is a list of statements rather than
 booleans, so the default-false is a discipline. Negative claims are bound the
 same way: asserting something is absent requires the search scope actually
 covered and the date it was checked — an empty `command -v` proves nothing about
@@ -77,17 +83,22 @@ turn the contract into unverifiable moralising.
 
 ## Progressive disclosure
 
-SessionStart injects ≤ 3000 tokens (banner + an adaptive `PROJECT-TOC` view — the
-directory map, or the full file list on a small repo — + the meta-skill, injected
-slimmed: frontmatter stripped; cpp-only sections gated by cpp-detect;
-`os-<name>` sections gated by the runtime platform, HA_OS). Deeper references
-live in skill subfolders — including per-platform `platform/<os>.md` sidecars —
-loaded on demand.
+SessionStart injects at most 9,500 characters, about 2,400 tokens: the banner, the
+meta-skill (slimmed: frontmatter stripped, cpp-only sections gated by cpp-detect,
+`os-<name>` sections gated by the runtime platform, HA_OS), then an adaptive
+`PROJECT-TOC` view — the directory map, or the full file list on a small repo.
+Deeper references live in skill subfolders — including per-platform
+`platform/<os>.md` sidecars — loaded on demand.
 
-The budget is a hard constraint rather than a target because the cost is paid on
-*every* conversation, including the ones that never touch a C/C++ file or need a
-platform sidecar. Headroom belongs to the project-specific table of contents and
-handoff, not to a fatter generic body.
+The number is not a preference. Claude Code passes a hook's text to the model whole
+only up to 10,000 characters; beyond that the model gets a file path and a
+2,000-character preview. Until v0.18.2 the cap here was 12,000, so a repository with
+50 to 70 indexed files, or with a few hundred directories, lost the rules. That is
+also why the file index comes last: it is the part that can shrink.
+
+The cost is also paid on *every* conversation, including the ones that never touch a
+C/C++ file or need a platform sidecar. Headroom belongs to the project-specific
+table of contents and handoff, not to a fatter generic body.
 
 ## docs-lookup is the canonical procedure
 
@@ -138,9 +149,9 @@ Lessons, decisions, and milestones are written to disk in the turn they're
 recognized — rough golden-rule stubs are legitimate (origin quotes the evidence
 at hand; Check starts `manual review`). Four warn-only sentinels back the
 contract at the danger moments: context filling (PostToolUse two-stage watermark
-— per-stage once, any tool), compaction imminent (PreCompact forensics marker +
-user notice), just-compacted (SessionStart caution line, forensics-enriched),
-stopping (Stop nudge).
+— per-stage once, any tool), compaction imminent (PreCompact tells the summary what
+to keep), just-compacted (SessionStart caution line, forensics-enriched), and a
+handoff that has fallen behind the commits (Stop, once per session).
 
 Deferring the write to session end was the alternative, and
 `capturing-golden-rules` rejects it explicitly: `/session-end`'s reflection is

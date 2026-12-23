@@ -64,6 +64,12 @@ function inGitRepo() {
     catch { return false; }
 }
 
+/** HEAD's hash, or '' before the first commit. */
+function headCommit() {
+    try { return git('rev-parse', '--verify', '--quiet', 'HEAD'); }
+    catch { return ''; }
+}
+
 const SKIP_DIRS = ['node_modules/', '.harness-anchor/', 'build/', '.build/', 'dist/', 'out/', '.next/', 'target/'];
 const SKIP_FILES = ['PROJECT-TOC.md', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'Cargo.lock'];
 const MAX_BYTES = 100 * 1024;
@@ -190,8 +196,13 @@ try {
         throw new Error(`target is not a git repository: ${TARGET}`);
     }
 
-    const head = git('rev-parse', 'HEAD').slice(0, 12);
-    const files = git('ls-files').split('\n').filter(Boolean);
+    const head = headCommit().slice(0, 12);
+    if (!head) {
+        throw new Error('the index needs at least one commit, to know later which files have changed. Commit first, then run this again.');
+    }
+    // -z: without it git quotes and escapes a path that is not ASCII, and the escaped
+    // name does not exist on disk, so the file would be counted as skipped.
+    const files = git('ls-files', '-z').split('\0').filter(Boolean);
 
     const entries = [];
     let skipped = 0;

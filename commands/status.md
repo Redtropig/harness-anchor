@@ -15,7 +15,7 @@ Git working tree / TOC freshness / Session handoff head / Harness health).
 1. **Run the report script:**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/status-report.sh --target "$(pwd)"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-report.sh" --target "$(pwd)"
    ```
 
 2. **Print its output verbatim.** Do not reformat, reorder, or summarize — the

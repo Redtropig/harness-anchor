@@ -221,7 +221,9 @@ fi
 
 # ---- 2. reverse-grep the docs -------------------------------------------------
 # Product/build artefacts are not documentation — skip them.
-MD_FILES=$(git ls-files '*.md' 2>/dev/null |
+# quotePath=false: git otherwise prints a name that is not ASCII escaped, and the
+# loop below skips it as a file that does not exist.
+MD_FILES=$(git -c core.quotePath=false ls-files '*.md' 2>/dev/null |
     grep -vE '^(\.harness-anchor/|evidence/|docs/superpowers/|node_modules/)' || true)
 [ -n "$MD_FILES" ] || { note "skipped — no documentation files tracked"; exit 0; }
 
@@ -248,7 +250,7 @@ HARD_CAP=2000
 # Output caps. HARD_CAP bounds the SYMBOL set; nothing bounded the CANDIDATE
 # ROWS, and rows are what the consumer actually pays for: this repository's own
 # v0.16.0..v0.17.0 range emitted 4765 rows / 759 KB from 54 symbols. The
-# The 3000-token SessionStart budget invariant sets this repo's scale for what
+# The 9,500-character SessionStart cap sets this repo's scale for what
 # injected context may cost; 759 KB from one sensor is not in that world at all.
 # And wherever the consuming tool's output limit falls, a payload this size is
 # past it — so the list drift-analyst adjudicated was already being cut, by the

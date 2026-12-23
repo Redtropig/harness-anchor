@@ -15,6 +15,10 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYBIN=""
 command -v ha_python >/dev/null 2>&1 && PYBIN=$(ha_python || true)
 
+# The limit is Claude Code's, not ours: a longer additionalContext reaches the model
+# only as a short preview (https://code.claude.com/docs/en/hooks#json-output).
+LIMIT=10000
+
 PASS=0
 FAIL=0
 
@@ -28,7 +32,7 @@ assert_json_valid() {
 }
 
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"
         PASS=$((PASS+1))
     else
@@ -53,7 +57,7 @@ cat > feature_list.json <<'EOF'
   "features": [
     {
       "id": "feat-1",
-      "name": "Feature One",
+      "name": "Feature One — 结算",
       "description": "test feature",
       "status": "in-progress",
       "done_criteria": ["build"]
@@ -91,7 +95,22 @@ else
     assert_json_valid "$output"
     assert_contains "SessionStart" "$output"
     assert_contains "harness-anchor-state" "$output"
-    assert_contains "feat-1" "$output"
+    # Decoded, because this also has to hold on Windows, where Python reads and prints
+    # in the system's code page unless told otherwise.
+    ctx=$(printf '%s' "$output" | ha_json_field hookSpecificOutput.additionalContext)
+    assert_contains "feat-1: Feature One — 结算" "$ctx"
+    assert_contains "src/main.cpp. — entry point" "$ctx"
+    # The handoff was committed with everything else, so nothing has moved past it.
+    assert_contains "Next action:      implement parser (session-handoff.md, up to date)" "$output"
+    for n in 1 2; do echo $n >> work.c; git add work.c; git commit -qm work; done
+    output=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+    assert_contains "implement parser (session-handoff.md, 2 commits behind)" "$output"
+    cp "$PLUGIN_ROOT/templates/session-handoff.md.tpl" session-handoff.md
+    output=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+    assert_contains "Next action:      (not found in session-handoff.md" "$output"
+    rm session-handoff.md
+    output=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+    assert_contains "Next action:      (no session-handoff.md" "$output"
 fi
 
 # ---- Negative: non-anchored dir ----
@@ -108,6 +127,8 @@ if [ -z "$output2" ]; then
 else
     assert_json_valid "$output2"
     assert_contains "SessionStart" "$output2"
+    # /session-end refuses a project that is not anchored, so it is not suggested there.
+    case "$output2" in *"Next action:"*) echo "  FAIL suggests a handoff"; FAIL=$((FAIL+1)) ;; *) echo "  OK   says nothing about a handoff"; PASS=$((PASS+1)) ;; esac
 fi
 
 # ---- /cpp-init recommendation: anchored C/C++ project missing clang config ----
@@ -141,7 +162,7 @@ touch "$TMPDIR3/.clang-format" "$TMPDIR3/.clang-tidy"
 echo ""
 echo "=== session-start (C/C++ project WITH clang config → expect NO hint) ==="
 output4=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR3" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
-if printf '%s' "$output4" | grep -q "C/C++ setup:"; then
+if grep -q "C/C++ setup:" <<< "$output4"; then
     echo "  FAIL cpp-init hint still present after clang config added"
     FAIL=$((FAIL+1))
 else
@@ -150,9 +171,9 @@ else
 fi
 
 # ---- Deep repo → directory-map injection + budget-at-scale (piece 4b/4c) ----
-# A TOC whose ## Files and ## Directory map BOTH exceed the Tier-1 leftover (~7K under
-# the 12000 cap) forces the adaptive degradation. The map (not the file list) must be
-# injected, and — crucially — the decoded context must stay within the 12000-char cap.
+# A TOC whose ## Files and ## Directory map BOTH exceed what is left after the banner
+# and the rules forces the adaptive degradation. The map (not the file list) must be
+# injected, after the rules, and the decoded context must stay within LIMIT.
 # The TOC is hand-built at 600 entries (Files ~16KB, map ~11KB — both over budget with
 # margin): the degradation logic consumes only this file + budget arithmetic, and a REAL
 # 600-dir tree's git/find cost pushed pessimal macOS CI runners past the hook's 5s
@@ -198,16 +219,20 @@ else
     assert_json_valid "$output5"
     assert_contains "(root)" "$ctx5"        # the "(root)" line is map-only — proves map injection
     assert_contains "for the full" "$ctx5"  # a "see ... for the full ..." pointer (degraded view)
+    case "$ctx5" in
+        *"## Hard Rules"*"<project-toc>"*) echo "  OK   the rules come before the index"; PASS=$((PASS+1)) ;;
+        *) echo "  FAIL the rules do not come before the index"; FAIL=$((FAIL+1)) ;;
+    esac
     # CHARACTER count, not bash ${#}: under a C/POSIX locale (Git Bash's default)
-    # ${#} counts BYTES, so multibyte chars (—, etc.) inflate it past the 12000-CHAR
-    # cap the budget targets (macOS/Linux CI run UTF-8, where ${#} already = chars).
+    # ${#} counts BYTES, so multibyte chars (—, etc.) inflate it. Counted in UTF-16
+    # units, because that is how Claude Code measures the limit.
     if [ -n "$PYBIN" ]; then
         # shellcheck disable=SC2086
-        len5=$(printf '%s' "$output5" | $PYBIN -c "import json,sys; print(len(json.load(sys.stdin).get('hookSpecificOutput',{}).get('additionalContext','')))" 2>/dev/null || echo 999999)
-        if [ "$len5" -le 12000 ]; then
-            echo "  OK   budget held at scale: ${len5} <= 12000"; PASS=$((PASS+1))
+        len5=$(printf '%s' "$output5" | $PYBIN -c "import json,sys; print(len(json.load(sys.stdin).get('hookSpecificOutput',{}).get('additionalContext','').encode('utf-16-le'))//2)" 2>/dev/null || echo 999999)
+        if [ "$len5" -le "$LIMIT" ]; then
+            echo "  OK   budget held at scale: ${len5} <= $LIMIT"; PASS=$((PASS+1))
         else
-            echo "  FAIL budget blown at scale: ${len5} > 12000"; FAIL=$((FAIL+1))
+            echo "  FAIL budget blown at scale: ${len5} > $LIMIT"; FAIL=$((FAIL+1))
         fi
     else
         echo "  SKIP budget char-count (needs python for a locale-independent len)"
@@ -247,16 +272,30 @@ else
     # CHARACTER count (see the len5 note above — C-locale ${#} counts bytes).
     if [ -n "$PYBIN" ]; then
         # shellcheck disable=SC2086
-        len6=$(printf '%s' "$output6" | $PYBIN -c "import json,sys; print(len(json.load(sys.stdin).get('hookSpecificOutput',{}).get('additionalContext','')))" 2>/dev/null || echo 999999)
-        if [ "$len6" -le 12000 ]; then
-            echo "  OK   legacy budget held: ${len6} <= 12000"; PASS=$((PASS+1))
+        len6=$(printf '%s' "$output6" | $PYBIN -c "import json,sys; print(len(json.load(sys.stdin).get('hookSpecificOutput',{}).get('additionalContext','').encode('utf-16-le'))//2)" 2>/dev/null || echo 999999)
+        if [ "$len6" -le "$LIMIT" ]; then
+            echo "  OK   legacy budget held: ${len6} <= $LIMIT"; PASS=$((PASS+1))
         else
-            echo "  FAIL legacy budget blown: ${len6} > 12000"; FAIL=$((FAIL+1))
+            echo "  FAIL legacy budget blown: ${len6} > $LIMIT"; FAIL=$((FAIL+1))
         fi
     else
         echo "  SKIP legacy budget char-count (needs python for a locale-independent len)"
     fi
 fi
+
+# ---- State the user wrote cannot push the rules out ----
+long=$(printf 'n%.0s' $(seq 1 6000))
+printf '{ "project": "long", "features": [ {"id":"f","name":"%s","description":"d","status":"in-progress","done_criteria":["x"]} ] }\n' "$long" > "$TMPDIR5/feature_list.json"
+printf '%s\n' "$long" "$long" > "$TMPDIR5/session-handoff.md"
+echo ""
+echo "=== session-start (a 6,000-character feature name and handoff → the rules still arrive) ==="
+output6b=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR5" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+ctx6b=$(printf '%s' "$output6b" | ha_json_field hookSpecificOutput.additionalContext)
+last_rule=$(sed -n '/^## Hard Rules/,/^## [^H]/p' "$PLUGIN_ROOT/skills/using-harness-anchor/SKILL.md" | grep -E '^[0-9]+\. ' | tail -1)
+case "$ctx6b" in
+    *"$last_rule"*) echo "  OK   the last rule is still there"; PASS=$((PASS+1)) ;;
+    *) echo "  FAIL the last rule was cut off"; FAIL=$((FAIL+1)) ;;
+esac
 
 # ---- Golden-rules count (v0.6.0 banner field): real rules counted, commented example NOT ----
 # Guards the count pattern ^### GR-[0-9]: a freshly-scaffolded golden-rules.md (only the
@@ -303,7 +342,7 @@ rm -f "$TMPDIR6/golden-rules.md"
 echo ""
 echo "=== session-start (no golden-rules.md → expect NO 'Golden rules:' line) ==="
 output9=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR6" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
-if printf '%s' "$output9" | grep -q "Golden rules:"; then
+if grep -q "Golden rules:" <<< "$output9"; then
     echo "  FAIL 'Golden rules:' line present when golden-rules.md absent"; FAIL=$((FAIL+1))
 else
     echo "  OK   'Golden rules:' line correctly absent"; PASS=$((PASS+1))

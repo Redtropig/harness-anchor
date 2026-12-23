@@ -14,7 +14,7 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 PASS=0; FAIL=0
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"; PASS=$((PASS+1))
     else
         echo "  FAIL missing: $1 (in: $(printf '%s' "$2" | head -c 200))"; FAIL=$((FAIL+1))
@@ -66,7 +66,7 @@ fi
 echo ""
 echo "=== second call with marker present → silent ==="
 out2=$(mkjson "$transcript" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-if printf '%s' "$out2" | grep -q "Context is filling"; then
+if grep -q "Context is filling" <<< "$out2"; then
     echo "  FAIL repeated flush reminder (warn-once broken)"; FAIL=$((FAIL+1))
 else
     echo "  OK   warn-once respected"; PASS=$((PASS+1))
@@ -77,7 +77,7 @@ echo "=== under threshold → silent, no marker ==="
 rm -rf "$TMPDIR/.harness-anchor"
 small="$TMPDIR/small.jsonl"; printf 'tiny' > "$small"
 out3=$(mkjson "$small" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-if printf '%s' "$out3" | grep -q "Context is filling"; then
+if grep -q "Context is filling" <<< "$out3"; then
     echo "  FAIL fired under threshold"; FAIL=$((FAIL+1))
 else
     echo "  OK   silent under threshold"; PASS=$((PASS+1))
@@ -91,7 +91,7 @@ fi
 echo ""
 echo "=== no transcript_path field → silent ==="
 out4=$(mkjson "" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-if printf '%s' "$out4" | grep -q "Context is filling"; then
+if grep -q "Context is filling" <<< "$out4"; then
     echo "  FAIL fired without transcript_path"; FAIL=$((FAIL+1))
 else
     echo "  OK   silent without transcript_path"; PASS=$((PASS+1))
@@ -120,7 +120,7 @@ if [ "$elapsed_ms" -lt 3500 ]; then
 else
     echo "  FAIL unbounded stdin wait: ${elapsed_ms}ms"; FAIL=$((FAIL+1))
 fi
-if printf '%s' "$out5" | grep -q "Context is filling"; then
+if grep -q "Context is filling" <<< "$out5"; then
     echo "  FAIL fired under threshold (held-open)"; FAIL=$((FAIL+1))
 else
     echo "  OK   still silent under threshold (held-open)"; PASS=$((PASS+1))

@@ -9,8 +9,8 @@
 # rotted — hooks/pre-compact shipped in v0.15.0 and was never added, so the test
 # for the 5s budget silently skipped a hook for three releases.
 #
-# Complements scripts/measure-context.sh: that guards the *byte* budget
-# (invariant #2, SessionStart ≤ 12000 chars); this guards the *time* budget
+# Complements scripts/measure-context.sh: that guards the *size* budget
+# (invariant #2, SessionStart); this guards the *time* budget
 # (invariant #7, hooks ≤ 5s). Same e2e fixture harness, orthogonal axis.
 #
 # It bootstraps the e2e C/C++ fixture and invokes each hook the way Claude Code
@@ -99,6 +99,13 @@ printf '%s' "$pms_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use" >/dev/null 2>
 e=$(now_ms)
 report "post-tool-use" $((e - s))
 
+# ---- post-tool-use-failure (stdin = a failed Bash call → computes the state of the code) ----
+ptf_input=$(printf '{"session_id":"bench","cwd":"%s","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"make"},"tool_use_id":"t","error":"Exit code 2","is_interrupt":false}' "$FIXTURE_DIR")
+s=$(now_ms)
+printf '%s' "$ptf_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use-failure" >/dev/null 2>&1 || true
+e=$(now_ms)
+report "post-tool-use-failure" $((e - s))
+
 # ---- user-prompt-submit (stdin = scope-jump prompt; cwd inside fixture → active-feature path) ----
 ups_input='{"prompt":"by the way, can you also refactor the CLI parser?"}'
 s=$(now_ms)
@@ -106,9 +113,14 @@ s=$(now_ms)
 e=$(now_ms)
 report "user-prompt-submit" $((e - s))
 
-# ---- stop (no stdin; cwd inside fixture → in-progress reminder path) ----
+# ---- stop (stdin = Stop event; the handoff is 3 commits behind → the reminder path) ----
+for i in 1 2 3; do
+    echo "$i" >> "$FIXTURE_DIR/work.txt"; git -C "$FIXTURE_DIR" add work.txt 2>/dev/null
+    git -C "$FIXTURE_DIR" -c user.name=t -c user.email=t@e.com commit -qm "work $i" 2>/dev/null
+done
+stop_input=$(printf '{"session_id":"bench","cwd":"%s","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[],"session_crons":[]}' "$FIXTURE_DIR")
 s=$(now_ms)
-( cd "$FIXTURE_DIR" && bash "$PLUGIN_ROOT/hooks/stop" >/dev/null 2>&1 ) || true
+printf '%s' "$stop_input" | bash "$PLUGIN_ROOT/hooks/stop" >/dev/null 2>&1 || true
 e=$(now_ms)
 report "stop" $((e - s))
 

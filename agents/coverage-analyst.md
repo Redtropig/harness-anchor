@@ -96,7 +96,8 @@ met and really run.
 
 ## Hard rules
 
-- **NEVER write code or tests.** Tools are `Read, Bash, Grep, Glob`. Recommend; the calling agent writes.
+- **NEVER write code or tests.** You have no Write or Edit tool, and Bash is for reading and running,
+  not for changing files. Recommend; the calling agent writes.
 - **NEVER flip feature_list.json status.** You produce evidence, not a verdict of "done".
 - **No heavy builds.** Run-scope analysis is static (read build files) + `ctest -N` only if a build dir
   already exists. A full build / sanitizer run belongs to `/harness-anchor:verify` and
@@ -107,10 +108,10 @@ met and really run.
   that re-introduces the very blind spot you exist to catch.
 - **If something is missing** (no build dir, unknown runner) report what you could and couldn't
   determine; don't guess silently.
-- **Don't guess unfamiliar runners/frameworks.** If the test runner or build system (Meson, Bazel,
-  pytest, cargo, …) or a coverage tool is one you're unsure of, look up its test-discovery rules via
-  the `docs-lookup` skill before asserting a run-scope gap (invariant #9) — a wrong assumption about
-  how tests get registered would mis-flag.
+- **Don't guess unfamiliar runners/frameworks.** If you're unsure how a test runner or build system
+  (Meson, Bazel, pytest, cargo, …) discovers tests, read its configuration and its `--help` before
+  asserting a run-scope gap — a wrong assumption about how tests get registered would mis-flag. If
+  that doesn't settle it, list the gap under Uncertainties and say what the calling agent should look up.
 
 ## Calibrated uncertainty
 
@@ -121,5 +122,5 @@ with the test runner"* over a confident "well covered." A green suite that skips
 ## Single-level constraint
 
 **Do not invoke other subagents from this one.** If a build is broken in a way that blocks static
-analysis, report what you observed and recommend the calling agent dispatch `cpp-build-doctor` (or run
+analysis, report what you observed and recommend the calling agent dispatch `harness-anchor:cpp-build-doctor` (or run
 `/harness-anchor:verify`) separately.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Contract test for hooks/pre-compact (v0.15.0): forensics marker + stale-handoff
-# systemMessage. Warn-only: never blocks, silent on unanchored/malformed input.
+# Contract test for hooks/pre-compact: the instructions it adds to the compaction
+# summary, and the marker it leaves for the notice after compaction. Never blocks,
+# silent on unanchored or malformed input.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -10,7 +11,7 @@ PASS=0; FAIL=0
 ok()  { echo "  OK   $*"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then ok "contains: $1"
+    if grep -q "$1" <<< "$2"; then ok "contains: $1"
     else bad "missing: $1 (in: $(printf '%s' "$2" | head -c 200))"; fi
 }
 
@@ -26,11 +27,28 @@ mkev() { # $1 = trigger
 }
 META="$TMPDIR/.harness-anchor/last-compact.meta"
 
-echo "=== no handoff file -> meta written + systemMessage (absent) ==="
+lacks() { if grep -q "$1" <<< "$2"; then bad "contains: $1"; else ok "lacks: $1"; fi; }
+
+echo "=== what it prints becomes part of the summary prompt -> plain text, no JSON ==="
 o1=$(mkev auto | bash "$HOOK" 2>/dev/null || true)
-assert_contains "systemMessage" "$o1"
-assert_contains "absent" "$o1"
-assert_contains "compaction imminent (auto)" "$o1"
+assert_contains "This project tracks its work with harness-anchor" "$o1"
+assert_contains "not yet in feature_list.json, progress.md, session-handoff.md or golden-rules.md" "$o1"
+lacks "active feature" "$o1"          # there is none in this ledger
+lacks "systemMessage" "$o1"
+case "$o1" in "{"*) bad "starts like JSON, which Claude Code would parse instead" ;; *) ok "does not start like JSON" ;; esac
+
+echo ""
+echo "=== an active feature is named, cut to a length that leaves room for the rest ==="
+long=$(printf 'n%.0s' $(seq 1 12000))
+printf '{ "features": [ {"id":"f-1","name":"Pay by card %s","status":"in-progress","done_criteria":["x"]} ] }\n' "$long" > feature_list.json
+o1b=$(mkev auto | bash "$HOOK" 2>/dev/null || true)
+assert_contains "the active feature, f-1: Pay by card" "$o1b"
+assert_contains "out of scope" "$o1b"
+if [ "${#o1b}" -lt 1000 ]; then ok "${#o1b} characters, far below the 10,000 Claude Code takes"; else bad "${#o1b} characters"; fi
+printf '{ "project": "pc-fixture", "features": [] }\n' > feature_list.json
+
+echo ""
+echo "=== the marker for the notice after compaction ==="
 if [ -f "$META" ]; then
     ok "meta written"
     for k in ts epoch trigger tbytes branch dirty handoff_age_min; do
@@ -43,18 +61,18 @@ else
 fi
 
 echo ""
-echo "=== fresh handoff -> meta updated, NO systemMessage ==="
+echo "=== a second compaction overwrites the marker ==="
 printf '# handoff\n' > session-handoff.md
-o2=$(mkev manual | bash "$HOOK" 2>/dev/null || true)
-if [ -z "$o2" ]; then ok "silent on fresh handoff"; else bad "unexpected output: $(printf '%s' "$o2" | head -c 200)"; fi
+mkev manual | bash "$HOOK" >/dev/null 2>&1 || true
 grep -q '^trigger=manual$' "$META" && ok "meta overwritten (manual)" || bad "meta not overwritten"
 grep -q '^handoff_age_min=0$' "$META" && ok "age 0 recorded" || bad "age wrong: $(grep '^handoff_age_min=' "$META")"
 
 echo ""
-echo "=== stale handoff (mtime pushed back) -> systemMessage with N min stale ==="
+echo "=== the age of the handoff is recorded ==="
 touch -t 202601010000 session-handoff.md
-o3=$(mkev auto | bash "$HOOK" 2>/dev/null || true)
-assert_contains "min stale" "$o3"
+mkev auto | bash "$HOOK" >/dev/null 2>&1 || true
+age=$(sed -n 's/^handoff_age_min=//p' "$META")
+if [ "${age:-0}" -gt 1000 ] 2>/dev/null; then ok "an old handoff: $age min"; else bad "an old handoff recorded as '$age' min"; fi
 
 echo ""
 echo "=== dirty counts the user's files, not the plugin's own ==="

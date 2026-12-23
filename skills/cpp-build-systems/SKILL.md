@@ -68,7 +68,7 @@ Bazel requires the [`hedron_compile_commands`](https://github.com/hedronvision/b
 
 4. **Configure step fails on macOS** → often missing Command Line Tools: `xcode-select --install`.
 
-5. **Anything cryptic** → escalate: dispatch the `cpp-build-doctor` subagent with the full error log.
+5. **Anything cryptic** → escalate: dispatch the `harness-anchor:cpp-build-doctor` subagent with the full error log.
 
 6. **Anything you have now failed to fix twice** → escalate, even if it looked obvious. The first
    diagnosis is yours; a second failed attempt at the *same* failure means your hypothesis is the
@@ -99,7 +99,7 @@ Don't pick one for them. Ask:
 
 ## Detection helper
 
-Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh --target .` to get a JSON summary of what's present. Used by the SessionStart hook to gate C/C++ skills.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target .` to get a JSON summary of what's present. Used by the SessionStart hook to gate C/C++ skills.
 
 ## References
 

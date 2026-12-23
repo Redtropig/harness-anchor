@@ -4,7 +4,7 @@
 # PROJECT TOC
 
 > One-line index of every git-tracked source file. Used by agents to navigate
-> without expensive Glob/find calls. Regenerate when the file tree changes.
+> without listing the whole tree. Regenerate when the file tree changes.
 
 ## Directory map
 

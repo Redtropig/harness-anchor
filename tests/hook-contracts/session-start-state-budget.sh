@@ -3,7 +3,7 @@
 #
 # The sentinel line must appear ONLY when a budgeted state file exceeds its byte
 # threshold, must name every offending file on ONE line, must point at /session-end,
-# and must never push the decoded context past the 12000-char cap (invariant #2).
+# and must never push the decoded context past what Claude Code passes on whole (invariant #2).
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -16,6 +16,9 @@ command -v ha_python >/dev/null 2>&1 && PYBIN=$(ha_python || true)
 # The fixture generators below need python to build the >64KB/>32KB state files;
 # without it there is nothing meaningful to measure — honest whole-file SKIP. (v0.13.0)
 [ -n "$PYBIN" ] || { echo "SKIP: session-start-state-budget needs python (python3/python/py)"; exit 0; }
+# The limit is Claude Code's, not ours: a longer additionalContext reaches the model
+# only as a short preview (https://code.claude.com/docs/en/hooks#json-output).
+LIMIT=10000
 PASS=0; FAIL=0
 ok()  { echo "  OK   $*"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
@@ -34,7 +37,7 @@ printf '# Progress Log\n\n---\n\n## 2026-07-01 — Session 1\n- ok\n' > progress
 
 echo "=== small files -> NO sentinel line ==="
 ctx=$(decode_ctx "$(run_hook "$T")")
-if printf '%s' "$ctx" | grep -q 'State budget:'; then
+if grep -q 'State budget:' <<< "$ctx"; then
     bad "sentinel fired on small files"
 else
     ok "no sentinel on small files"
@@ -54,10 +57,10 @@ PY
 out=$(run_hook "$T"); ctx=$(decode_ctx "$out")
 sline=$(printf '%s' "$ctx" | grep 'State budget:' || true)
 [ -n "$sline" ] && ok "sentinel line present" || bad "sentinel missing"
-printf '%s' "$sline" | grep -q 'progress.md' && ok "sentinel names progress.md" || bad "progress.md not on sentinel line: $sline"
-printf '%s' "$sline" | grep -q '/harness-anchor:session-end' && ok "sentinel points at session-end" || bad "no session-end pointer on sentinel line: $sline"
+grep -q 'progress.md' <<< "$sline" && ok "sentinel names progress.md" || bad "progress.md not on sentinel line: $sline"
+grep -q '/harness-anchor:session-end' <<< "$sline" && ok "sentinel points at session-end" || bad "no session-end pointer on sentinel line: $sline"
 len=${#ctx}
-if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi
+if [ "$len" -le "$LIMIT" ]; then ok "context ${len} <= $LIMIT"; else bad "context ${len} > $LIMIT"; fi
 
 echo ""
 echo "=== feature_list.json also > 32KB -> both named on ONE line ==="
@@ -72,8 +75,8 @@ json.dump({"project": "s", "features": feats}, open('feature_list.json', 'w'), i
 PY
 ctx=$(decode_ctx "$(run_hook "$T")")
 sline=$(printf '%s' "$ctx" | grep 'State budget:' || true)
-printf '%s' "$sline" | grep -q 'feature_list.json' && ok "sentinel names feature_list.json" || bad "feature_list.json not on sentinel line: $sline"
-printf '%s' "$sline" | grep -q 'progress.md' && ok "sentinel still names progress.md" || bad "progress.md dropped from sentinel line: $sline"
+grep -q 'feature_list.json' <<< "$sline" && ok "sentinel names feature_list.json" || bad "feature_list.json not on sentinel line: $sline"
+grep -q 'progress.md' <<< "$sline" && ok "sentinel still names progress.md" || bad "progress.md dropped from sentinel line: $sline"
 n=$(printf '%s' "$ctx" | grep -c 'State budget:')
 if [ "$n" -eq 1 ]; then ok "exactly one sentinel line"; else bad "expected 1 sentinel line, got $n"; fi
 
@@ -88,7 +91,7 @@ with open('golden-rules.md', 'w') as f:
 PY
 ctx=$(decode_ctx "$(run_hook "$T")")
 sline=$(printf '%s' "$ctx" | grep 'State budget:' || true)
-printf '%s' "$sline" | grep -q 'golden-rules.md' && ok "sentinel names golden-rules.md" || bad "golden-rules.md not on sentinel line: $sline"
+grep -q 'golden-rules.md' <<< "$sline" && ok "sentinel names golden-rules.md" || bad "golden-rules.md not on sentinel line: $sline"
 n=$(printf '%s' "$ctx" | grep -c 'State budget:')
 if [ "$n" -eq 1 ]; then ok "still exactly one sentinel line"; else bad "expected 1 sentinel line, got $n"; fi
 
@@ -105,8 +108,8 @@ open('progress.md', 'w').write(s)
 PY
 ctx=$(decode_ctx "$(run_hook "$T")")
 sline=$(printf '%s' "$ctx" | grep 'State budget:' || true)
-printf '%s' "$sline" | grep -q 'progress.md 65KB>64KB' && ok "boundary renders 65KB>64KB" || bad "boundary not ceiled: $sline"
-if printf '%s' "$sline" | grep -q '64KB>64KB'; then bad "self-equal 64KB>64KB rendered: $sline"; else ok "no self-equal rendering"; fi
+grep -q 'progress.md 65KB>64KB' <<< "$sline" && ok "boundary renders 65KB>64KB" || bad "boundary not ceiled: $sline"
+if grep -q '64KB>64KB' <<< "$sline"; then bad "self-equal 64KB>64KB rendered: $sline"; else ok "no self-equal rendering"; fi
 
 echo ""
 echo "==================================="

@@ -8,6 +8,7 @@
 *.mjs text eol=lf
 hooks/session-start text eol=lf
 hooks/post-tool-use text eol=lf
+hooks/post-tool-use-failure text eol=lf
 hooks/stop text eol=lf
 hooks/user-prompt-submit text eol=lf
 hooks/pre-compact text eol=lf

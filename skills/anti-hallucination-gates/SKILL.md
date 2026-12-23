@@ -33,7 +33,7 @@ about them.
 
 | Class | Sounds like | What counts as evidence |
 |---|---|---|
-| **Capability** | "not installed", "not available here", "this platform can't do X" | The search chain's **coverage** plus the **date you looked**. C/C++ tools: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh <tool>` — its `NOT_FOUND` line already enumerates its own scope. Other ecosystems: `command -v` **plus** that platform's known install locations. |
+| **Capability** | "not installed", "not available here", "this platform can't do X" | The search chain's **coverage** plus the **date you looked**. C/C++ tools: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" <tool>` — its `NOT_FOUND` line already enumerates its own scope. Other ecosystems: `command -v` **plus** that platform's known install locations. |
 | **Search** | "there's no such function", "nothing tests this", "that option isn't in the config" | The **command you actually ran** and its **coverage**: which paths, which glob, case-sensitive or not, whether ignored files were included. |
 
 An empty result proves only that *your search* found nothing. That is a different

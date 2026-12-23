@@ -12,7 +12,8 @@
 #
 # Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
-#   ha_json_valid, ha_flist_active, ha_mtime, ha_python.
+#   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
+#   ha_commits_behind, ha_next_action, ha_cut.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -36,6 +37,11 @@ ha_platform_init() {
         *)      : "${HA_OS:=linux}" ;;
     esac
     export HA_OS
+    # A hook ($1 = hook) looks at the user's repository, it does not work in it: no lock
+    # that a git command of the user's could run into, and no fetching of objects that a
+    # partial clone has left out. A script may run a program of the user's, which must
+    # not get such settings from us.
+    [ "${1:-}" != hook ] || export GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
 }
 
 ha_normalize_path() {
@@ -62,14 +68,16 @@ ha_find_project_root() {
 
 # ---- engine detection (cached per process) ----
 ha_json_engine_init() {
+    # All our files are UTF-8, but on Windows Python reads and prints in the system's
+    # code page unless told otherwise: -X utf8.
     [ -n "${HA_JSON_ENGINE:-}" ] && return 0
     local out
-    if out=$(python3 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
-        HA_JSON_ENGINE="python3"; HA_PY="python3"
-    elif out=$(python -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
-        HA_JSON_ENGINE="python"; HA_PY="python"
-    elif out=$(py -3 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
-        HA_JSON_ENGINE="py"; HA_PY="py -3"
+    if out=$(python3 -X utf8 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
+        HA_JSON_ENGINE="python3"; HA_PY="python3 -X utf8"
+    elif out=$(python -X utf8 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
+        HA_JSON_ENGINE="python"; HA_PY="python -X utf8"
+    elif out=$(py -3 -X utf8 -c 'print(1)' 2>/dev/null) && [ "$out" = "1" ]; then
+        HA_JSON_ENGINE="py"; HA_PY="py -3 -X utf8"
     elif out=$(node -e 'console.log(1)' 2>/dev/null) && [ "$out" = "1" ]; then
         HA_JSON_ENGINE="node"; HA_PY=""
     else
@@ -111,13 +119,13 @@ ha_json_field() {
             out=$(printf '%s' "$data" | $HA_PY -c '
 import json, sys
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     for part in sys.argv[1].split("."):
         d = d.get(part) if isinstance(d, dict) else None
     if isinstance(d, bool):
-        print("true" if d else "false")
-    elif isinstance(d, (str, int, float)):
-        print(d)
+        d = "true" if d else "false"
+    if isinstance(d, (str, int, float)):
+        sys.stdout.buffer.write((str(d) + "\n").encode("utf-8", "replace"))
 except Exception:
     pass' "$field" 2>/dev/null || true) ;;
         node)
@@ -148,7 +156,7 @@ ha_json_fields() {
             out=$(printf '%s' "$data" | $HA_PY -c '
 import json, sys
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
 except Exception:
     sys.exit(0)
 for path in sys.argv[1:]:
@@ -156,11 +164,10 @@ for path in sys.argv[1:]:
     for part in path.split("."):
         v = v.get(part) if isinstance(v, dict) else None
     if isinstance(v, bool):
-        print("true" if v else "false")
-    elif isinstance(v, (str, int, float)):
-        print(v)
-    else:
-        print("")' "$@" 2>/dev/null || true) ;;
+        v = "true" if v else "false"
+    elif not isinstance(v, (str, int, float)):
+        v = ""
+    sys.stdout.buffer.write((str(v) + "\n").encode("utf-8", "replace"))' "$@" 2>/dev/null || true) ;;
         node)
             out=$(printf '%s' "$data" | node -e '
 let d;
@@ -192,14 +199,15 @@ process.stdout.write(lines.join("\n") + "\n");
 ha_json_escape() {
     # Raw string on stdin → JSON-escaped (no outer quotes). O(n) via engine;
     # pure-bash fallback is the pre-v0.13 escaper (quadratic on huge payloads —
-    # acceptable last resort, same as pre-v0.10 behavior).
+    # acceptable last resort, same as pre-v0.10 behavior). Bytes that are not UTF-8
+    # become U+FFFD, so that the result is valid Unicode.
     local data out="" s
     data=$(cat 2>/dev/null || true)
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
-            out=$(printf '%s' "$data" | $HA_PY -c 'import json,sys; sys.stdout.write(json.dumps(sys.stdin.read())[1:-1])' 2>/dev/null || true) ;;
+            out=$(printf '%s' "$data" | $HA_PY -c 'import json,sys; sys.stdout.write(json.dumps(sys.stdin.buffer.read().decode("utf-8","replace"))[1:-1])' 2>/dev/null || true) ;;
         node)
             out=$(printf '%s' "$data" | node -e 'const s=require("fs").readFileSync(0,"utf8");process.stdout.write(JSON.stringify(s).slice(1,-1));' 2>/dev/null || true) ;;
     esac
@@ -223,7 +231,7 @@ ha_json_valid() {
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
-            printf '%s' "$data" | $HA_PY -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null ;;
+            printf '%s' "$data" | $HA_PY -c 'import json,sys; json.loads(sys.stdin.buffer.read())' 2>/dev/null ;;
         node)
             printf '%s' "$data" | node -e 'JSON.parse(require("fs").readFileSync(0,"utf8"))' 2>/dev/null ;;
         *)  return 2 ;;
@@ -243,14 +251,14 @@ ha_flist_active() {
             $HA_PY - "$1" <<'PY' 2>/dev/null || true
 import json, sys
 try:
-    with open(sys.argv[1]) as f:
+    with open(sys.argv[1], encoding='utf-8-sig') as f:
         d = json.load(f)
+    line = "(no in-progress feature)"
     for feat in d.get('features', []):
         if feat.get('status') == 'in-progress':
-            print("%s: %s" % (feat.get('id', '?'), feat.get('name', '')))
+            line = "%s: %s" % (feat.get('id', '?'), feat.get('name', ''))
             break
-    else:
-        print("(no in-progress feature)")
+    sys.stdout.buffer.write((line + "\n").encode('utf-8', 'replace'))
 except Exception:
     pass
 PY
@@ -270,5 +278,145 @@ console.log(hit === null ? "(no in-progress feature)" : hit);
 }
 
 ha_mtime() {
-    stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
+    stat -L -c %Y "$1" 2>/dev/null || stat -L -f %m "$1" 2>/dev/null
+}
+
+ha_code_state() {
+    # $1 = a directory in a repository → a checksum that changes whenever a file git can
+    # see has changed, tracked or not, whoever changed it: the name, permissions, size
+    # and time of each. No file is read, so neither its size nor a filter such as git-lfs
+    # matters, and the repository stays as it was. The price: a file rewritten with the
+    # same content counts as changed. Files git ignores do not count, nor do this
+    # plugin's runtime files.
+    # Empty when there is no telling: outside git, with more than 10,000 files, or with
+    # another repository inside this one, such as a submodule, because git does not look
+    # into that. Nor is a home directory that is a repository worth the walk.
+    local top=""
+    top=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || return 0
+    [ ! "$top" -ef "${HOME:-}" ] || return 0
+    (
+        cd "$top" || exit 0
+        tmp=$(mktemp -d) || exit 0
+        trap 'rm -rf "$tmp"' EXIT
+        git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard \
+            -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' > "$tmp/names" || exit 0
+        [ "$(tr -dc '\0' < "$tmp/names" | wc -c)" -le "${HA_MAX_FILES:-10000}" ] || exit 0
+        if stat -c %s . >/dev/null; then stat=(stat -c '%f %s %y %n'); else stat=(stat -f '%p %z %Fm %N'); fi
+        xargs -0 "${stat[@]}" -- < "$tmp/names" > "$tmp/facts" 2>&1   # an error for a deleted file
+        # The first number tells what it is. One that starts with 4 is a directory, and
+        # git lists a directory only if it is a repository of its own.
+        ! grep -q '^4' "$tmp/facts" || exit 0
+        state=$(LC_ALL=C sort "$tmp/facts" | cksum)
+        rm -rf "$tmp"
+        printf '%s\n' "$state"
+    ) 2>/dev/null
+}
+
+ha_commits_behind() {
+    # $1 = project root, $2 = a file in it → how many commits have changed the project
+    # since the file was last written. Commits elsewhere in the repository do not count.
+    # Empty when there is no telling: no git, no such file, a shallow clone, or a file
+    # older than the newest 20,000 commits, which is as far as this looks back.
+    local edge="" last="" written=""
+    [ -f "$1/$2" ] || return 0
+    {
+        [ "$(git -C "$1" rev-parse --is-shallow-repository)" = "false" ] || return 0
+        edge=$(git -C "$1" rev-list -1 --skip="${HA_MAX_COMMITS:-20000}" --format=%ct HEAD | tail -1)
+        if git -C "$1" ls-files --error-unmatch -- "$2" >/dev/null && git -C "$1" diff --quiet HEAD -- "$2"; then
+            last=$(git -C "$1" rev-list -1 ${edge:+"--since=@$((edge + 1))"} HEAD -- "$2")
+            [ -n "$last" ] || return 0
+            git -C "$1" rev-list --count HEAD "^$last" -- .
+        else
+            # Not committed the way it is now, so its time says when it was written. A
+            # commit in that same second does not count, though --since would include it.
+            written=$(ha_mtime "$1/$2")
+            [ "${edge:-0}" -le "$written" ] || return 0
+            git -C "$1" rev-list --count --since="@$((written + 1))" HEAD -- .
+        fi
+    } 2>/dev/null
+}
+
+ha_next_action() {
+    # $1 = session-handoff.md → its next action on one line, at most 300 characters.
+    # That is the first paragraph, list item or subheading below a heading that opens
+    # with words such as "Next action", "Next steps", "What's next" or 下一步. Failing
+    # that, a line "Next action: ...", and failing that, a heading with those words after
+    # a slash or an "and". Empty if there is none: comments do not count, so a template
+    # nobody filled in has no next action.
+    local text=""
+    [ -f "${1:-}" ] || return 0
+    text=$(LC_ALL=C awk '
+        function plain(t) { sub(/^[ \t]*([-*+]|[0-9]+[.)])[ \t]+/, "", t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t }
+        function rank(h,   n, i, part) {    # 1: it opens with the words, 2: a part of it does
+            h = tolower(h)
+            if (h ~ /(下一步|接下来)[^ ]*(不|勿|别)/) return 0
+            if (h ~ /^[ \t0-9.)*_]*(下一步|接下来)/) return 1
+            if (h ~ /( |、)(下一步|接下来)/) return 2
+            n = split(h, part, /[\/|&]| and |—|–| - /)
+            for (i = 1; i <= n; i++) {
+                sub(/^[^a-z]+/, "", part[i]); sub(/^((the|my|our|your|immediate|recommended|suggested|proposed) )+/, "", part[i])
+                if (part[i] ~ /^(next|first)[- ]?(session)?(.s)?[- ]*(first )?(concrete )?(action|step)/ ||
+                    part[i] ~ /^(what.?.?.s|up) next|^next( up| session)?[ \t:?]*$/) return i == 1 ? 1 : 2
+            }
+            return 0
+        }
+        function done() {                   # this section has given its answer
+            if (found == "") return
+            if (inside == 1) { first = found; exit }
+            if (second == "") second = found
+            found = ""; inside = 0
+        }
+        {
+            sub(/\r$/, ""); rest = $0; line = ""
+            while (rest != "") {            # cut out comments, also over several lines
+                if (comment) {
+                    i = index(rest, "-->"); if (i == 0) break
+                    rest = substr(rest, i + 3); comment = 0
+                } else {
+                    i = index(rest, "<!--"); if (i == 0) { line = line rest; break }
+                    line = line substr(rest, 1, i - 1); rest = substr(rest, i + 4); comment = 1
+                }
+            }
+        }
+        line ~ /^#+[ \t]/ {
+            match(line, /^#+/); level = RLENGTH; h = substr(line, level + 1)
+            done()
+            if (inside && level > depth) { found = plain(h); done(); next }
+            inside = level > 1 ? rank(h) : 0; depth = level
+            next
+        }
+        !inside {
+            if (other == "" && tolower(line) ~ /^[ \t*_-]*next[^:]*action[^:]*:/) {
+                other = line; sub(/^[^:]*:[ \t*_]*/, "", other)
+            }
+            next
+        }
+        line ~ /^[ \t]*$/ { done(); next }
+        {
+            if (line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) done()   # the next item
+            if (inside) found = (found == "" ? "" : found " ") plain(line)
+        }
+        END { if (first == "" && inside == 1) first = found
+              if (second == "" && inside == 2) second = found
+              print (first != "" ? first : other != "" ? other : second) }' "$1" 2>/dev/null)
+    ha_cut "$text" 300
+}
+
+ha_cut() {
+    # $1 = text, $2 = length → at most that many characters of it. In a C locale bash
+    # counts and cuts bytes, and that is the default of Git Bash and of sessions that the
+    # desktop app starts, so look for a UTF-8 locale first. Without one, iconv -c removes
+    # what the cut has left of its last character.
+    (
+        probe="结" cut="" whole=""
+        for l in "${LC_ALL:-}" C.UTF-8 en_US.UTF-8; do
+            LC_ALL="$l"
+            [ "${#probe}" -ne 1 ] || break
+        done
+        cut="${1:0:$2}"
+        if [ "${#probe}" -ne 1 ] && [ "${#cut}" -lt "${#1}" ]; then
+            whole=$(printf '%s' "$cut" | iconv -c -f UTF-8 -t UTF-8)
+        fi
+        printf '%s' "${whole:-$cut}"
+    ) 2>/dev/null
 }

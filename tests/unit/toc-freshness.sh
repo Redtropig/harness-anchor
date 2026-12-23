@@ -35,6 +35,19 @@ mkdir -p "$ROOT/placeholder"
 printf '<!-- generated-at-commit: PLACEHOLDER_COMMIT_SHA -->\n' > "$ROOT/placeholder/PROJECT-TOC.md"
 expect "no-anchor(placeholder)" "no-anchor" "$(bash "$TF" "$ROOT/placeholder")"
 
+# A partial clone lacks old contents, and here also the server to fetch them from.
+# Which files changed is known without them. Without the old folders it is not, and
+# "fresh" would be wrong.
+mkgit "$ROOT/full"
+( cd "$ROOT/full" || exit 1; seq 1 40 > old.txt; git add -A; git commit -qm one; anchor=$(git rev-parse HEAD)
+  git mv old.txt new.txt; echo more >> new.txt; printf '<!-- generated-at-commit: %s -->\n' "$anchor" > PROJECT-TOC.md
+  git add -A; git commit -qm two; git config uploadpack.allowFilter true )
+for filter in blob:none tree:0; do
+  git clone -q --filter=$filter "file://$ROOT/full" "$ROOT/no-${filter%:*}"; git -C "$ROOT/no-${filter%:*}" remote set-url origin "file://$ROOT/gone"
+done
+expect "partial clone without old contents" "stale" "$(bash "$TF" "$ROOT/no-blob")"
+expect "partial clone without old folders" "unknown" "$(bash "$TF" "$ROOT/no-tree")"
+
 # not-git — valid-looking anchor but the dir is not a git repo
 mkdir -p "$ROOT/notgit"
 printf '<!-- generated-at-commit: abcdef1234 -->\n' > "$ROOT/notgit/PROJECT-TOC.md"

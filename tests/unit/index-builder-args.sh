@@ -44,17 +44,17 @@ b0=$(sha "$DECOY/PROJECT-TOC.md")
 echo "=== 1. --target hardening (missing/empty/flag-like -> exit 1) ==="
 out=$( cd "$DECOY" && node "$IB" --target 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "missing value exits 1" || bad "missing value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--target requires' && ok "missing value names the problem" || bad "no clear error: $out"
+grep -q -- '--target requires' <<< "$out" && ok "missing value names the problem" || bad "no clear error: $out"
 out=$( cd "$DECOY" && node "$IB" --target "" 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "empty value (unset shell var) exits 1" || bad "empty value: expected exit 1, got $rc ($out)"
 out=$( cd "$DECOY" && node "$IB" --target --output out.md 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "flag-like value exits 1 (does not eat --output)" || bad "flag-like value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--target requires' && ok "refusal is the parse error, not a downstream fatal" || bad "wrong error: $out"
+grep -q -- '--target requires' <<< "$out" && ok "refusal is the parse error, not a downstream fatal" || bad "wrong error: $out"
 
 echo "=== 2. --output hardening (missing/empty/flag-like -> exit 1) ==="
 out=$( cd "$DECOY" && node "$IB" --output 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "missing value exits 1" || bad "missing value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--output requires' && ok "missing value names the problem" || bad "no clear error: $out"
+grep -q -- '--output requires' <<< "$out" && ok "missing value names the problem" || bad "no clear error: $out"
 out=$( cd "$DECOY" && node "$IB" --output "" 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "empty value exits 1" || bad "empty value: expected exit 1, got $rc ($out)"
 out=$( cd "$DECOY" && node "$IB" --output --target "$WORK" 2>&1 ); rc=$?
@@ -72,6 +72,13 @@ out=$( cd "$DECOY" && node "$IB" --target "$WORK" --output custom-toc.md 2>&1 );
 [ -f "$WORK/custom-toc.md" ] && ok "wrote into the requested target/output" || bad "custom-toc.md not written"
 grep -q 'tracked.md' "$WORK/custom-toc.md" 2>/dev/null && ok "index content present" || bad "index content missing"
 [ "$(sha "$DECOY/PROJECT-TOC.md")" = "$b0" ] && ok "decoy still untouched after valid run elsewhere" || bad "valid run leaked into the decoy cwd"
+
+echo "=== 5. a repository without commits says what to do, not what git said ==="
+UNBORN="$TMP/unborn"; mkdir "$UNBORN"; git -C "$UNBORN" init -q; echo '# x' > "$UNBORN/a.md"; git -C "$UNBORN" add -A
+out=$(node "$IB" --target "$UNBORN" 2>&1); rc=$?
+[ "$rc" -eq 2 ] && ok "exits 2" || bad "expected exit 2, got $rc ($out)"
+grep -q 'needs at least one commit' <<< "$out" && ok "names the missing commit" || bad "unclear: $out"
+grep -q 'ambiguous argument\|Command failed' <<< "$out" && bad "shows git's own error: $out" || ok "and nothing else"
 
 echo ""
 echo "==================================="

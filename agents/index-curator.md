@@ -15,7 +15,7 @@ You are the sole agent allowed to modify `PROJECT-TOC.md`. Everything else (skil
 2. **Run the index builder.**
 
    ```bash
-   node ${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs --target "$(pwd)"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs" --target "$(pwd)"
    ```
 
    This regenerates the `## Files` section and updates the `<!-- generated-at-commit -->` header. The `## Decisions` section is preserved.
@@ -54,10 +54,10 @@ You are the sole agent allowed to modify `PROJECT-TOC.md`. Everything else (skil
 ## When to invoke vs `/harness-anchor:index-project`
 
 - `/harness-anchor:index-project` is the user-facing command — simpler scope, just runs the builder.
-- `index-curator` agent is dispatched when **both** rebuilding the index AND potentially editing the Decisions section make sense (typically after architectural changes).
+- `harness-anchor:index-curator` agent is dispatched when **both** rebuilding the index AND potentially editing the Decisions section make sense (typically after architectural changes).
 
 ## When NOT to use
 
 - For day-to-day file finding → use `project-indexing` skill, which just reads the TOC
-- For checking freshness only → run `scripts/index-builder.mjs --target . --check` (future flag; currently the script always regenerates)
+- For checking freshness only → run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/toc-freshness.sh" .`
 - For projects without a git repo → refuse and recommend `git init`

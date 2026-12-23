@@ -33,6 +33,8 @@ printf '<!-- html dash summary -->\n# Title\n'                      > dash.md
 printf '<!-- html bang summary --!>\n# Title\n'                     > bang.md   # js/bad-tag-filter fix
 printf '#!/usr/bin/env bash\n# shebang-skipped summary\necho hi\n'  > shebang.sh
 printf '// %s\n' "$(printf 'x%.0s' {1..120})"                       > longline.c
+# git prints a path like this one quoted and escaped unless asked not to
+mkdir -p '目录 a'; printf '// summary of a path outside ASCII\n'      > '目录 a/模块.c'
 
 # Existing TOC with a human-edited Decisions section → must be preserved
 printf '<!-- generated-at-commit: deadbeef -->\n# PROJECT TOC\n\n## Files\n\n## Decisions\n\n- KEEPME-DECISION-MARKER\n' > PROJECT-TOC.md
@@ -55,9 +57,10 @@ has "lisp summary"
 has "html dash summary"
 has "html bang summary"        # <-- regression guard: --!> comment-end form
 has "shebang-skipped summary"
+has '`目录 a/模块.c` — summary of a path outside ASCII'
 
 # truncation: 120-char line → 77 chars + "..."
-if grep 'longline.c' "$toc" | grep -qE 'x{70,}[.]{3}'; then ok "long line truncated to 77+..."; else bad "truncation not applied"; fi
+if grep -qE 'longline[.]c.*x{70,}[.]{3}' "$toc"; then ok "long line truncated to 77+..."; else bad "truncation not applied"; fi
 
 # Decisions section preserved verbatim
 if grep -qF "KEEPME-DECISION-MARKER" "$toc"; then ok "Decisions section preserved"; else bad "Decisions section lost"; fi

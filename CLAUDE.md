@@ -16,9 +16,9 @@ Stop. Read this before doing anything.
 
 ## Design Invariants (do not break)
 
-1. **Warn-only hooks.** No PostToolUse / Stop / UserPromptSubmit hook may produce JSON with `"permissionDecision": "deny"` or `"stopReason"`. PostToolUse / UserPromptSubmit / SessionStart surface `additionalContext` for self-correction; the **Stop** event has no `additionalContext` channel, so its reminder uses `systemMessage` (still non-blocking — never `decision: "block"`). **PreCompact** likewise reaches only the user (a marker file + `systemMessage`) — the agent gets no turn before compaction runs, so the actionable pre-compaction warning lives in the PostToolUse watermark stages.
-2. **SessionStart token budget ≤ 3000 tokens.** Roughly 12000 chars of injected content. Hard-truncate with a pointer to the on-disk file. The meta-skill body is injected *slimmed* (frontmatter stripped; conditional regions dropped when their gate doesn't match — `cpp-only` by project type, `os-<name>` by HA_OS platform) — headroom belongs to the project-specific TOC/handoff, not to a fatter generic body.
-3. **Subagents are single-level.** Every subagent prompt must end with: *"Do not invoke other subagents from this one."*
+1. **Warn-only hooks.** No hook may block: no `"permissionDecision": "deny"`, no `"decision": "block"`, no `"continue": false`. Each event has its own channel. SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add `additionalContext`, which the agent can act on. **PreCompact**'s plain stdout becomes part of the instructions for the summary; its `systemMessage` is discarded. **Stop** uses `systemMessage`, which only the user sees. It could also return `additionalContext`, but that makes the agent go on working, so this plugin does not.
+2. **SessionStart injects at most 9,500 characters.** Claude Code passes a hook's `additionalContext` to the model whole only up to 10,000 characters; beyond that the model gets a file path and a 2,000-character preview, so going over loses nearly everything. What must survive goes first: banner, rules, then the file index, which shrinks or drops out. The meta-skill body is injected *slimmed* (frontmatter stripped; conditional regions dropped when their gate doesn't match — `cpp-only` by project type, `os-<name>` by HA_OS platform) — headroom belongs to the project-specific TOC/handoff, not to a fatter generic body.
+3. **Subagents are single-level.** Their `tools` list leaves out `Agent`, which is what keeps them from starting others. Every subagent prompt also says so: *"Do not invoke other subagents from this one."*
 4. **State files are git-tracked by default.** `.harness-anchor/` (error log dir) is the only gitignored runtime path.
 5. **C/C++ components stay dormant in non-C/C++ projects — through two different
    gates, and only one of them is `cpp-detect.sh`.** That script is the mechanical
@@ -73,6 +73,14 @@ Stop. Read this before doing anything.
     paths are normalized at hook entry (`ha_normalize_path`); walk-up loops terminate
     by fixed point (`ha_find_project_root`), never by comparing against `"/"`; bash-consumed
     files carry `eol=lf` gitattributes (`run-hook.cmd` deliberately excluded — polyglot).
+11. **What a hook assumes about Claude Code is tested in a real session.** Every hook has
+    a case in `tests/platform/cases/` that names the behaviour it relies on, where that is
+    documented, and when it was last checked. A contract test feeds the hook input we wrote
+    and never sees what Claude Code does with the answer: before v0.18.2, three of the five
+    hooks did not do what we said they did, and every contract test passed.
+    `tests/unit/platform-cases.sh` checks that the cases exist, and
+    `.github/workflows/platform.yml` runs them every week and on pull requests that touch
+    what they cover. Before relying on a doc page or on memory, try the behaviour there.
 
 ## Shell hazards no tool in this repo catches
 
@@ -115,7 +123,7 @@ Hooks are the **most dangerous** component because they fire automatically. Befo
 1. State why this can't be a skill instead.
 2. Provide a concrete failure mode being prevented.
 3. Implement timeout, silent fail, and bounded output.
-4. Add a contract test under `tests/hook-contracts/`.
+4. Add a contract test under `tests/hook-contracts/`, and a case under `tests/platform/cases/` (invariant #11).
 5. **State the observation-point.** Name the failure's *manifestation surface* (Y — where the bad outcome actually appears) and the *signal the hook observes* (X). Assert **X ⊇ Y**; where it can't, **document the residual blind spot** in the hook header so a silent warn-only pass is not mistaken for coverage. A guardrail keyed on a proxy narrower than its target failure is silently blind — e.g. a scope check reading only the prompt misses agent-initiated scope creep (issue #6).
 
 ## Authoring a Subagent
@@ -134,6 +142,7 @@ Before any commit that touches skills/hooks:
 
 ```bash
 bash scripts/validate-anchor.sh
+bash tests/platform/run.sh       # real sessions with a scripted model: needs Claude Code, but no login
 # Phase 5+: bash tests/skill-triggering/run-test.sh <skill> <prompt-file>
 ```
 

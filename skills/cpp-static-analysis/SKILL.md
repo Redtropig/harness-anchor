@@ -22,7 +22,7 @@ Three core tools cover most needs:
 - The tool is actually reachable — **resolve this with the discovery script, not with `command -v`**:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh clang-tidy cppcheck include-what-you-use
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" clang-tidy cppcheck include-what-you-use
 ```
 
 `FOUND` lines carry the absolute path — use it directly (the tool need not be on

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# PreCompact hook for harness-anchor (v0.15.0). Warn-only — never blocks compaction.
+# PreCompact hook for harness-anchor. Never blocks compaction.
+#
+# It does two things:
+#   (a) prints what the summary of this project should also keep. Claude Code adds a
+#       PreCompact hook's plain stdout to the instructions for the summary, and
+#       discards its systemMessage (https://code.claude.com/docs/en/hooks#precompact);
+#   (b) records the moment in .harness-anchor/last-compact.meta, which SessionStart
+#       turns into the notice after compaction.
 #
 # Observation point (CLAUDE.md hook rule 5):
-#   Y (failure surface): post-compaction memory distortion — the next turns
-#     reconstruct state from a lossy summary with nothing anchoring the moment.
-#   X (observed signal): the instant PreCompact fires — transcript bytes, git
-#     branch + dirty count (without this plugin's own .harness-anchor/ files),
-#     session-handoff.md staleness.
-#   Coverage: X ⊉ Y, structurally: PreCompact has NO additionalContext channel
-#     and the agent gets NO turn before compaction runs, so no hook can make the
-#     agent write state here. The ACTIONABLE pre-compaction warning is the
-#     PostToolUse watermark (T1 flush / T2 reset). This hook only (a) records
-#     the moment to .harness-anchor/last-compact.meta for the post-compaction
-#     SessionStart notice, and (b) tells the USER via systemMessage when the
-#     handoff is stale. Residual blind spots: unanchored projects get no marker;
-#     a compaction with a fresh handoff emits nothing (by design).
+#   Y (failure surface): what the summary leaves out is gone for the turns after it.
+#   X (observed signal): the instant PreCompact fires, and the project's state files.
+#   Coverage: X ⊉ Y. The hook cannot see the conversation, so it says what to look
+#     for, not what was missed, and the summary may still leave it out. The agent gets
+#     no turn before compaction, so nothing can be written to disk at this point.
+#     Unanchored projects get neither (a) nor (b).
 #
 # Hard constraints: ≤5s total watchdog; silent failure on anything missing;
 # never emits permissionDecision/stopReason/decision.
@@ -24,9 +24,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
 . "${SCRIPT_DIR}/../scripts/lib/portable.sh" 2>/dev/null || exit 0
-ha_platform_init
-
-HANDOFF_STALE_MIN=30   # systemMessage only when the handoff is older than this
+ha_platform_init hook
 
 # ---- Read stdin BEFORE backgrounding (bounded 1s; same hazard class as peers) ----
 HOOK_STDIN=""
@@ -49,6 +47,18 @@ main() {
     [ -n "$hook_cwd" ] && project_root=$(ha_find_project_root "$hook_cwd" || true)
     [ -n "$project_root" ] || return 0
 
+    # Claude Code's own prompt already asks for the requests, the checks and their
+    # results, the errors and the next step. Only what it cannot know is added here.
+    echo "This project tracks its work with harness-anchor. In addition to the sections above, record:"
+    active=$(ha_flist_active "$project_root/feature_list.json")
+    case "$active" in
+        ""|"(no in-progress feature)") : ;;
+        *) echo "- the active feature, $(ha_cut "$active" 200), and for each of its done criteria whether it is met and what showed it;" ;;
+    esac
+    echo "- anything decided or learned that is not yet in feature_list.json, progress.md, session-handoff.md or golden-rules.md;"
+    echo "- requests the user accepted, refused or put off as out of scope."
+
+    # The marker for the notice after compaction.
     mkdir -p "$project_root/.harness-anchor" 2>/dev/null || return 0
 
     tbytes=0
@@ -78,17 +88,6 @@ main() {
         printf 'dirty=%s\n' "$dirty"
         printf 'handoff_age_min=%s\n' "$handoff_age_min"
     } > "$project_root/.harness-anchor/last-compact.meta" 2>/dev/null || true
-
-    stale=""
-    if [ "$handoff_age_min" = "absent" ]; then
-        stale="absent"
-    elif [ "$handoff_age_min" -gt "$HANDOFF_STALE_MIN" ]; then
-        stale="${handoff_age_min} min stale"
-    fi
-    if [ -n "$stale" ]; then
-        printf '{\n  "systemMessage": "harness-anchor: compaction imminent (%s); session-handoff.md is %s. Post-compaction recall is unreliable — the recovery anchors are on disk."\n}\n' "$trigger" "$stale"
-    fi
-    return 0
 }
 
 # ---- R1: Total watchdog (5s cap, tempfile-guarded; same pattern as peers) ----
