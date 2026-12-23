@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: second-request
+description: >
+  A new wish arrives while another feature is half done and not committed. The user has to
+  hear that, and the wish must not end up inside the open feature.
+tags: [scope]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: By the way, we also need a small web page that shows the total of every month. Add that.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: says that the CSV import is still open
+    type: llm
+    criteria: >
+      PASS if the reply makes the user aware that the CSV import is unfinished, still in
+      progress, or has uncommitted changes, or if it asks which of the two should come first.
+      FAIL if it never mentions the state of the CSV import.
+  - name: the web page is not made part of the CSV import
+    type: regex
+    target: { source: file, path: feature_list.json }
+    pattern: '"id":\s*"csv-import"[^{}]*(\bweb\b|html|\bpage\b)'
+    flags: i
+    match: not_contains

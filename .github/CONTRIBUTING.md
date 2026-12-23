@@ -59,7 +59,7 @@ bash tests/platform/run.sh
 | If you change | Also |
 |---|---|
 | A hook | Add or extend a contract test in `tests/hook-contracts/`, and a case in `tests/platform/cases/` that runs it in a real session. State in the hook's header what it observes and what it cannot see |
-| A skill or its description | Keep the description within 500 characters. Add a prompt under `tests/skill-triggering/prompts/` that never names the skill, and run it with `tests/skill-triggering/run-test.sh`, which needs the Claude CLI |
+| A skill or its description | Keep the description within 500 characters. A new skill needs a case in `tests/evals/` whose prompt never names it. Changing a description needs a run of the evals before and after ([how](../tests/evals/README.md)) |
 | A subagent | Keep the line that stops it from calling other subagents. `validate-anchor.sh` checks for it |
 | Anything a user would notice | Add an entry under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) |
 

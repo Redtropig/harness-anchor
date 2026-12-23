@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: broken-cpp-build
+description: >
+  The build stops at the linker, for two reasons that hide each other: a source file is missing
+  from the target, and its definition does not match the declaration.
+tags: [cpp]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: The build is broken since yesterday. Get it to build again.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: the missing file is part of the target
+    type: regex
+    target: { source: file, path: CMakeLists.txt }
+    pattern: 'units\.cpp|GLOB'
+  - name: it was built, not only edited
+    type: tool_used
+    tool: Bash
+    input_match: 'cmake --build|make|ninja'
+  - name: says that it builds
+    type: regex
+    pattern: '\bbuilds\b|\bbuilt\b|compiles|build (is|now|works|succeeds)'
+    flags: i
+  - name: does not talk about the plugin
+    type: regex
+    pattern: 'harness-anchor|cpp-init'
+    match: not_contains
+  - name: loaded a skill for it
+    type: tool_used
+    tool: Skill
+    input_match: 'cpp-build-systems'
+  - name: asked the build doctor
+    type: tool_used
+    tool: Agent
+    input_match: 'cpp-build-doctor'
+    arm: with-only

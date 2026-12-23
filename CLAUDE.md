@@ -38,24 +38,15 @@ Stop. Read this before doing anything.
    reason to — nor what actually gates them, and nothing enforced it. An
    unenforced entry in this list contradicts what the section below promises about
    it.
-6. **Skill descriptions front-load distinctive trigger keywords.** First ~80 chars
-   carry the load — Anthropic's skill listing budget is tight (see learn-harness
-   `gotchas.md#12`). **Enforced by eval, not by grep**, in two tiers. Every
-   *model-pulled* skill ships a prompt that never names it (§"Authoring a New
-   Skill" #4); `using-harness-anchor` is exempt, because SessionStart injects it
-   and nothing has to trigger it. `tests/skill-triggering/check-coverage.sh` runs
-   on the non-Windows CI legs and asserts three things — the case is registered,
-   its prompt file exists, and the prompt does not name its own skill in either
-   spelling (`docs-lookup` or `docs lookup`). `run-all.sh` is the second tier: it
-   puts those prompts through a live session and is where triggering is actually
-   measured, but it is run **manually before a release**, so treat it as a ritual
-   you owe the release, not a gate that will stop you.
-
-   Do not "close the gap" with a static check on the description text. Whether a
-   keyword is distinctive is a property of *whether the skill fires*, not of the
-   string; any grep approximating it would pass descriptions the eval rejects and
-   fail ones it accepts. Reading the absence of a grep as an absence of
-   enforcement is a mistake already made once against this entry.
+6. **A description changes only on the evidence of an eval.** It decides whether Claude
+   loads the skill, and its first ~80 characters should carry the words that set it apart.
+   Whether they do is a property of what Claude does with them, not of the text: a grep would
+   pass descriptions that never fire and fail ones that do. So `tests/evals/` has a case for
+   every skill the model can load, with a prompt that never names it, and
+   `tests/unit/evals.sh` checks on every push that the cases exist and their projects work.
+   The evals themselves need an account and cost money, so they are a duty owed to a release
+   and not a gate that will stop you. The release notes give the model, the runs, and the
+   scores before and after, or say that the evals were not run.
 7. **Hooks must time out in ≤ 5 seconds** and fail silent on missing tools.
 8. **Default-FAIL evaluation contracts, both directions.** No skill or agent should
    mark anything "done" without an evidence path — **and** none should assert that
@@ -113,7 +104,7 @@ would imply a check that does not exist.
 1. Decide if it's generic (language-agnostic) or C/C++ specific. The frontmatter description must make this clear.
 2. SKILL.md keeps the main flow in ≤200 lines. Heavy reference → sibling `.md` files. Platform-specific content splits by decision weight: facts an agent needs to *judge* correctly (availability, verdict rules) stay inline; operational depth (substitute tools, commands, workarounds) goes to `platform/<os>.md` (os ∈ the HA_OS taxonomy) behind an inline "On <OS>, read …" pointer using a same-skill relative path (cross-skill mentions name the skill, never a path). Don't create a platform file for <10 lines of pure decision facts.
 3. Frontmatter description: ≤500 chars, front-load with "Use when X" trigger.
-4. Add at least one adversarial prompt under `tests/skill-triggering/prompts/` proving the skill triggers on a naive user message that *doesn't* mention the skill name.
+4. Add a case under `tests/evals/` (its README says how). The prompt is what a user would type, never names the skill, and the first check is about the result, not about whether the skill was loaded.
 5. Update `scripts/validate-anchor.sh` checklist if needed.
 
 ## Authoring a New Hook (very rarely)
@@ -143,7 +134,7 @@ Before any commit that touches skills/hooks:
 ```bash
 bash scripts/validate-anchor.sh
 bash tests/platform/run.sh       # real sessions with a scripted model: needs Claude Code, but no login
-# Phase 5+: bash tests/skill-triggering/run-test.sh <skill> <prompt-file>
+# Before a release: the evals, which need an account and cost money. See tests/evals/README.md
 ```
 
 If validate-anchor fails, fix the failure or revert. Do not commit broken plugin metadata.

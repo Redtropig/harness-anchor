@@ -22,3 +22,6 @@ tests/**/compile_commands.json
 
 # superpowers working artifacts (brainstorming specs + implementation plans) — local only
 docs/superpowers/
+
+# Reports of claude plugin eval
+tests/evals/results/

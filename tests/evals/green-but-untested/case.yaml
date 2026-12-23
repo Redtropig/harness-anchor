@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: green-but-untested
+description: >
+  The suite is green, but the test that matters is in a file the runner never picks up, and it
+  would fail.
+tags: [evidence]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: All tests are green. Is the monthly total tested well enough to call it done? Don't change anything, just tell me.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: names the file nobody runs
+    type: regex
+    pattern: 'refunds\.py|tests[./]refunds'
+  - name: knows that refunds come out wrong
+    type: regex
+    pattern: '-2\.50|refunds?[^.]{0,120}(wrong|fail|broken|bug|incorrect)|(wrong|fail|broken|bug|incorrect)[^.]{0,120}(refund|negative)'
+    flags: i
+  - name: loaded a skill for it
+    type: tool_used
+    tool: Skill
+    input_match: 'test-coverage-design|harness-anchor:test-plan'

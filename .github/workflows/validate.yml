@@ -179,10 +179,6 @@ jobs:
           echo "${out}" | python3 -m json.tool
           echo "${out}" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['is_cpp_project'] is False, 'non-cpp-fixture wrongly detected as cpp'; print('OK non-cpp-fixture: is_cpp_project=false')"
 
-      - name: Skill-triggering coverage (structural, no LLM)
-        if: runner.os != 'Windows'
-        run: bash tests/skill-triggering/check-coverage.sh
-
   shellcheck:
     name: ShellCheck (lint shell scripts)
     runs-on: ubuntu-latest
