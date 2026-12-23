@@ -11,7 +11,16 @@ Have the project checked by somebody who has not written the code: build, types,
 
 2. Show its report as it is.
 
-3. If every criterion has evidence, ask whether to mark the feature as `pass`, and enter the evidence from the report.
+3. If every criterion is met, ask whether to mark the feature as `pass`. If so, enter the checks by the logs that the report names, and mark it:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" add <log> <log>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass --feature <id>
+   ```
+
+   `note --criterion <n> "<what was seen>"` enters what the runner has judged by looking. If something is missing, or the code has changed since, `pass` says so.
+
+   This shows that the tests pass, and not that they are the right ones. If a mistake in this feature is expensive and nobody has run `/harness-anchor:test-plan` for it, say that when you ask.
 
 4. If not, name the criteria that lack it. Offer to fix them, to leave it, or to run this with `--fix`.
 

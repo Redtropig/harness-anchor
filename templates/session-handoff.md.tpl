@@ -12,9 +12,13 @@
 
 ## Half done
 
-## Build and tests
+## Checked
 
-<!-- Passed, failed or not run, and when -->
+<!-- The command, the result, and when. /harness-anchor:status shows it for each criterion -->
+
+## Said, not checked
+
+<!-- What is believed to work, and what would show it -->
 
 ## Open questions
 

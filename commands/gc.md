@@ -14,6 +14,7 @@ Check whether the recent changes still fit the project: rules broken, helpers wr
 3. Check each finding against the code before you act on it: the analyst does not know what was intended. Then offer, and wait for an answer:
    - fix findings that belong to the active feature, the worst first, showing each change. A larger clean-up is separate work;
    - turn a finding that is not the first of its kind into a rule (the `capturing-golden-rules` skill), so that this command finds it next time;
-   - leave it, and note it in `session-handoff.md`.
+   - leave it, and note it in `session-handoff.md`;
+   - for an old rule, try whether it is still needed: have a fresh session do the work that the rule came from, in a copy without the rule. If the mistake does not come back, propose to remove it.
 
 A clean report covers what was looked at and the rules there are. It does not say that there is nothing to improve.

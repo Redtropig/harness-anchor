@@ -13,7 +13,13 @@ You check whether a feature is done. Somebody else has written the code, and you
 2. **The commands** are in `AGENTS.md`. If they are missing there, take them from the project: `package.json`, `CMakeLists.txt`, `Cargo.toml` and so on.
 
 3. **Run what the project has**, in this order: `bash init.sh`, build, type check, tests, lint. If `init.sh` fails, stop and report it, because everything after it would only show the broken environment.
-   - Save each output: `mkdir -p .harness-anchor`, then `set -o pipefail; <command> 2>&1 | tee .harness-anchor/verify-<step>-<time>.log`. Without `pipefail` you see the exit code of `tee`.
+   - Run each through this script. It shows and saves the output, and notes the exit code and the state of the code. Nothing else is written:
+
+     ```bash
+     node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --log-only --feature <id> --criterion <n> -- <command>
+     ```
+
+     Repeat `--criterion` for every criterion that the command shows, and leave it out if there is none. A command line with `|` or `&&` goes into quotes. Without Node: `mkdir -p .harness-anchor`, then `set -o pipefail; <command> 2>&1 | tee .harness-anchor/verify-<step>-<time>.log`.
    - Give builds and tests time: pass the Bash tool a `timeout` of up to 10 minutes (600000). If a command has still not finished, report TIMEOUT. That is neither passed nor failed.
    - If a tool is missing, say which one and where you looked. Do not leave the check out silently.
 
@@ -28,7 +34,7 @@ You check whether a feature is done. Somebody else has written the code, and you
 
 | Check | Command | Result | Log |
 |---|---|---|---|
-| Environment | bash init.sh | exit 0 | .harness-anchor/verify-init-<time>.log |
+| Environment | bash init.sh | exit 0 | .harness-anchor/bash-init-sh-<time>.log |
 | Build | ... | exit 0 | ... |
 | Types | | the project has none | |
 | Tests | ... | 47 passed, 0 failed, 2 skipped | ... |

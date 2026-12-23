@@ -40,26 +40,36 @@ One feature is `in-progress` at a time, unless AGENTS.md says that this project 
 
 - `status` is `planned`, `in-progress`, `blocked` or `pass`.
 - `done_criteria` are statements somebody can check. "Works well" is not one.
-- `out_of_scope` is optional, for what the user has ruled out.
+- `out_of_scope` is optional, for what the user has ruled out. So is `scope_paths`, for a feature that lives in one place: `["src/pay", "migrations/*pay*"]`. You are then told when you edit something else, tests and documents excepted, and later whether its code has changed since it passed.
 - `id` is lower case with dashes, never changes, and is used once: status and evidence are looked up by it. `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-validate.mjs" --check <id>` tells whether it is free, archived features included, and suggests another if not.
 
 `feature_list.schema.json` describes the format.
 
 ## Finishing one
 
-A feature becomes `pass` when each of its criteria has evidence. The `anti-hallucination-gates` skill says what counts and shows the entry. If one criterion has none, the feature stays `in-progress`, and you say which one and what would settle it.
+A feature becomes `pass` when each of its criteria has evidence, made with the code as it is now. The `anti-hallucination-gates` skill says what counts. This enters it and marks the feature:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1 -- npm test
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" note --criterion 2 "opened it in Preview and Acrobat: 3 pages"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
+```
+
+If one criterion has no evidence, the feature stays `in-progress`, and you say which one and what would settle it.
+
+Where a mistake is expensive, run `/harness-anchor:test-plan` before that: money, personal data, access rights, or code that much else rests on. Most features that are called done and are not have a green suite that never asks for what was promised.
 
 ## The other two files
 
 Bring both up to date once per piece of work, when it is done or has to stop. Earlier there is nothing to say yet. If you wait for the end of the session, a compaction may come first.
 
 - **progress.md** gets one short entry: a heading `## <date and time> — <feature>`, and `###` for headings inside it, because every `##` counts as an entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
-- **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, the state of build and tests with the time, open questions, and what not to touch. 300 words are enough.
+- **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, what was checked (the command, the result, the time), what is only believed, open questions, and what not to touch. 300 words are enough.
 
 `/harness-anchor:session-end` writes both at the end of a session. It also sorts the features and, if the user agrees, moves old ones to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.
 
 ## With subagents, worktrees and superpowers
 
-- Subagents that work side by side do not write these files. The session that started them does, once, when they are back.
+- Subagents that work side by side do not write these files. The session that started them does, once, when they are back. They run their checks with `evidence.mjs run --log-only`, and `evidence.mjs add <log>` enters them.
 - A worktree has the state files, because they are tracked. It has no logs, because `.harness-anchor/` is not. That is not a sign that something is missing.
 - Plans and task lists of superpowers hold the steps of the active feature. `feature_list.json` holds the outcome. Do not copy steps into it. Change its status when the plan is done.
