@@ -53,7 +53,7 @@ export const showing = (feature, n) => checksOf(feature).filter((check) =>
 export const unshown = (feature) => criteriaOf(feature).map((_, i) => i + 1).filter((n) => !showing(feature, n).length);
 
 /** "3 (Works offline)", so that nobody has to count. */
-export const named = (feature, n) => (n in [, ...criteriaOf(feature)] ? `${n} (${cut(String(criteriaOf(feature)[n - 1]), 80)})` : String(n));
+export const named = (feature, n) => `${n} (${cut(String(criteriaOf(feature)[n - 1]), 80)})`;
 
 /** "criterion 3", "criteria 1, 2" */
 export const criteria = (numbers) => `${numbers.length > 1 ? 'criteria' : 'criterion'} ${numbers.join(', ')}`;
@@ -113,8 +113,8 @@ export function gaps(feature, strict) {
 /**
  * What is wrong with the evidence that is there, one phrase each: it was made with other code,
  * or it is a file that does not exist. `files` is the code, `now` comes from sameCode, and
- * both are null where nobody can say. Only for a feature that is marked right now: later the code has
- * changed for other reasons, and a log can be in another checkout.
+ * both are null where nobody can say. Only for a feature that is marked right now: later the
+ * code has changed for other reasons, and a log can be in another checkout.
  */
 export const doubts = (feature, root, files, now) => [
     ...outdated(feature, now).map((check) => `${criteria(numbersOf(feature, check))}: ${whatChanged(check, root, files)} ${
