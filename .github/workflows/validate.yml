@@ -24,6 +24,8 @@ jobs:
     # wrong in the code, so the limit is well above that.
     timeout-minutes: 12
     strategy:
+      # What fails on one system says nothing about the others, so let them finish.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
 

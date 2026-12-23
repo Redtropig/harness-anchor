@@ -85,8 +85,12 @@ version=$(sed -nE 's/.*"version": "([0-9.]+)".*/\1/p' "$PLUGIN_ROOT/.claude-plug
 has   "the version, to be able to ask for it"  "harness-anchor v$version"
 all_rules "at the start"
 has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1 -- "
-if (PATH=/usr/bin:/bin; command -v python3 && ! command -v node) >/dev/null 2>&1; then
-    keep=$PATH; PATH=/usr/bin:/bin; start startup; PATH=$keep
+# The same PATH without the folders that have Node, and with links to what else is in them.
+mkdir "$T/tools"; nodeless="$T/tools"; IFS=: read -ra folders <<< "$PATH"
+for d in "${folders[@]}"; do [ -e "$d/node" ] || [ -e "$d/node.exe" ] || nodeless="$nodeless:$d"; done
+for tool in bash git python3; do (PATH="$nodeless"; command -v "$tool") >/dev/null 2>&1 || ln -s "$(command -v "$tool")" "$T/tools/$tool"; done
+if (PATH="$nodeless"; [ "$(python3 -c 'print(1)')" = 1 ] && git --version && ! command -v node) >/dev/null 2>&1; then
+    keep=$PATH; PATH="$nodeless"; start startup; PATH=$keep
     hasnt "without Node, no command that cannot run" "evidence.mjs"; all_rules "without Node"
     start startup
 fi
