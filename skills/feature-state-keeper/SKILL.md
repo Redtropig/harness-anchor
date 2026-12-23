@@ -10,7 +10,7 @@ Three files carry the work from one session to the next. Git tracks them.
 | File | Holds |
 |---|---|
 | `feature_list.json` | Every feature with its `done_criteria`, status and evidence. If another file says something else, this one is right |
-| `session-handoff.md` | Where things stand now, and the next action. Rewritten each time |
+| `session-handoff.md` | Where things stand now, and the next action |
 | `progress.md` | What each session did, newest first |
 
 To pick up the work, read the handoff and the top of `feature_list.json`, where the open features are. `progress.md` answers questions about the past.
@@ -19,7 +19,7 @@ To pick up the work, read the handoff and the top of `feature_list.json`, where 
 
 One feature is `in-progress` at a time, unless AGENTS.md says that this project works on several.
 
-- **The user asks for something else.** Say what is open and in what state before you start. If the new request goes first, the active feature goes back to `planned`, or to `blocked` with a `blockedReason`, and its unfinished changes do not end up in the same commit. If it can wait, it becomes `planned`.
+- **The user asks for something else.** Say what is open and in what state before you start, and keep the two apart: the unfinished changes of the active feature do not end up in the same commit. A small fix needs no entry and does not change the active feature. Anything larger becomes a feature: `planned` if it can wait. If it goes first, the active one goes back to `planned`, or to `blocked` with a `blockedReason`.
 - **You find more work yourself.** Add it as `planned` and tell the user. Do not start it.
 
 ## Adding a feature
@@ -51,8 +51,10 @@ A feature becomes `pass` when each of its criteria has evidence. The `anti-hallu
 
 ## The other two files
 
-- **progress.md** gets a short entry when something is achieved, not only at the end: a compaction may come first. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
-- **session-handoff.md** starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, the state of build and tests with the time, open questions, and what not to touch. 300 words are enough.
+Bring both up to date once per piece of work, when it is done or has to stop. Before that there is nothing to say, and until the end of the session a compaction may come first.
+
+- **progress.md** gets one short entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
+- **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, the state of build and tests with the time, open questions, and what not to touch. 300 words are enough.
 
 `/harness-anchor:session-end` writes both at the end of a session. It also sorts the features and, if the user agrees, moves old ones to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.
 
