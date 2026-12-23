@@ -13,6 +13,8 @@ on:
 permissions:
   contents: read
 
+# The ruleset on main requires these jobs by name. If you rename one, update the
+# ruleset too, or pull requests will wait for a check that never reports.
 jobs:
   fast-tests:
     name: Fast self-tests (${{ matrix.os }})
