@@ -19,10 +19,10 @@ jobs:
   fast-tests:
     name: Fast self-tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Windows is the slow leg: 179s to 276s over its last 12 runs (as of 2026-12-23).
-    # At 5 minutes the slowest of those had 24s to spare, and running out of time
-    # fails a required check with nothing wrong in the code.
-    timeout-minutes: 8
+    # Windows is the slow leg: 415s, against 120s on macOS and 57s on Ubuntu (run
+    # 51362454193, 2026-12-23). Running out of time fails a required check with nothing
+    # wrong in the code, so the limit is well above that.
+    timeout-minutes: 12
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -70,11 +70,13 @@ jobs:
       - name: Hook contracts (every tests/hook-contracts/*.sh)
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          failed=()
           for t in tests/hook-contracts/*.sh; do
             echo "=== $t"
-            bash "$t" </dev/null
+            bash "$t" </dev/null || failed+=("$t")
           done
+          [ "${#failed[@]}" -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
 
       - name: POSIX compatibility
         if: runner.os != 'Windows'
@@ -161,11 +163,13 @@ jobs:
       - name: Script unit tests (every tests/unit/*.sh)
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          failed=()
           for t in tests/unit/*.sh; do
             echo "=== $t"
-            bash "$t" </dev/null
+            bash "$t" </dev/null || failed+=("$t")
           done
+          [ "${#failed[@]}" -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
 
       - name: cpp-detect — negative fixture (non-C/C++ stays dormant)
         shell: bash
