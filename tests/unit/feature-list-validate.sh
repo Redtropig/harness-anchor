@@ -180,6 +180,10 @@ has "a check that failed shows nothing" "'red': 1 (It parses), 2 (It prints), 3 
 case "$out" in *"'open2'"*|*"'good'"*) bad "names an open feature, or evidence without checks: $out" ;; *) ok "open features are no concern of this, nor is evidence without checks" ;; esac
 check "$(three odd pass '"the tests pass, says Ann", { "criteria": 1, "note": "n" }, { "criteria": "2", "note": "n" }, { "criteria": [3], "note": "n" }')"
 expect_exit "checks written by hand" 0 "$rc"
+check "$(three odd pass '{ "criteria": [1, 2, 3], "note": "n", "scope": { "fingerprint": "x" } }, { "criteria": [1], "note": "n", "scope": "src", "at": 7 }')"
+expect_exit "whatever is in them" 0 "$rc"; if [ -z "$out" ]; then ok "without a word"; else bad "said: $out"; fi
+whole=$(three whole pass "$(ran 1,2,3)"); check "${whole/$sha/deadbeef00}"
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "a commit that is gone after a squash is not missed: the command says what was done"; else bad "exit $rc: $out"; fi
 check "$(three both pass "$(ran 1,2,3)" '"logs/none.txt"')"
 expect_exit "a missing file next to them" 3 "$rc"; has "is still missed" "'both' (logs/none.txt)"
 

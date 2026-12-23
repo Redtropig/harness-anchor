@@ -187,10 +187,13 @@ const git = (input, ...args) => spawnSync('git', ['-C', root, ...args], { input,
 const dirs = git('', 'rev-parse', '--git-dir', '--git-common-dir');
 const inGit = dirs.status === 0;
 
-/** The features whose commit git does not know: a Map of id → [commit]. */
+/**
+ * The features whose commit git does not know: a Map of id → [commit]. A check names its
+ * command and its code, so it does not matter to it if the commit is gone after a squash.
+ */
 function unknownCommits() {
     if (!inGit) return new Map();
-    const commits = passed.map((f) => [f.id, String(f.evidence?.commit ?? 'none')]);
+    const commits = passed.filter((f) => !checksOf(f).length).map((f) => [f.id, String(f.evidence?.commit ?? 'none')]);
     // One git call for all. Anything but a hash (HEAD, a branch) moves, so it proves nothing.
     const hashes = commits.filter(([, commit]) => /^[0-9a-f]{7,64}$/i.test(commit));
     const replies = hashes.length ? git(hashes.map(([, commit]) => `${commit}^{commit}\n`).join(''), 'cat-file', '--batch-check').stdout.split('\n') : [];
@@ -261,7 +264,8 @@ if (elsewhere.size > 0) {
 }
 // The code goes on changing after a feature has passed. Whether that concerns the feature can
 // be told only if it has said where it lives, and so has its latest check.
-const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint).at(-1)]).filter(([, check]) => check);
+const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint && Array.isArray(check.scope.paths)).at(-1)])
+    .filter(([, check]) => check);
 const files = scoped.length ? codeFiles(root) : null;
 for (const [f, { scope }] of files ? scoped : []) {
     if (fingerprint(files, scope.paths) === scope.fingerprint) continue;

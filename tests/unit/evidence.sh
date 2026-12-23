@@ -128,6 +128,7 @@ ledger in-progress
 IN="$P/web" e run --criterion 1 -- 'test -f index.js && pwd'
 is    "the command runs where you are" "$rc" 0
 is    "which is noted if it is not the folder of the project" "$(get "c[0].dir")" web
+e show; has "and shown" "\`test -f index.js && pwd\` in web/, exit 0"
 is    "the logs of a project are in one place" "$(ls "$P/web/.harness-anchor" 2>/dev/null)$(get "c[0].log.startsWith('.harness-anchor/')")" true
 is    "no temporary file is left behind" "$(ls "$T/tmp")" ""
 mkdir "$T/plain"; IN="$T/plain" e run -- echo fine; is "a folder that is no project: it runs" "$rc" 0

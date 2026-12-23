@@ -323,7 +323,7 @@ function show({ feature: id }) {
         criteriaOf(feature).forEach((criterion, i) => {
             console.log(`${i + 1}. ${cut(String(criterion), 200)}`);
             for (const check of showing(feature, i + 1)) {
-                console.log(`   ${check.command ? `\`${cut(check.command, 200)}\`, exit 0` : `seen: ${cut(check.note, 300)}`} (${seconds(check.at)})`);
+                console.log(`   ${check.command ? `\`${cut(check.command, 200)}\`${check.dir ? ` in ${check.dir}/` : ''}, exit 0` : `seen: ${cut(check.note, 300)}`} (${seconds(check.at)})`);
                 if (old.includes(check)) console.log(`   but ${whatChanged(check, root, files)}`);
             }
             if (!showing(feature, i + 1).length) console.log('   no evidence');
