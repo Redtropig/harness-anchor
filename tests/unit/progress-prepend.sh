@@ -81,6 +81,13 @@ refuses() { # <what> <entry> <what the message says>
     elif [[ "$said" != *"$3"* ]]; then bad "$1: says '$said'"
     else ok "$1"; fi
 }
+order "a heading that ends in a comment"         $'# TITLE\n\n## FIRST <!-- 5 -->\n\n## SECOND'        "TITLE NEW FIRST --> SECOND"
+order "a section above the separator is no entry" $'# TITLE\n\n## INTRO\n\n---\n\n## 2026-01-01 FIRST'  "TITLE INTRO --- NEW FIRST"
+order "a <!-- in the text opens no comment"       $'# TITLE\nINTRO `<!--`\n\n## FIRST\n\n## SECOND'       "TITLE INTRO NEW FIRST SECOND"
+order "the newest entry has no date, but is below the separator" $'# TITLE\n\n---\n\n## FIRST, with Anna\n\n## 2026-01-01 SECOND' "TITLE --- NEW FIRST SECOND"
+order "nor has it one, and there is no separator" $'# TITLE\n\n## FIRST, with Anna\n\n## 2026-01-01 SECOND' "TITLE NEW FIRST SECOND"
+order "three backticks within a line open no block" $'# TITLE\n```INTRO``` is code\n\n## FIRST\n\n## SECOND' "TITLE INTRO NEW FIRST SECOND"
+refuses "an entry whose code block is never closed"        $'## 2026-05-01 — NEW\n\n```\nnpm test'  "never closed"
 refuses "an entry without a heading is refused"             'did this and that'                     "## "
 refuses "one with a heading of another level, too"          $'### 2026-05-01 — NEW\n\n- done'        "## "
 refuses "and one that would count as three"                 $'## NEW\n\n## Achieved\n\n- a\n\n## Open' "###"

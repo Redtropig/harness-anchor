@@ -30,7 +30,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { argv, exit } from 'node:process';
-import { firstEntry, insertEntry } from './lib/progress.mjs';
+import { entryStarts, insertEntry } from './lib/progress.mjs';
 import { projectDir } from './lib/project.mjs';
 
 const PROGRESS_KEEP = 20;
@@ -69,13 +69,9 @@ let hardError = false;
 /** The header is everything above the first entry. An entry starts at `## `. */
 function splitProgress(text) {
     const lines = text.split('\n');
-    const first = firstEntry(lines);
-    const sections = [];
-    for (const line of first === -1 ? [] : lines.slice(first)) {
-        if (line.startsWith('## ')) sections.push([line]);
-        else sections.at(-1).push(line);
-    }
-    return { header: lines.slice(0, Math.max(first, 0)).join('\n').trimEnd().split('\n'), sections };
+    const starts = entryStarts(lines);
+    const sections = starts.map((from, i) => lines.slice(from, starts[i + 1]));
+    return { header: lines.slice(0, starts[0] ?? 0).join('\n').trimEnd().split('\n'), sections };
 }
 
 const sectionText = (sec) => sec.join('\n').replace(/\n+$/, '');
@@ -148,7 +144,7 @@ function byNewestFirst(a, b) {
 function loadJson(path, label) {
     let data;
     try {
-        data = JSON.parse(readFileSync(path, 'utf8'));
+        data = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
     } catch (err) {
         console.error(`state-archive: invalid JSON in ${label}: ${err && err.message ? err.message : err}; aborting (no writes)`);
         hardError = true;
