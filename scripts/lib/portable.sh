@@ -70,6 +70,7 @@ ha_hook() {
         { sleep 5; kill -9 -- "-$work"; } > /dev/null < /dev/null &
         guard=$!
     } 2>/dev/null
+    set +m
     if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null
