@@ -426,8 +426,7 @@ if (Object.keys(dups).length) {
     fi
 
     # ---- Check 1c: agent-initiated scope expansion (new code module mid-feature) ----
-    # The UserPromptSubmit guardrail observes only the *prompt*; it is blind to scope the agent
-    # grows on its own (a new module, a rewrite) with no trigger phrase. This is the action-side
+    # Nothing in the user's words shows scope the agent grows on its own (a new module, a rewrite) with no trigger phrase. This is the action-side
     # observation point (issue #6 -- "observation-point mismatch"). Warn-only nudge, fires standalone.
     #
     # Coverage (signal observed): a brand-new code module created via Write while a feature is

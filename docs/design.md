@@ -33,15 +33,15 @@ five-subsystem model.
 | Instructions | superpowers + harness-anchor (`using-harness-anchor`) |
 | State | **harness-anchor** (`feature_list.json`, `progress.md`, `session-handoff.md`, `golden-rules.md`; cold history: `progress-archive.md` / `feature_archive.json`) |
 | Verification | **harness-anchor** (`anti-hallucination-gates`, `/verify`) + superpowers (TDD) |
-| Scope | **harness-anchor** (active-feature lock, scope-jump detection) |
+| Scope | **harness-anchor** (one active feature at a time) |
 | Lifecycle | **harness-anchor** (`init.sh`, `/session-end`) |
 
 ## Warn-only by design
 
 No hook ever blocks. Each speaks through the channel its event has:
 
-- SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add
-  `additionalContext`, which the agent can act on.
+- SessionStart, PostToolUse and PostToolUseFailure add `additionalContext`, which the
+  agent can act on.
 - PreCompact's plain output becomes part of the instructions for the summary. The
   agent gets no turn before compaction, and Claude Code discards the event's
   `systemMessage`.

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Contract test for the R1 self-timeout in hooks/stop, hooks/user-prompt-submit and
+# Contract test for the R1 self-timeout in hooks/stop and
 # hooks/post-tool-use-failure.
 #
 # Proves the TOTAL watchdog cap works: when the JSON engine wedges, each hook exits 0
-# within ~6 seconds and emits nothing (no truncated JSON). The three run at the same
+# within ~6 seconds and emits nothing (no truncated JSON). They run at the same
 # time, because each spends those seconds waiting.
 #
 # Strategy:
@@ -93,19 +93,17 @@ run_timed() {  # $1=label  $2=hook path  $3=stdin payload
     fi
 }
 
-echo "=== three hooks under a wedged engine ==="
+echo "=== hooks under a wedged engine ==="
 run_timed "stop" "$PLUGIN_ROOT/hooks/stop" \
     '{"session_id":"s","cwd":"'"$FIXTURE"'","stop_hook_active":false,"background_tasks":[],"session_crons":[]}' > "$STUB_DIR/1.out" &
-run_timed "user-prompt-submit" "$PLUGIN_ROOT/hooks/user-prompt-submit" \
-    '{"prompt":"by the way, could you also refactor the parser"}' > "$STUB_DIR/2.out" &
 run_timed "post-tool-use-failure" "$PLUGIN_ROOT/hooks/post-tool-use-failure" \
-    '{"session_id":"s","cwd":"'"$FIXTURE"'","tool_name":"Bash","tool_input":{"command":"make"},"tool_use_id":"t","is_interrupt":false}' > "$STUB_DIR/3.out" &
+    '{"session_id":"s","cwd":"'"$FIXTURE"'","tool_name":"Bash","tool_input":{"command":"make"},"tool_use_id":"t","is_interrupt":false}' > "$STUB_DIR/2.out" &
 wait
-cat "$STUB_DIR"/[123].out
+cat "$STUB_DIR"/[12].out
 # Each ran in a subshell, so its counts are read from what it printed.
-PASS=$(cat "$STUB_DIR"/[123].out | grep -c '^  OK')
-FAIL=$(cat "$STUB_DIR"/[123].out | grep -c '^  FAIL')
-[ $((PASS + FAIL)) -ge 6 ] || { echo "  FAIL only $((PASS + FAIL)) results from three hooks"; FAIL=$((FAIL+1)); }
+PASS=$(cat "$STUB_DIR"/[12].out | grep -c '^  OK')
+FAIL=$(cat "$STUB_DIR"/[12].out | grep -c '^  FAIL')
+[ $((PASS + FAIL)) -ge 4 ] || { echo "  FAIL only $((PASS + FAIL)) results from two hooks"; FAIL=$((FAIL+1)); }
 
 echo ""
 echo "==================================="

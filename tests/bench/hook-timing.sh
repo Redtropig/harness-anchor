@@ -106,13 +106,6 @@ printf '%s' "$ptf_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use-failure" >/dev
 e=$(now_ms)
 report "post-tool-use-failure" $((e - s))
 
-# ---- user-prompt-submit (stdin = scope-jump prompt; cwd inside fixture → active-feature path) ----
-ups_input='{"prompt":"by the way, can you also refactor the CLI parser?"}'
-s=$(now_ms)
-( cd "$FIXTURE_DIR" && printf '%s' "$ups_input" | bash "$PLUGIN_ROOT/hooks/user-prompt-submit" >/dev/null 2>&1 ) || true
-e=$(now_ms)
-report "user-prompt-submit" $((e - s))
-
 # ---- stop (stdin = Stop event; the handoff is 3 commits behind → the reminder path) ----
 for i in 1 2 3; do
     echo "$i" >> "$FIXTURE_DIR/work.txt"; git -C "$FIXTURE_DIR" add work.txt 2>/dev/null

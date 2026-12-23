@@ -56,9 +56,8 @@ progress and handoff live in files. The plugin speaks up when that memory is mos
 at risk: as context fills up, when compaction is about to run, right after it,
 and when the handoff has fallen behind your commits.
 
-**The change that quietly grew.** One active feature at a time. Scope growth is
-flagged in your prompts ("while you're at it, …") and in the agent's own
-actions, such as writing a new module while a feature is still in progress.
+**The change that quietly grew.** One active feature at a time. The agent is told
+which one it is, and to say so when a request falls outside it.
 
 ## How it works
 
@@ -190,7 +189,6 @@ report, and leave the changes to the agent that called them.
 | Event | What it does | Reaches |
 |---|---|---|
 | `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
-| `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
 | `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
 | `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |

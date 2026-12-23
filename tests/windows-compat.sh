@@ -53,7 +53,7 @@ echo "[1/5] No bare python3 INVOCATION in hooks..."
 #
 # Comment lines are dropped the same way [2/5] does it. Until v0.18.0 the intent
 # above was stated but not implemented: a COMMENT containing the invocation shape
-# tripped the check. It fired on hooks/stop and hooks/user-prompt-submit for
+# tripped the check. It fired on hooks/stop and another hook for
 # comments explaining that ha_json_engine_init probes by running `python3 -c` —
 # i.e. it punished documenting the very hazard this file exists to police. An
 # executable line is never comment-leading, so dropping those loses no coverage;
