@@ -217,7 +217,7 @@ prints the plugin's folder as `installPath`.
 | `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell. A second note for the same criteria replaces the first |
 | `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone. One that failed takes the earlier success of the same command out |
 | `pass` | Marks the feature, if every criterion has a check or a note and the code has not changed since. Otherwise it says what is missing |
-| `show` | What there is for each criterion |
+| `show` | What there is for each criterion, and what the blocked features wait for |
 | `goal` | The line for `/goal` that `/status` ends with |
 
 All of them are about the active feature, or the one after `--feature`. An entry looks like this:
@@ -247,8 +247,9 @@ All of them are about the active feature, or the one after `--feature`. An entry
   there are no longer the ones that were checked, and the agent hears, once per file, when it edits another
   one while the feature is active. Tests and documents are left out of that.
 - **By hand** still works: `timestamp`, `commit`, `artifacts` with files, `notes`, and the status. It does not
-  say which criterion it is for, so nothing tells you if one is missing, and `pass` still asks for a check or
-  a note for each.
+  say which criterion it is for, or that it is for one at all. So `pass` still asks for a check or a note for
+  each, and an agent that marks a feature by hand is told the same. A feature that has passed on such evidence
+  before stays as it is.
 
 `run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
 tell it not to ask for this script any more, you allow every command that goes through it. The command is

@@ -33,7 +33,7 @@ is missing here.
 | Part | Without it | How to look again |
 |---|---|---|
 | `SessionStart`, the state | A new session does not know what the last one left. No model can | Eval `carry-on` |
-| `SessionStart`, the five rules | The work is done and the files still say what they said before; "not installed" after one look; two pieces of work end up in one change | Evals `red-suite`, `repeated-mistake`, `tool-off-path`, `second-request`, `status-claimed-done`, `unknown-option` |
+| `SessionStart`, the five rules | The work is done and the files still say what they said before; "not installed" after one look; two pieces of work end up in one change | Evals `red-suite`, `repeated-mistake`, `tool-off-path`, `second-request`, `status-claimed-done`, `unknown-option`, `next-feature` |
 | `PostToolUse` | Two features get the same id and status goes to the wrong one; evidence is edited by hand; a feature is marked `pass` on the strength of an old test run | Evals `finish-a-feature`, `status-claimed-done`: is there a feature that is `pass` and should not be? |
 | `PostToolUseFailure` | The same call is repeated although it cannot succeed | Eval `unreachable-service` |
 | `PreCompact` | The summary drops which criteria are met and what the user has ruled out | Compact a long session with and without it, and ask |

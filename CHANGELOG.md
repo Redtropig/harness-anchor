@@ -12,12 +12,15 @@ criteria it shows, with a fingerprint of the code it was made with.
 
 **Updating.** State files from earlier versions go on working, and a feature that has passed
 on evidence written by hand stays as it is. The new parts need Node, like the archiving
-before them. Three things to know:
+before them. Five things to know:
 
 - After an edit, clang-tidy is no longer run by this plugin. Anthropic's plugin does most of
   that, and better: `/plugin install clangd-lsp@claude-plugins-official`.
+- An open feature whose evidence was written by hand needs a check or a note for each criterion
+  before `evidence.mjs pass` marks it.
 - If you have a `PROJECT-TOC.md`, delete it, and take it out of `init.sh` and `AGENTS.md`. Nothing
   brings it up to date any more.
+- If your own instructions name `cpp-build-doctor` or `/index-project`, take that out.
 - `scripts/evidence.mjs` runs the command it is given. If you tell Claude Code not to ask for
   that script any more, you allow every command that goes through it.
 
@@ -52,6 +55,11 @@ before them. Three things to know:
 - **A feature passes with the code as it is, committed or not.** The first of the five rules
   asked for the commit of the evidence. An agent that commits only when asked then did the
   work, checked it, and left the feature open.
+- **Evidence comes last,** when nothing is left to do or to wait for. The next change would
+  outdate it, and a small fix needs none.
+- **A feature that can only wait for somebody becomes `blocked`,** with a `blockedReason`, and no
+  longer holds up the next one. `/status` and `/session-end` show what it waits for.
+- **`/session-end`** checks a feature that is finished, criterion by criterion, and marks it.
 - **`/verify`** enters the checks of its report into the ledger if you agree, each for the
   criteria it shows. Its subagent writes them only into its logs.
 - **The handoff keeps apart what was checked and what is only said.** The next session cannot
@@ -77,9 +85,11 @@ before them. Three things to know:
 
 ### Fixed
 
-- **A log that is not in this checkout** made an old feature look doubtful. Sessions went
-  looking for it, although git ignores the folder with the logs. The ledger now has the
-  command, its result and the commit.
+- **A log that is not in this checkout** made a feature look doubtful. Sessions went looking for
+  it, although git ignores the folder with the logs. With evidence that the script has entered,
+  the ledger has the command, its result and the commit, and nobody asks for the log. For
+  older features the reports still name it, and say that this is fine if the check ran in
+  another checkout.
 - **The `cpp-formatting` skill** began with a command that stopped at a changed
   `feature_list.json` and then formatted nothing, or reformatted that file.
 - `init.sh` for CMake and Meson wrote its logs into the project, where git does not ignore them.
