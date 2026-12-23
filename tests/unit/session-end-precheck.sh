@@ -51,7 +51,7 @@ expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"
   expect_contains "ledger ok"      "ledger: OK" "$out"
-fi
+else echo "  SKIP what the archive and the ledger say: node not found"; fi
 
 # ---- init.sh FAIL + --skip-init ----
 printf '#!/bin/sh\necho boom >&2\nexit 7\n' > "$ROOT/ok/init.sh"
@@ -89,7 +89,7 @@ Evidence without a commit this repository has: 'far' (deadbeef00)." "$(bash "$PC
   pass null; out=$(bash "$PC" --target "$ROOT/ok" --skip-init)
   expect_contains "a pass without evidence" "Marked \"pass\" without evidence: 'far'." "$out"
   case "$out" in *"ledger: OK"*) echo "  FAIL and calls the ledger OK"; FAIL=$((FAIL+1)) ;; *) echo "  OK   and does not call the ledger OK"; PASS=$((PASS+1)) ;; esac
-fi
+else echo "  SKIP a ledger with something wrong in it: node not found"; fi
 
 # ---- facts for the handoff: what was checked, and what the instructions get wrong ----
 if command -v node >/dev/null 2>&1; then
@@ -105,7 +105,7 @@ if command -v node >/dev/null 2>&1; then
   echo '# Shop' > "$F/AGENTS.md"
   expect_contains "or none"               "### Instructions
 - (nothing that is gone)" "$(bash "$PC" --target "$F" --skip-init)"
-fi
+else echo "  SKIP the facts for the handoff: node not found"; fi
 
 # ---- secrets scan + state hygiene (v0.15.0) ----
 SEC="$ROOT/secproj"; mkproj "$SEC"

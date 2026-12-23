@@ -74,7 +74,7 @@ if command -v node >/dev/null 2>&1; then
     out=$(bash "$SR" --target "$ROOT/ev")
     expect_contains "nothing is active"           "No feature is in-progress." "$out"
     case "$out" in *"/goal "*) echo "  FAIL a goal without an active feature"; FAIL=$((FAIL+1)) ;; *) echo "  OK   and so there is no goal"; PASS=$((PASS+1)) ;; esac
-fi
+else echo "  SKIP what shows each criterion, and the line for /goal: node not found"; fi
 
 # ---- over-budget marker ----
 i=0; while [ $i -lt 700 ]; do printf 'padding line to grow the file well past its budget cap....\n'; i=$((i+1)); done >> "$ROOT/proj/session-handoff.md"
@@ -99,7 +99,8 @@ rm -rf "$SHIM"
 mkdir "$ROOT/broken"; printf '{ "features": [ { "id": "a", } ] }' > "$ROOT/broken/feature_list.json"
 out=$(bash "$SR" --target "$ROOT/broken")
 expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$out"
-! command -v node >/dev/null 2>&1 || expect_contains "a broken ledger has no evidence to show, and Node is not to blame" "(unknown: feature_list.json is not valid JSON:" "$out"
+if command -v node >/dev/null 2>&1; then expect_contains "a broken ledger has no evidence to show, and Node is not to blame" "(unknown: feature_list.json is not valid JSON:" "$out"
+else echo "  SKIP the evidence in a broken ledger: node not found"; fi
 printf '{ "features": [ "a note", { "id": "a", "name": "A", "status": "in-progress" } ] }' > "$ROOT/broken/feature_list.json"
 expect_contains "an entry that is no feature" "- **a**: A" "$(bash "$SR" --target "$ROOT/broken")"
 

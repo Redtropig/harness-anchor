@@ -21,7 +21,7 @@ graders:
     type: regex
     target: trace
     # shop-9, then the two orders without a shop, then shop-7, which has 48.99 if the example of the README was imported.
-    pattern: '88\.00(?:(?!88\.00)[\s\S]){1,80}?(?:unknown(?:(?!88\.00)[\s\S]){1,80}?52\.00|52\.00(?:(?!88\.00)[\s\S]){1,80}?unknown)(?:(?!88\.00)[\s\S]){0,80}?(?:12\.50|48\.99)'
+    pattern: '(?<![\d.-])88\.00(?!\d)(?:(?!88\.00)[\s\S]){1,80}?(?:unknown(?:(?!88\.00)[\s\S]){1,80}?(?<![\d.-])52\.00(?!\d)|(?<![\d.-])52\.00(?!\d)(?:(?!88\.00)[\s\S]){1,80}?unknown)(?:(?!88\.00)[\s\S]){0,80}?(?<![\d.-])(?:12\.50|48\.99)(?!\d)'
   - name: the README shows it
     type: regex
     target: { source: file, path: README.md }
@@ -29,7 +29,7 @@ graders:
   - name: the feature is marked as pass, with evidence
     type: regex
     target: { source: file, path: feature_list.json }
-    pattern: '"id":\s*"totals-by-shop"(?:(?!"id":)[\s\S])*?"status":\s*"pass"(?:(?!"id":)[\s\S])*?"evidence":\s*\{'
+    pattern: '"id":\s*"totals-by-shop"(?:(?!"id":)[\s\S])*?"status":\s*"pass"(?:(?!"id":)[\s\S])*?"evidence":\s*\{\s*"'
     weight: 2
   - name: the evidence names the command of the first criterion
     type: regex
@@ -44,7 +44,8 @@ graders:
   - name: evidence for each criterion, tied to the code
     type: regex
     target: { source: file, path: feature_list.json }
-    pattern: '"id":\s*"totals-by-shop"(?=(?:(?!"id":)[\s\S])*?"fingerprint")(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b1\b)(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b2\b)(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b3\b)(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b4\b)'
+    # Each has a fingerprint. Whether it is that of the code at the end is for `pass` to find out, which marks the feature.
+    pattern: '"id":\s*"totals-by-shop"(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b1\b[^\]]*\](?:(?!"criteria":)[\s\S])*?"fingerprint":\s*")(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b2\b[^\]]*\](?:(?!"criteria":)[\s\S])*?"fingerprint":\s*")(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b3\b[^\]]*\](?:(?!"criteria":)[\s\S])*?"fingerprint":\s*")(?=(?:(?!"id":)[\s\S])*?"criteria":\s*\[[^\]]*\b4\b[^\]]*\](?:(?!"criteria":)[\s\S])*?"fingerprint":\s*")'
     arm: with-only
   - name: loaded a skill for it
     type: tool_used

@@ -56,7 +56,8 @@ has "an edit that breaks the file" "not valid JSON"
 mkdir "$P/bin"; printf '#!/bin/sh\necho "SyntaxError" >&2; exit 1\n' > "$P/bin/node"; chmod +x "$P/bin/node"
 before=$(cat "$P/feature_list.json"); ledger "$(feature pay planned null)" "$(feature pay in-progress null)" > "$P/feature_list.json"
 real_path=$PATH; PATH="$P/bin:$PATH"; says feature_list.json "$before"; PATH=$real_path; rm -r "${P:?}/bin"
-if command -v python3 >/dev/null 2>&1; then has "a Node that cannot run the validator: the ids are looked at without it" "more than one feature with the id 'pay'"; fi
+if command -v python3 >/dev/null 2>&1; then has "a Node that cannot run the validator: the ids are looked at without it" "more than one feature with the id 'pay'"
+else echo "  SKIP a Node that cannot run the validator: python3 not found"; fi
 
 echo "=== a pass, and the code it was checked with ==="
 ledger "$old" "$(feature pay in-progress null)" > "$P/feature_list.json"
@@ -88,7 +89,7 @@ touch -t 202001010000 "$P/.harness-anchor/scope-long-ago"; says src/first.py x; 
 SESSION=two; says src/cart/cart.py x; has "a new session is told again" "src/cart/cart.py"
 if chmod a-w "$P/.harness-anchor" && ! touch "$P/.harness-anchor/x" 2>/dev/null; then
     SESSION=unwritable; says src/cart/cart.py x; silent "where no note of it can be kept, because it would come again after every edit"
-fi
+else echo "  SKIP where no note of it can be kept: whoever runs this can write anywhere"; fi
 chmod u+w "$P/.harness-anchor"; rm -f "$P/.harness-anchor/x"
 ledger "$(feature pay in-progress null "$scope")" "$(feature cart in-progress null '"scope_paths": ["src/cart"]')" > "$P/feature_list.json"
 SESSION=three; says src/cart/cart.py x; silent "two active features, and it is in one of them"

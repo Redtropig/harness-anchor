@@ -96,7 +96,7 @@ for n in 2 3 40; do expect_not_contains "GR-$n is new, or the user's, or nobody 
 if command -v node >/dev/null 2>&1; then
   { rule 5 "just now ($(ago 178))"; rule 6 "($(ago 183))"; rule 7 "($(ago 400))"; } > "$A/golden-rules.md"; aged=$(bash "$GRC" --target "$A" | grep '^Older than')
   expect_not_contains "not quite half a year" "GR-5" "$aged"; expect_contains "a little more, and more than a year" "GR-6 ($(ago 183)), GR-7 (" "$aged"
-fi
+else echo "  SKIP the days around half a year: node not found"; fi
 expect_not_contains "nothing old, nothing to say" "Older than" "$(rule 2 "a new one ($recent)" > "$A/golden-rules.md"; bash "$GRC" --target "$A")"
 
 # ---- absent file ----

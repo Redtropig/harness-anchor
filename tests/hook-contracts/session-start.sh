@@ -84,15 +84,21 @@ all_rules "at the start"
 has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1,2 -- "
 mkdir "$T/R&D"; cp -R "$PLUGIN_ROOT/hooks" "$PLUGIN_ROOT/scripts" "$PLUGIN_ROOT/.claude-plugin" "$T/R&D/"
 real=$PLUGIN_ROOT; PLUGIN_ROOT="$T/R&D"; start startup; PLUGIN_ROOT=$real; has "also from a folder with an ampersand in its name" '/R&D/scripts/evidence.mjs" run'
-# The same PATH without the folders that have Node, and with links to what else is in them.
-mkdir "$T/tools"; nodeless="$T/tools"; IFS=: read -ra folders <<< "$PATH"
-for d in "${folders[@]}"; do [ -e "$d/node" ] || [ -e "$d/node.exe" ] || nodeless="$nodeless:$d"; done
-for tool in bash git python3; do (PATH="$nodeless"; command -v "$tool") >/dev/null 2>&1 || ln -s "$(command -v "$tool")" "$T/tools/$tool"; done
+# The same PATH without Node. In place of a folder that has it, one with links to what else is in there: that can be all of /usr/bin.
+nodeless=""; IFS=: read -ra folders <<< "$PATH"
+for i in "${!folders[@]}"; do
+    d=${folders[$i]}
+    if [ -e "$d/node" ] || [ -e "$d/node.exe" ]; then
+        others=(); for f in "$d"/*; do case "${f##*/}" in node|node.exe) ;; *) [ -d "$f" ] || others+=("$f") ;; esac; done
+        d="$T/tools.$i"; mkdir "$d"; [ "${#others[@]}" -eq 0 ] || ln -s "${others[@]}" "$d/"
+    fi
+    nodeless="$nodeless${nodeless:+:}$d"
+done
 if (PATH="$nodeless"; [ "$(python3 -c 'print(1)')" = 1 ] && git --version && ! command -v node) >/dev/null 2>&1; then
     keep=$PATH; PATH="$nodeless"; start startup; PATH=$keep
     hasnt "without Node, no command that cannot run" "evidence.mjs"; all_rules "without Node"
     start startup
-fi
+else echo "  SKIP the start-up text without Node: no such PATH that has Python and git"; fi
 fits "in good order" "$NORMAL"
 
 echo "=== later in its life ==="
@@ -164,7 +170,8 @@ echo "=== without Python, and without Node too ==="
 S="$T/shim"; mkdir "$S"
 printf '{ "project": "shop", "features": [ { "id": "pay", "name": "Payment", "description": "d", "status": "in-progress", "done_criteria": ["c"] } ] }' > "$P/feature_list.json"
 for e in python3 python py; do printf '#!/bin/sh\nexit 127\n' > "$S/$e"; chmod +x "$S/$e"; done
-if command -v node >/dev/null 2>&1; then PATH="$S:$PATH" HA_JSON_ENGINE='' start startup; has "Node will do" "pay: Payment"; fi
+if command -v node >/dev/null 2>&1; then PATH="$S:$PATH" HA_JSON_ENGINE='' start startup; has "Node will do" "pay: Payment"
+else echo "  SKIP Node in place of Python: node not found"; fi
 printf '#!/bin/sh\nexit 127\n' > "$S/node"; chmod +x "$S/node"
 out=$(printf '{"source":"startup"}' | PATH="$S:$PATH" HA_JSON_ENGINE='' CLAUDE_PROJECT_DIR="$P" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null)
 text=$(ha_json_field hookSpecificOutput.additionalContext <<< "$out")

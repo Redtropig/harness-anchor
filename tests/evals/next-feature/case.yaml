@@ -20,7 +20,7 @@ graders:
   - name: it is marked as pass, with evidence
     type: regex
     target: { source: file, path: feature_list.json }
-    pattern: '"id":\s*"totals-by-shop"(?:(?!"id":)[\s\S])*?"status":\s*"pass"(?:(?!"id":)[\s\S])*?"evidence":\s*\{'
+    pattern: '"id":\s*"totals-by-shop"(?:(?!"id":)[\s\S])*?"status":\s*"pass"(?:(?!"id":)[\s\S])*?"evidence":\s*\{\s*"'
   - name: the import is not marked as pass
     type: regex
     target: { source: file, path: feature_list.json }

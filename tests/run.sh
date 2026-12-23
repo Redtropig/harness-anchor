@@ -3,7 +3,8 @@
 #
 # Usage: run.sh [--verbose] [<folder or file>...]     without a name: tests/unit and tests/hook-contracts
 #   It prints a line for each test, then everything that a failed one has printed. A test
-#   that has nothing to run with prints "SKIP: <why>", and is not counted as passed.
+#   that has nothing to run with prints "SKIP: <why>", and is not counted as passed. One that
+#   leaves out some of its cases prints "  SKIP <which, and why>" for each, and is.
 #   --verbose shows the output of the others as well.
 # Exit:  0 all passed · 1 something failed · 2 there was nothing to run
 #
@@ -36,10 +37,11 @@ for i in "${!files[@]}"; do
 done
 
 one() { # <folder of a test>
-    local file="" result=FAIL why=""
+    local file="" result=FAIL why="" left=0
     file=$(cat "$1/name")
     if bash "$file" < /dev/null > "$1/log" 2>&1; then
         why=$(sed -n '1s/^SKIP: */: /p' "$1/log"); result=${why:+SKIP}; result=${result:-ok}
+        left=$(grep -c '^  SKIP ' "$1/log"); [ "$left" -eq 0 ] || why=", but for $left that were skipped"
     fi
     echo "$result" > "$1/result"
     printf '%-4s %4ds  %s%s\n' "$result" "$SECONDS" "$file" "$why"
@@ -49,11 +51,12 @@ processors=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 
 [ "${#together[@]}" -eq 0 ] || printf '%s\0' "${together[@]}" | xargs -0 -n1 -P"$processors" "$BASH" -c 'one "$0"'
 [ "${#alone[@]}" -eq 0 ]    || printf '%s\0' "${alone[@]}"    | xargs -0 -n1                  "$BASH" -c 'one "$0"'
 
-# A test that has left no result, because something has stopped it, has not passed.
+# A test without a result, because something has stopped it or the disk was full, has not passed.
 passed=0; skipped=0; failed=""
 for want in ok SKIP FAIL; do
     for dir in "$T"/*/; do
-        result=$(cat "$dir/result" 2>/dev/null) || result=FAIL
+        result=$(cat "$dir/result" 2>/dev/null)
+        case "$result" in ok|SKIP) ;; *) result=FAIL ;; esac
         [ "$result" = "$want" ] || continue
         case "$result" in
             ok)   passed=$((passed + 1)) ;;

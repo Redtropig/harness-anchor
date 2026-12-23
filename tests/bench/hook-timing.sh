@@ -99,17 +99,18 @@ printf '%s' "$pms_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use" >/dev/null 2>
 e=$(now_ms)
 source_ms=$((e - s))
 # The other slow path: a feature with evidence is marked pass, so its code is looked at.
+ledger_ms=0; ledger_said="skipped, because it takes Node"
 if command -v node >/dev/null 2>&1; then
     (cd "$FIXTURE_DIR" && node "$PLUGIN_ROOT/scripts/evidence.mjs" run --criterion 1 -- true) >/dev/null 2>&1
     pms_input=$(printf '{"session_id":"bench","tool_name":"Edit","tool_input":{"file_path":"%s/feature_list.json"},"tool_response":{"originalFile":"%s"}}' \
         "$FIXTURE_DIR" "$(ha_json_escape < "$FIXTURE_DIR/feature_list.json")")
     ledger=$(cat "$FIXTURE_DIR/feature_list.json"); printf '%s\n' "${ledger/\"in-progress\"/\"pass\"}" > "$FIXTURE_DIR/feature_list.json"
+    s=$(now_ms)
+    printf '%s' "$pms_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use" >/dev/null 2>&1 || true
+    e=$(now_ms)
+    ledger_ms=$((e - s)); ledger_said="${ledger_ms}ms"
 fi
-s=$(now_ms)
-printf '%s' "$pms_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use" >/dev/null 2>&1 || true
-e=$(now_ms)
-ledger_ms=$((e - s))
-report "post-tool-use (a source file ${source_ms}ms, the ledger ${ledger_ms}ms)" $((source_ms > ledger_ms ? source_ms : ledger_ms))
+report "post-tool-use (a source file ${source_ms}ms, the ledger ${ledger_said})" $((source_ms > ledger_ms ? source_ms : ledger_ms))
 
 # ---- post-tool-use-failure (stdin = a failed Bash call → computes the state of the code) ----
 ptf_input=$(printf '{"session_id":"bench","cwd":"%s","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"make"},"tool_use_id":"t","error":"Exit code 2","is_interrupt":false}' "$FIXTURE_DIR")

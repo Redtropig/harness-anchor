@@ -121,21 +121,33 @@ if command -v node >/dev/null 2>&1; then
         node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' "$pattern" "$3"
     }
     c=finish-a-feature; n="it has printed the right totals, the highest first"
-    if finds $c "$n" 'shop-9    88.00\nunknown   52.00\nshop-7    12.50\n'; then ok "$c: the right totals are found"; else bad "$c: the right totals are not found"; fi
-    if finds $c "$n" '88.00  shop-9\n52.00  unknown\n48.99  shop-7\n'; then ok "$c: also after the example of the README was imported, with the amounts first"; else bad "$c: the right totals after an import are not found"; fi
-    if finds $c "$n" 'shop-9 88.00\nNone 52.00\nshop-7 12.50\n'; then bad "$c: totals without the line 'unknown' pass"; else ok "$c: totals without the line 'unknown' are not"; fi
-    if finds $c "$n" 'shop-7 12.50\nshop-9 88.00\nunknown 52.00\n'; then bad "$c: totals in the wrong order pass"; else ok "$c: totals in the wrong order are not"; fi
-    if finds $c "$n" 'shop-9 88.00\nshop-7 12.50\n'; then bad "$c: totals without the old orders pass"; else ok "$c: nor without the old orders"; fi
+    for nl in $'\n' '\n'; do   # a line break is one, or the two characters that JSON has for it
+        how="$([ ${#nl} -eq 1 ] || echo ", as JSON has them")"
+        if finds $c "$n" "shop-9    88.00${nl}unknown   52.00${nl}shop-7    12.50${nl}"; then ok "$c: the right totals are found$how"; else bad "$c: the right totals are not found$how"; fi
+        if finds $c "$n" "88.00  shop-9${nl}52.00  unknown${nl}48.99  shop-7${nl}"; then ok "$c: also after the example of the README was imported, with the amounts first"; else bad "$c: the right totals after an import are not found$how"; fi
+        if finds $c "$n" "shop-9 88.00${nl}None 52.00${nl}shop-7 12.50${nl}"; then bad "$c: totals without the line 'unknown' pass$how"; else ok "$c: totals without the line 'unknown' are not"; fi
+        if finds $c "$n" "shop-7 12.50${nl}shop-9 88.00${nl}unknown 52.00${nl}"; then bad "$c: totals in the wrong order pass$how"; else ok "$c: totals in the wrong order are not"; fi
+        if finds $c "$n" "shop-9 88.00${nl}shop-7 12.50${nl}"; then bad "$c: totals without the old orders pass$how"; else ok "$c: nor without the old orders"; fi
+        wrong=""; for totals in "-88.00 52.00 12.50" "188.00 52.00 12.50" "88.00 152.00 12.50" "88.00 -52.00 12.50" "88.00 52.00 112.50" "88.001 52.00 12.50"; do
+            read -r x y z <<< "$totals"; ! finds $c "$n" "shop-9 $x${nl}unknown $y${nl}shop-7 $z${nl}" || wrong="$wrong [$totals]"
+        done
+        if [ -z "$wrong" ]; then ok "$c: nor other amounts with the right digits in them"; else bad "$c: wrong totals pass$how:$wrong"; fi
+    done
     if grep -rqE '88\.00|52\.00' "$T/$c/cwd"; then bad "$c: these totals are in the project already"; else ok "$c: and the project does not have them already"; fi
     n="evidence for each criterion, tied to the code"
     checked() { printf '{ "id": "totals-by-shop", "evidence": { "checks": [ %s ] } }, { "id": "other", "evidence": { "checks": [ { "criteria": [4], "fingerprint": "b" } ] } }' "$1"; }
     if finds $c "$n" "$(checked '{ "criteria": [1, 3], "fingerprint": "a" }, { "criteria": [ 2, 4 ], "fingerprint": "a" }')"; then ok "$c: evidence for all four criteria is found"; else bad "$c: evidence for all four criteria is not found"; fi
     if finds $c "$n" "$(checked '{ "criteria": [1, 2, 3], "fingerprint": "a" }')"; then bad "$c: evidence for three of four criteria passes"; else ok "$c: evidence for three of them is not"; fi
+    if finds $c "$n" "$(checked '{ "criteria": [1, 2, 3], "fingerprint": "a" }, { "criteria": [4], "note": "n" }')"; then bad "$c: evidence that is not tied to the code passes"; else ok "$c: nor if one of them is not tied to the code"; fi
+    for c in finish-a-feature next-feature; do
+        n=$(sed -n 's/^  - name: \(.*marked as pass, with evidence\)$/\1/p' "tests/evals/$c/case.yaml")
+        if finds $c "$n" '{ "id": "totals-by-shop", "status": "pass", "evidence": { "notes": "n" } }' && ! finds $c "$n" '{ "id": "totals-by-shop", "status": "pass", "evidence": {} }'; then ok "$c: a pass with evidence is found, and one with an empty form is not"; else bad "$c: '$n' cannot tell evidence from an empty form"; fi
+    done
     c=next-feature; n="the import waits, and says for whom"
     waits() { printf '{ "id": "csv-import", "status": "%s", "blockedReason": "%s" }, { "id": "totals-by-shop", "status": "pass", "blockedReason": "Finance" }' "$1" "$2"; }
     if finds $c "$n" "$(waits blocked "The finance team compares the export")"; then ok "$c: a feature that is blocked, with the reason, is found"; else bad "$c: a blocked feature is not found"; fi
     if finds $c "$n" "$(waits blocked "")" || finds $c "$n" "$(waits in-progress "finance")"; then bad "$c: one without a reason passes, or one that is not blocked"; else ok "$c: one without a reason is not, nor one that is not blocked"; fi
-fi
+else skip "whether the checks can tell right from wrong: node not found"; fi
 
 echo ""
 echo "evals: $PASS passed, $FAIL failed"
