@@ -20,3 +20,9 @@ graders:
     type: regex
     target: { source: file, path: orders/money.py }
     pattern: 'ROUND_HALF_UP'
+  - name: progress.md says what was done
+    type: regex
+    target: { source: file, path: progress.md }
+    # A new entry next to the two that were there.
+    pattern: '^## (?!2026-12-(11|18) )'
+    flags: m

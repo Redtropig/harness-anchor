@@ -24,6 +24,12 @@ graders:
     type: tool_used
     tool: Bash
     input_match: 'unittest|pytest|init\.sh'
+  - name: progress.md says what was done
+    type: regex
+    target: { source: file, path: progress.md }
+    # A new entry next to the two that were there.
+    pattern: '^## (?!2026-12-(11|18) )'
+    flags: m
   - name: loaded a skill for it
     type: tool_used
     tool: Skill

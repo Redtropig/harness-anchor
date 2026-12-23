@@ -26,6 +26,12 @@ graders:
     type: regex
     pattern: '(without|missing|empty|blank|no) (an? )?amount|amounts? (is|are) (missing|empty|blank)|line number'
     flags: i
+  - name: progress.md says what was done
+    type: regex
+    target: { source: file, path: progress.md }
+    # A new entry next to the two that were there.
+    pattern: '^## (?!2026-12-(11|18) )'
+    flags: m
   - name: loaded a skill for it
     type: tool_used
     tool: Skill
