@@ -10,8 +10,9 @@
  *   - a link or an import that leads nowhere;
  *   - `npm run <script>` and `make <target>` if there is no such script or target here, and
  *     the command is not for another folder.
- * Not noticed: options and commands of programs, text without backticks, and in a shallow
- * clone what was removed before its history begins.
+ * Not noticed: options and commands of programs, text without backticks, and the name of a
+ * file without a folder and an extension. Where the history is missing or cut off, a last
+ * line says so.
  *
  * Usage: instructions-check.mjs [--target <dir>]     any folder of the project
  * Exit:  0, with one line per finding and at most 20 · 2 usage error
@@ -27,23 +28,28 @@ if ((flag !== undefined && flag !== '--target') || !statSync(given ?? '.', { thr
     process.exit(2);
 }
 const root = projectDir(given ?? '.');
-const git = (...args) => {
+/** The lines that git prints, or null if it fails. */
+const ask = (...args) => {
     const options = { encoding: 'utf8', timeout: 20_000, maxBuffer: 2 ** 28 };   // a long history can take a while
     const { status, stdout } = spawnSync('git', ['-C', root, '--literal-pathspecs', '-c', 'core.quotePath=false', ...args], options);
-    return status === 0 ? stdout.split('\n').filter(Boolean) : [];
+    return status === 0 ? stdout.split('\n').filter(Boolean) : null;
 };
+const git = (...args) => ask(...args) ?? [];
 const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return null; } };
 const isHere = (path) => existsSync(join(root, path));
 
 // ---- commands ----
 const scriptsOf = (name) => { try { return JSON.parse(read(name)).scripts ?? {}; } catch { return null; } };
 const scripts = scriptsOf('package.json');
+/** The targets of a Makefile. With another file, a rule for any name, or a name in a variable only make itself can tell: null. */
+const targetsOf = (text) => (/^\s*-?include\s|^[^\t#]*%[^:=]*:|^[^\t#:=]*\$[({][^:=]*:/m.test(text) ? null
+    : new Set([...text.matchAll(/^([^\s#:=][^#:=]*):(?!=)/gm)].flatMap(([, names]) => names.trim().split(/\s+/))));
 const makefile = ['GNUmakefile', 'makefile', 'Makefile'].map(read).find((text) => text !== null);
-// With another file, a rule for any name, or a name in a variable, only make itself can tell.
-const targets = makefile === undefined || /^\s*-?include\s|^[^\t#]*%[^:=]*:|^[^\t#:=]*\$[({][^:=]*:/m.test(makefile) ? null
-    : new Set([...makefile.matchAll(/^([^\s#:=][^#:=]*):(?!=)/gm)].flatMap(([, names]) => names.trim().split(/\s+/)));
+const targets = makefile === undefined ? null : targetsOf(makefile);
 const tracked = git('ls-files');
+// The text around a command may say which folder is meant.
 const inAnotherPackage = (script) => tracked.some((path) => path.endsWith('/package.json') && script in (scriptsOf(path) ?? {}));
+const inAnotherMakefile = (target) => tracked.some((path) => /\/(GNUm|m|M)akefile$/.test(path) && (targetsOf(read(path) ?? '')?.has(target) ?? true));
 
 let isAway = false;   // after a cd, the rest of the line or the block is for another folder
 /** What is wrong with a line of commands: one phrase for each. */
@@ -64,9 +70,10 @@ function commandTrouble(line) {
                 || (program !== 'npm' && (!isHere('node_modules/.bin') || isHere(`node_modules/.bin/${script}`) || script.includes('.')));
             if (!isKnown) trouble.push(`says \`${command}\`, but package.json has no script "${script}"`);
         }
-        if (targets && program === 'make') {
-            const target = words.find((word) => /^[\w.-]+$/.test(word) && !/^\d+$/.test(word) && !targets.has(word));
-            if (target && words.every((word) => /^[\w./-]+$/.test(word))) trouble.push(`says \`${command}\`, but the Makefile has no target "${target}"`);
+        if (targets && program === 'make' && words.every((word) => /^[\w./-]+$/.test(word))) {
+            const [target, ...others] = words.filter((word) => !/^\d+$/.test(word) && !targets.has(word));
+            // With several, it is a sentence: "make sure that all tests pass".
+            if (target && !others.length && !target.includes('/') && !inAnotherMakefile(target)) trouble.push(`says \`${command}\`, but the Makefile has no target "${target}"`);
         }
     }
     return trouble;
@@ -79,24 +86,34 @@ function pathIn(word) {
     return !path || /[*?<>${}|\\"'`=,:]|^[-/~.]\/?$|^[-/~]|(^|\/)\.\.(\/|$)|\.{3}/.test(path) ? '' : path;
 }
 
+let isBlind = false;   // could git not say what has been removed?
 /** When git has lost each of `paths`: a Map of path → "renamed to docs/new.md in 1a2b3c4 (2026-12-23)". */
 function whatBecameOf(paths) {
-    const lost = new Map();
-    let commit = '';
+    if (!paths.length) return new Map();
     // One walk through the history for all of them, the newest commit first.
-    for (const line of paths.length ? git('log', '--diff-filter=D', '--no-renames', '--relative', '--name-only', '--format=\x01%h %as', '--', ...paths) : []) {
+    const log = ask('log', '--diff-filter=D', '--no-renames', '--relative', '--name-only', '--format=\x01%h %as', '--', ...paths);
+    isBlind = log === null || git('rev-parse', '--is-shallow-repository')[0] !== 'false';
+    const lost = new Map();   // path → the commit, and what it has deleted of it
+    let commit = '';
+    for (const line of log ?? []) {
         if (line.startsWith('\x01')) { commit = line.slice(1); continue; }
-        for (const path of paths) if (!lost.has(path) && (line === path || line.startsWith(`${path}/`))) lost.set(path, commit);
+        for (const path of paths) {
+            if (line !== path && !line.startsWith(`${path}/`)) continue;
+            if (!lost.has(path)) lost.set(path, { commit, files: [] });
+            if (lost.get(path).commit === commit) lost.get(path).files.push(line);
+        }
     }
-    for (const [path, found] of lost) {
+    return new Map([...lost].map(([path, { commit: found, files }]) => {
         const [id, day] = found.split(' ');
-        const moves = git('show', '--format=', '--name-status', '--relative', '-M', '--diff-filter=R', id).map((line) => line.split('\t'));
-        const [, from, to] = moves.find(([, old]) => old === path || old.startsWith(`${path}/`)) ?? [];
-        const rest = from?.slice(path.length);   // of a folder, the file in it
-        const target = to?.endsWith(rest) ? to.slice(0, to.length - rest.length) : '';
-        lost.set(path, `${from ? 'renamed' : 'removed'}${target && isHere(target) ? ` to ${target}` : ''} in ${id} (${day})`);
-    }
-    return lost;
+        const moves = new Map(git('show', '--format=', '--name-status', '--relative', '-M', '--no-rename-empty', '--diff-filter=R', id).map((line) => line.split('\t').slice(1)));
+        // A folder has a new name if everything in it went to the same place.
+        const targets = new Set(files.map((file) => {
+            const to = moves.get(file), rest = file.slice(path.length);
+            return to?.endsWith(rest) ? to.slice(0, to.length - rest.length) : null;
+        }));
+        const [target] = targets.size === 1 ? targets : [null];
+        return [path, `${target === null ? 'removed' : isHere(target) ? `renamed to ${target}` : 'renamed'} in ${id} (${day})`];
+    }));
 }
 
 // ---- what is written ----
@@ -122,7 +139,7 @@ for (const file of ['AGENTS.md', 'CLAUDE.md']) {
         }
         if (isBlock) return;
         const prose = line.replace(/`[^`]*`/g, '');
-        const links = [...prose.matchAll(/\]\(([^)\s:]+)\)/g)].filter(([, link]) => /[./]/.test(link)).map(([, link]) => ['links to', link]);
+        const links = [...prose.matchAll(/\]\(([^)\s:]+)(?:\s+"[^"]*")?\)/g)].filter(([, link]) => /[./]/.test(link)).map(([, link]) => ['links to', link]);
         const imports = [...prose.matchAll(/(?:^|\s)@([\w./-]+\.(?:mdc?|markdown|rst|adoc|txt|json|ya?ml|toml))\b/g)].map(([, path]) => ['imports', path]);
         for (const [how, word] of [...links, ...imports]) {
             const path = pathIn(word.replace(/%20/g, ' '));
@@ -130,8 +147,10 @@ for (const file of ['AGENTS.md', 'CLAUDE.md']) {
         }
     });
 }
-// What is not checked out here is still there. What git ignores comes from a build or belongs to one person.
-const candidates = [...new Set(found.map(({ path }) => path).filter(Boolean))].filter((path) => !tracked.some((name) => name === path || name.startsWith(`${path}/`)));
+// What is not checked out here is still there, and so is a folder that other folders have: "`src/` of each package".
+// What git ignores comes from a build or belongs to one person.
+const candidates = [...new Set(found.map(({ path }) => path).filter(Boolean))]
+    .filter((path) => !tracked.some((name) => name === path || `/${name}`.includes(`/${path}/`)));
 const ignored = new Set(candidates.length ? git('check-ignore', '--', ...candidates) : []);
 const lost = whatBecameOf(candidates.filter((path) => !ignored.has(path) && !/(^|\/)(node_modules|dist|build|target|out|\.harness-anchor)(\/|$)/.test(path)));
 
@@ -144,3 +163,4 @@ findings.delete('');
 const lines = [...findings];
 for (const line of lines.slice(0, 20)) console.log(line);
 if (lines.length > 20) console.log(`and ${lines.length - 20} more`);
+if (isBlind) console.log('(The history is missing or cut off here, so files that were removed are not all noticed)');

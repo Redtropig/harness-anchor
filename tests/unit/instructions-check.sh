@@ -37,6 +37,9 @@ manual '# Shop' '' 'Run `bash scripts/old-lint.sh src` first.'
 has "a script that was removed, with file and line" "AGENTS.md:3 names scripts/old-lint.sh"; has "since when" "removed in $removed"
 manual 'See `docs/setup.md`.';                     has "a page that was renamed, with its new name" "docs/install.md"
 manual 'Old pages: `legacy/`';                     has "a folder that was renamed" "names legacy, renamed to archive"
+mkdir "$P/oldpkg"; : > "$P/oldpkg/__init__.py"; for f in x y z; do echo "some code of $f that is only here" > "$P/oldpkg/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm oldpkg
+git -C "$P" mv oldpkg/x.py src/x.py; git -C "$P" rm -qr oldpkg; mkdir "$P/billing"; : > "$P/billing/__init__.py"; git -C "$P" add -A; git -C "$P" commit -qm "one file of it is left"
+manual 'Old code: `oldpkg/`';                      has "a folder that was removed, but for one file" "names oldpkg, removed in"
 manual 'See `docs/one.md`.';                       has "a page that was renamed twice" "docs/one.md, renamed in"; hasnt "without a name that is gone as well" "docs/two.md"
 manual '- Test: `npm run lint`';                   has "a script that package.json lacks" 'package.json has no script "lint"'
 manual '- Check: `make lint`';                     has "a target that the Makefile lacks" 'the Makefile has no target "lint"'
@@ -45,6 +48,7 @@ manual '`npm run --silent lint -- --fix`';         has "a script behind an optio
 manual '`make build && make gone`';                has "a second target" 'no target "gone"'
 manual '`make -j 4 build gone`';                   has "a target behind another one" 'no target "gone"'
 manual '@docs/style.md' '@golden-rules.md';        has "an import that loads nothing" "AGENTS.md:1 imports docs/style.md, which is not there"; has "also without a folder" "AGENTS.md:2 imports golden-rules.md"
+manual '[the plan](docs/gone.md "The plan")';      has "a link with a title" "links to docs/gone.md"
 manual '[the plan](PLAN.md#next) and [a page](docs/setup.md)'; has "a link that leads nowhere" "links to PLAN.md, which is not there"; has "or led somewhere once" "links to docs/setup.md, renamed to docs/install.md"
 manual '```bash' 'npm run deploy   # to staging' '```'; has "a line of a code block" '"deploy"'
 printf 'Use `scripts/old-lint.sh`.\n' > "$P/CLAUDE.md"; echo '# Shop' > "$P/AGENTS.md"; says; has "CLAUDE.md as well" "CLAUDE.md:1"; rm "$P/CLAUDE.md"
@@ -64,6 +68,9 @@ mkdir -p "$P/node_modules/.bin"; echo x > "$P/node_modules/.bin/eslint"; says; h
 manual '```bash' 'cd web' 'npm run dev' 'make dev' '```'; quiet "commands after a cd, until the end of the block"
 manual '```bash' 'cd web' '```' '`npm run dev`'; has "and not any longer" 'no script "dev"'
 echo '{ "scripts": { "storybook": "x" } }' > "$P/web/package.json"; git -C "$P" add web/package.json; manual 'In `web/`: `npm run storybook`'; quiet "a script that another package has"; git -C "$P" rm -qf --cached web/package.json; rm "$P/web/package.json"
+mkdir "$P/firmware"; printf 'flash:\n\techo x\n' > "$P/firmware/Makefile"; git -C "$P" add firmware; manual 'In `firmware/`: `make flash`'; quiet "a target that another Makefile has"; git -C "$P" rm -qrf --cached firmware; rm -r "$P/firmware"
+manual '```' 'make sure that all tests pass' '```'; quiet "a sentence in a block"
+mkdir -p "$P/web/legacy"; echo x > "$P/web/legacy/a.txt"; git -C "$P" add web/legacy; manual 'Old pages go to `legacy/`.'; quiet "a folder that is somewhere else now, under the same name"; git -C "$P" rm -qrf --cached web/legacy; rm -r "$P/web/legacy"
 manual '`make -f build.mk release`, `make -j4 build`, `make -j 4 build`'; quiet "options of make"
 manual '`cd web && npm run dev`, `npm --prefix web run dev`, `make -C web dev`, `pnpm --filter web run dev`'; quiet "commands for another folder"
 manual 'ask ann@example.com about @people and `user.name`, version `1.2.3`, `e.g.`, `Object.keys`, `foo.bar()`'; quiet "dots and ats"
@@ -77,9 +84,10 @@ manual 'Run `scripts/old-lint.sh`.'; says "$P/web/deep"; has "from any folder of
 echo old > "$P/web/old.md"; git -C "$P" add -A; git -C "$P" commit -qm old; git -C "$P" mv web/old.md web/new.md; git -C "$P" commit -qm new
 echo '{ "features": [] }' > "$P/web/feature_list.json"; echo 'See `old.md`, `../scripts/old-lint.sh`.' > "$P/web/AGENTS.md"; says "$P/web"
 has   "in a project below the top of its repository" "names old.md, renamed to new.md"; rm "$P/web/feature_list.json" "$P/web/AGENTS.md"
-git clone -q --depth 1 "file://$P" "$T/shallow"; echo 'See `docs/setup.md`.' > "$T/shallow/AGENTS.md"; says "$T/shallow"; quiet "a clone without the history, where nobody can tell"
+git clone -q --depth 1 "file://$P" "$T/shallow"; echo 'See `docs/setup.md`.' > "$T/shallow/AGENTS.md"; says "$T/shallow"; hasnt "a clone without the history, where nobody can tell" "docs/setup.md"; has "and it says so" "history"
+echo 'See `docs/install.md`.' > "$T/shallow/AGENTS.md"; says "$T/shallow"; quiet "but not if everything is there"
 git clone -q "$P" "$T/sparse"; if git -C "$T/sparse" sparse-checkout set scripts 2>/dev/null; then echo 'See `docs/install.md`.' > "$T/sparse/AGENTS.md"; says "$T/sparse"; quiet "a file that is not checked out here"; fi
-mkdir "$T/plain"; printf 'Run `scripts/x.sh`.\n\n[setup](SETUP.md)\n' > "$T/plain/AGENTS.md"; mkdir "$T/plain/scripts"; says "$T/plain"; has "without git there is no history, but still a link" "SETUP.md"; hasnt "and nothing else" "x.sh"
+mkdir "$T/plain"; printf 'Run `scripts/x.sh`.\n\n[setup](SETUP.md)\n' > "$T/plain/AGENTS.md"; mkdir "$T/plain/scripts"; says "$T/plain"; has "without git there is no history, but still a link" "SETUP.md"; hasnt "and nothing else" "x.sh"; has "and it says why" "history"
 seq 1 60 | sed 's/.*/[page](docs\/none&.md)/' > "$P/AGENTS.md"; says
 if [ "$(grep -c 'links to' <<< "$out")" -le 20 ]; then ok "never more than 20 lines"; else bad "$(grep -c 'links to' <<< "$out") lines"; fi; has "and it says how many there are" "40 more"
 node "$CHECK" --target "$T/no/such/place" >/dev/null 2>&1; rc=$?; if [ "$rc" -eq 2 ]; then ok "a folder that is not there: exit 2"; else bad "a folder that is not there: exit $rc"; fi
