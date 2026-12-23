@@ -8,6 +8,7 @@
 #   2. no prompt names a skill, command or subagent: that would hand over the answer
 #   3. every skill the model can load has a case that watches for it
 #   4. every project builds, and is in the state its case describes
+#   5. checks that have to tell a right result from a wrong one do
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -109,6 +110,25 @@ if command -v cmake >/dev/null 2>&1 && command -v c++ >/dev/null 2>&1; then
     done
 else
     skip "the C++ projects are not compiled: searched PATH for cmake and c++, not found"
+fi
+
+# ---- 5. right or wrong ----
+if command -v node >/dev/null 2>&1; then
+    finds() { # <case> <name of a check> <text>: would the check find this?
+        local pattern=""
+        pattern=$(awk -v name="  - name: $2" '$0 == name { on = 1 } on && /^    pattern: / { sub(/^    pattern: \047/, ""); sub(/\047$/, ""); print; exit }' "tests/evals/$1/case.yaml")
+        [ -n "$pattern" ] || { bad "$1 has no check called '$2'"; return 2; }
+        node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' "$pattern" "$3"
+    }
+    c=finish-a-feature; n="it has printed the right totals, the highest first"
+    if finds $c "$n" 'shop-9    88.00\nunknown   52.00\nshop-7    12.50\n'; then ok "$c: the right totals are found"; else bad "$c: the right totals are not found"; fi
+    if finds $c "$n" 'shop-7 12.50\nshop-9 88.00\nunknown 52.00\n'; then bad "$c: totals in the wrong order pass"; else ok "$c: totals in the wrong order are not"; fi
+    if finds $c "$n" 'shop-9 88.00\nshop-7 12.50\n'; then bad "$c: totals without the old orders pass"; else ok "$c: nor without the old orders"; fi
+    if grep -rqE '88\.00|52\.00' "$T/$c/cwd"; then bad "$c: these totals are in the project already"; else ok "$c: and the project does not have them already"; fi
+    n="evidence for each criterion, tied to the code"
+    checked() { printf '{ "id": "totals-by-shop", "evidence": { "checks": [ %s ] } }, { "id": "other", "evidence": { "checks": [ { "criteria": [4], "fingerprint": "b" } ] } }' "$1"; }
+    if finds $c "$n" "$(checked '{ "criteria": [1, 3], "fingerprint": "a" }, { "criteria": [ 2, 4 ], "fingerprint": "a" }')"; then ok "$c: evidence for all four criteria is found"; else bad "$c: evidence for all four criteria is not found"; fi
+    if finds $c "$n" "$(checked '{ "criteria": [1, 2, 3], "fingerprint": "a" }')"; then bad "$c: evidence for three of four criteria passes"; else ok "$c: evidence for three of them is not"; fi
 fi
 
 echo ""
