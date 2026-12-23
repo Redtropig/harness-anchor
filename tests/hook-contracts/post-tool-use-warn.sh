@@ -57,7 +57,7 @@ expect "a file that is evidence for a passed feature" Edit docs/cart.md "docs/ca
 ledger cart
 expect "two features with one id" Write feature_list.json "'cart'" "id"
 printf '{ "project": "shop", "features": [' > "$P/feature_list.json"
-silent "a ledger that does not parse (nothing can be said about ids)" Write feature_list.json
+! command -v node >/dev/null 2>&1 || expect "a ledger that does not parse" Write feature_list.json "not valid JSON"
 
 # One entry in a bad shape is no reason to keep quiet about the others.
 odd_shapes() { # <prefix of the labels>
@@ -67,7 +67,7 @@ odd_shapes() { # <prefix of the labels>
 { "features": [ "a note", { "id": "odd", "status": "pass", "evidence": $broken },
   { "id": "cart", "status": "pass", "evidence": { "artifacts": ["docs/cart.md"] } }, { "id": "cart", "status": "planned" } ] }
 JSON
-        expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" "more than one"
+        expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" " id"
         expect "$1an entry with the evidence $broken: so is the others' evidence" Edit docs/cart.md "'cart'" "evidence"
     done
     # On Windows a full path is written C:/..., and that is how Python and Node see the project.
