@@ -14,7 +14,7 @@
 #     regions gated by HA_OS — see step 7)
 #
 # Hard constraints:
-#   - Token budget ≤ 3000 (~ 12000 chars). Skill body truncated to fit.
+#   - At most MAX_CHARS characters (step 8). The file index gives way first.
 #   - Defensive: every sub-check fails silently, never aborts the hook.
 #   - sub-commands wall-clocked to 3s where possible.
 #   - Total watchdog: 5s cap (R1). On timeout, emit nothing, exit 0 (warn-only).
@@ -42,7 +42,7 @@ SKILL_FILE="${PLUGIN_ROOT}/skills/using-harness-anchor/SKILL.md"
 # normalization. Missing lib = broken install → silent no-op (warn-only).
 # shellcheck disable=SC1091
 . "${PLUGIN_ROOT}/scripts/lib/portable.sh" 2>/dev/null || exit 0
-ha_platform_init
+ha_platform_init hook
 # Pre-warm engine detection ONCE in the parent shell so the exported
 # HA_JSON_ENGINE is inherited by every $(...) command-substitution below —
 # otherwise each ha_json_* call re-probes the engine in its own subshell,
@@ -86,7 +86,7 @@ main() {
         # parses clean with no in-progress entry — identical wording to the old python.
         af=$(ha_flist_active "$flist")
         [ -n "$af" ] || af="(needs python3 or node)"
-        active_feature="$af"
+        active_feature=$(ha_cut "$af" 200)
     fi
 
     # ---- 2. Project type via cpp-detect.sh ----
@@ -208,6 +208,7 @@ main() {
     handoff_file="$PROJECT_DIR/session-handoff.md"
     if [ -f "$handoff_file" ]; then
         handoff_head=$(head -n 10 "$handoff_file" 2>/dev/null || true)
+        handoff_head="${handoff_head:0:600}"   # the user's text must not push out the rules
     fi
 
     # ---- 5. Assemble banner ----
@@ -332,9 +333,15 @@ Last session handoff: (no session-handoff.md — run /harness-anchor:anchor or /
         skill_content="(using-harness-anchor SKILL.md missing — plugin install incomplete)"
     fi
 
-    # ---- 8. Combine + token budget hard cap (≤ ~3000 tokens ≈ 12000 chars) ----
-    # Priority: banner (always full) → skill body → TOC (adaptive; dropped first).
-    MAX_CHARS=12000
+    # ---- 8. Combine, below the limit of what Claude Code passes on ----
+    # A hook's additionalContext reaches the model whole up to 10,000 characters. One
+    # more, and the model gets a file path and a 2,000-character preview instead
+    # (https://code.claude.com/docs/en/hooks#json-output), so going over loses nearly
+    # everything. The other 500 cover a difference in counting: an emoji is one
+    # character to bash and two to Claude Code.
+    # Order: banner, meta-skill, file index. The index is what may shrink or drop out,
+    # and what is last is also what a cut-off would take.
+    MAX_CHARS=9500
     banner_len=${#banner}
     skill_len=${#skill_content}
 
@@ -395,11 +402,13 @@ ${truncated_files}
         fi
     fi
 
-    combined="${banner}${toc_block}${skill_content}"
+    combined="${banner}${skill_content}${toc_block:+
+
+${toc_block}}"
 
     # Normalize to LF: SKILL.md / PROJECT-TOC.md may check out CRLF on Windows
     # (they are not eol=lf-pinned), and each stray \r both wastes injection budget
-    # (invariant #2 — the at-scale count blew past 12000 on Windows purely on \r)
+    # (invariant #2 — the at-scale count blew past the cap on Windows purely on \r)
     # and is noise to the model. Strip so count + payload are platform-independent.
     combined="${combined//$'\r'/}"
 
@@ -409,12 +418,12 @@ ${truncated_files}
 
 <truncated — see ${SKILL_FILE} for full content>"
         marker_len=${#marker}
-        skill_budget=$((MAX_CHARS - banner_len - ${#toc_block} - marker_len))
+        skill_budget=$((MAX_CHARS - banner_len - marker_len))
         if [ "$skill_budget" -gt 0 ]; then
-            combined="${banner}${toc_block}${skill_content:0:$skill_budget}${marker}"
+            combined="${banner}$(ha_cut "$skill_content" "$skill_budget")${marker}"
         else
-            # Worst-case: even banner+TOC alone exceeds cap. Emit raw cap.
-            combined="${combined:0:$MAX_CHARS}"
+            # Worst-case: even the banner alone exceeds the cap. Emit raw cap.
+            combined=$(ha_cut "$combined" "$MAX_CHARS")
         fi
     fi
 

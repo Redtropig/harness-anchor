@@ -59,7 +59,7 @@ elapsed time, and running them in parallel can fail a correct hook.
 
 - A hook that blocks. Every hook is warn-only.
 - An MCP server or a package dependency.
-- A SessionStart injection over 12,000 characters.
+- A SessionStart injection over 9,500 characters.
 - A claim that something passes, or is missing, with no evidence behind it.
 
 The reasons are in the design invariants in [CLAUDE.md](../CLAUDE.md) and in

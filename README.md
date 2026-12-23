@@ -214,8 +214,8 @@ watchdog.
 - **It never refactors on its own.** `/gc` reports drift and stops there.
 - **It makes no network calls and installs nothing.** The hooks and scripts are
   bash, plus a few Node scripts that use only built-in modules.
-- **Its context cost is bounded.** SessionStart injects at most 12,000
-  characters, about 3,000 tokens. The listing of skills, subagents and commands
+- **Its context cost is bounded.** SessionStart injects at most 9,500
+  characters, about 2,400 tokens. The listing of skills, subagents and commands
   adds roughly 1,600 more to each session; `claude plugin details harness-anchor`
   prints the current estimate.
 

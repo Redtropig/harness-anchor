@@ -77,17 +77,22 @@ turn the contract into unverifiable moralising.
 
 ## Progressive disclosure
 
-SessionStart injects ≤ 3000 tokens (banner + an adaptive `PROJECT-TOC` view — the
-directory map, or the full file list on a small repo — + the meta-skill, injected
-slimmed: frontmatter stripped; cpp-only sections gated by cpp-detect;
-`os-<name>` sections gated by the runtime platform, HA_OS). Deeper references
-live in skill subfolders — including per-platform `platform/<os>.md` sidecars —
-loaded on demand.
+SessionStart injects at most 9,500 characters, about 2,400 tokens: the banner, the
+meta-skill (slimmed: frontmatter stripped, cpp-only sections gated by cpp-detect,
+`os-<name>` sections gated by the runtime platform, HA_OS), then an adaptive
+`PROJECT-TOC` view — the directory map, or the full file list on a small repo.
+Deeper references live in skill subfolders — including per-platform
+`platform/<os>.md` sidecars — loaded on demand.
 
-The budget is a hard constraint rather than a target because the cost is paid on
-*every* conversation, including the ones that never touch a C/C++ file or need a
-platform sidecar. Headroom belongs to the project-specific table of contents and
-handoff, not to a fatter generic body.
+The number is not a preference. Claude Code passes a hook's text to the model whole
+only up to 10,000 characters; beyond that the model gets a file path and a
+2,000-character preview. Until v0.18.2 the cap here was 12,000, so a repository with
+50 to 70 indexed files, or with a few hundred directories, lost the rules. That is
+also why the file index comes last: it is the part that can shrink.
+
+The cost is also paid on *every* conversation, including the ones that never touch a
+C/C++ file or need a platform sidecar. Headroom belongs to the project-specific
+table of contents and handoff, not to a fatter generic body.
 
 ## docs-lookup is the canonical procedure
 

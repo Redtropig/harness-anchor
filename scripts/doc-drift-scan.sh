@@ -250,7 +250,7 @@ HARD_CAP=2000
 # Output caps. HARD_CAP bounds the SYMBOL set; nothing bounded the CANDIDATE
 # ROWS, and rows are what the consumer actually pays for: this repository's own
 # v0.16.0..v0.17.0 range emitted 4765 rows / 759 KB from 54 symbols. The
-# The 3000-token SessionStart budget invariant sets this repo's scale for what
+# The 9,500-character SessionStart cap sets this repo's scale for what
 # injected context may cost; 759 KB from one sensor is not in that world at all.
 # And wherever the consuming tool's output limit falls, a payload this size is
 # past it — so the list drift-analyst adjudicated was already being cut, by the

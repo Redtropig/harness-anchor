@@ -7,7 +7,7 @@ Use this format in `context-budget.md` (scaffolded by `/harness-anchor:anchor`) 
 | Block | Source | Tier | Budget | Current | Status |
 |---|---|---|---|---|---|
 | superpowers system context | superpowers SessionStart | 1 | ~1500 t | — | always on; its own budget, **outside** the harness-anchor cap below |
-| harness-anchor injection (= the three parts below) | this plugin SessionStart | 1 | **≤3000 t (12000-char hard cap); measured at v0.10.0: generic ≈1160 t / C/C++ ≈1580 t** | — | headroom is deliberate — it belongs to the TOC block |
+| harness-anchor injection (= the three parts below) | this plugin SessionStart | 1 | **≤2400 t (9500-char hard cap); measured at v0.18.2: generic ≈1250 t / C/C++ ≈1630 t** | — | headroom is deliberate — it belongs to the TOC block |
 | ├ state banner | `<harness-anchor-state>` block | 1 | ~150 t | — | active feature, project type, TOC freshness, golden-rules count, state-budget sentinel, handoff head (10 lines) |
 | ├ TOC view | `<project-toc>` adaptive block | 1 | leftover-sized (~1700 t available on a generic project) | — | full `## Files` → `## Directory map` → top-level dirs, as budget allows |
 | └ meta-skill body | using-harness-anchor SKILL.md | 1 | ~1050 t generic / ~1200 t C/C++ | — | injected slimmed (no frontmatter; cpp-only + os-<name> regions gated); truncated last if the cap would be exceeded |

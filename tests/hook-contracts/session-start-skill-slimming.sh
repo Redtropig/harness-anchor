@@ -11,6 +11,9 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # additionalContext extraction via the shared engine chain (python3→python→py→node). (v0.13.0)
 # shellcheck disable=SC1091
 . "$PLUGIN_ROOT/scripts/lib/portable.sh" 2>/dev/null || true
+# The limit is Claude Code's, not ours: a longer additionalContext reaches the model
+# only as a short preview (https://code.claude.com/docs/en/hooks#json-output).
+LIMIT=10000
 PASS=0; FAIL=0
 ok()  { echo "  OK   $*"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
@@ -46,7 +49,7 @@ if grep -q 'cpp-only' <<< "$ctx"; then bad "marker text leaked"; else ok "no mar
 grep -q '## Hard Rules' <<< "$ctx" && ok "Hard Rules section present" || bad "Hard Rules missing (skip leak?)"
 grep -q '/harness-anchor:session-end' <<< "$ctx" && ok "commands after cpp regions present" || bad "post-region command lines missing (skip leak?)"
 len=${#ctx}
-if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi
+if [ "$len" -le "$LIMIT" ]; then ok "context ${len} <= $LIMIT"; else bad "context ${len} > $LIMIT"; fi
 
 echo ""
 echo "=== cpp project -> cpp-only regions ARE injected, markers still absent ==="
@@ -61,7 +64,7 @@ grep -q 'harness-anchor:cpp-init' <<< "$ctx" && ok "/cpp-init line injected" || 
 grep -q 'harness-anchor:sanitize' <<< "$ctx" && ok "/sanitize line injected" || bad "/sanitize line missing"
 if grep -q 'cpp-only' <<< "$ctx"; then bad "marker text leaked (cpp mode)"; else ok "no marker text (cpp mode)"; fi
 len=${#ctx}
-if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi
+if [ "$len" -le "$LIMIT" ]; then ok "context ${len} <= $LIMIT"; else bad "context ${len} > $LIMIT"; fi
 
 echo ""
 echo "=== os-region: HA_OS=windows -> os-windows region + Platform line injected ==="

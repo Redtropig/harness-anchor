@@ -3,7 +3,7 @@
 #
 # The sentinel line must appear ONLY when a budgeted state file exceeds its byte
 # threshold, must name every offending file on ONE line, must point at /session-end,
-# and must never push the decoded context past the 12000-char cap (invariant #2).
+# and must never push the decoded context past what Claude Code passes on whole (invariant #2).
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -16,6 +16,9 @@ command -v ha_python >/dev/null 2>&1 && PYBIN=$(ha_python || true)
 # The fixture generators below need python to build the >64KB/>32KB state files;
 # without it there is nothing meaningful to measure — honest whole-file SKIP. (v0.13.0)
 [ -n "$PYBIN" ] || { echo "SKIP: session-start-state-budget needs python (python3/python/py)"; exit 0; }
+# The limit is Claude Code's, not ours: a longer additionalContext reaches the model
+# only as a short preview (https://code.claude.com/docs/en/hooks#json-output).
+LIMIT=10000
 PASS=0; FAIL=0
 ok()  { echo "  OK   $*"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
@@ -57,7 +60,7 @@ sline=$(printf '%s' "$ctx" | grep 'State budget:' || true)
 grep -q 'progress.md' <<< "$sline" && ok "sentinel names progress.md" || bad "progress.md not on sentinel line: $sline"
 grep -q '/harness-anchor:session-end' <<< "$sline" && ok "sentinel points at session-end" || bad "no session-end pointer on sentinel line: $sline"
 len=${#ctx}
-if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi
+if [ "$len" -le "$LIMIT" ]; then ok "context ${len} <= $LIMIT"; else bad "context ${len} > $LIMIT"; fi
 
 echo ""
 echo "=== feature_list.json also > 32KB -> both named on ONE line ==="

@@ -33,7 +33,7 @@
   <text x="22" y="110">State banner, file</text>
   <text x="22" y="128">index and working</text>
   <text x="22" y="146">rules, capped at</text>
-  <text x="22" y="164">3,000 tokens</text>
+  <text x="22" y="164">9,500 characters</text>
   <rect class="pill-agent" x="22" y="182" width="76" height="22" rx="11"/>
   <text class="tag agent" x="60" y="197">→ agent</text>
 
