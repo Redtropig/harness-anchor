@@ -26,9 +26,9 @@ The hooks run automatically, so here is what they do:
 No hook runs code from your project. Some commands and skills do, because that
 is their job:
 
-- `/verify` and `/sanitize` run the project's build and tests.
-- `/session-end`, `/verify` and the `init-verification` skill run `init.sh`.
-- `/gc` runs the check commands written in `golden-rules.md`.
+- `/harness-anchor:verify` and `/harness-anchor:sanitize` run the project's build and tests.
+- `/harness-anchor:session-end`, `/harness-anchor:verify` and the `init-verification` skill run `init.sh`.
+- `/harness-anchor:gc` runs the check commands written in `golden-rules.md`.
 
 In a repository you don't trust, read `init.sh` and `golden-rules.md` before
 using these, as you would any build script.
