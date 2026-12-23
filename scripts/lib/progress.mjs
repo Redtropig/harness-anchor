@@ -20,6 +20,14 @@ export function firstEntry(lines) {
     return -1;
 }
 
+/** What is wrong with the shape of `entry`, or '' if nothing is. */
+export function entryTrouble(entry) {
+    const lines = entry.split('\n');
+    if (firstEntry(lines) !== 0) return 'an entry starts with a heading such as "## 2026-12-23 14:02 — checkout"';
+    if (firstEntry(lines.slice(1)) !== -1) return 'every "## " counts as an entry, so this would be several. Use "###" for the headings inside one';
+    return '';
+}
+
 /** `text` with `entry` as its newest one. Everything else stays as it is, in its order. */
 export function insertEntry(text, entry) {
     const lines = text.split('\n');

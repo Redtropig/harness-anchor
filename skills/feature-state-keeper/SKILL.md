@@ -53,7 +53,7 @@ A feature becomes `pass` when each of its criteria has evidence. The `anti-hallu
 
 Bring both up to date once per piece of work, when it is done or has to stop. Before that there is nothing to say, and until the end of the session a compaction may come first.
 
-- **progress.md** gets one short entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
+- **progress.md** gets one short entry: a heading `## <date and time> — <feature>`, and `###` for headings inside it, because every `##` counts as an entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
 - **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, the state of build and tests with the time, open questions, and what not to touch. 300 words are enough.
 
 `/harness-anchor:session-end` writes both at the end of a session. It also sorts the features and, if the user agrees, moves old ones to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.

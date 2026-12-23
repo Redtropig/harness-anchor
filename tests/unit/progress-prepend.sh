@@ -72,6 +72,22 @@ order "nor is one in a code block"               $'# TITLE\n```\n## EXAMPLE\n```
 order "the first entry goes below the title"     $'# TITLE\n\nINTRO'                                         "TITLE INTRO NEW"
 order "or below the separator of the template"   "$(sed 's/^# Progress$/# TITLE/' "$PLUGIN_ROOT/templates/progress.md.tpl")" "TITLE --> --- NEW"
 
+# 7. state-archive.mjs takes every "## " for an entry, so an entry has exactly one
+refuses() { # <what> <entry> <what the message says>
+    printf '# TITLE\n\n## FIRST\n' > "$TMP/p.md"; local before="" said=""
+    before=$(cat "$TMP/p.md")
+    if said=$(printf '%s\n' "$2" | node "$PP" "$TMP/p.md" - 2>&1); then bad "$1: accepted"
+    elif [ "$(cat "$TMP/p.md")" != "$before" ]; then bad "$1: refused, and written all the same"
+    elif [[ "$said" != *"$3"* ]]; then bad "$1: says '$said'"
+    else ok "$1"; fi
+}
+refuses "an entry without a heading is refused"             'did this and that'                     "## "
+refuses "one with a heading of another level, too"          $'### 2026-05-01 — NEW\n\n- done'        "## "
+refuses "and one that would count as three"                 $'## NEW\n\n## Achieved\n\n- a\n\n## Open' "###"
+order   "a ## in a code block is no heading"                $'# TITLE\n\n## FIRST'                  "TITLE NEW FIRST"
+printf '# TITLE\n' > "$TMP/p.md"
+if printf '## NEW\n\n### Achieved\n\n```md\n## an example\n```\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "and does not count"; else bad "an example in a code block was taken for a heading"; fi
+
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

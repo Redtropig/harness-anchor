@@ -10,14 +10,13 @@
  * Usage:
  *   node progress-prepend.mjs <progress.md> <entry-file>   (entry read from a file)
  *   node progress-prepend.mjs <progress.md> -              (entry read from stdin)
- * Exit: 0 on success; 1 on hard error (missing target / empty or unreadable entry).
- *
- * Best-effort by design: /session-end falls back to a manual Read+prepend+Write on non-zero.
+ * Exit: 0 on success; 1 with nothing written (no such target; an entry that is empty,
+ * unreadable, or does not have the one `## ` heading at its top that makes it an entry).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { argv, exit } from 'node:process';
-import { insertEntry } from './lib/progress.mjs';
+import { entryTrouble, insertEntry } from './lib/progress.mjs';
 
 const target = argv[2];
 const entrySrc = argv[3];
@@ -44,6 +43,11 @@ try {
     const entry = rawEntry.trim();
     if (!entry) {
         console.error('progress-prepend: empty entry; nothing to do');
+        exit(1);
+    }
+    const trouble = entryTrouble(entry);
+    if (trouble) {
+        console.error(`progress-prepend: nothing written: ${trouble}`);
         exit(1);
     }
 
