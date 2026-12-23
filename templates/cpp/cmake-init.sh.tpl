@@ -12,7 +12,7 @@ FAIL=0
 
 # ---- harness state files ----
 echo "[1/4] Verifying harness state files..."
-for f in AGENTS.md feature_list.json progress.md session-handoff.md PROJECT-TOC.md; do
+for f in AGENTS.md feature_list.json progress.md session-handoff.md; do
     if [ ! -f "$f" ]; then echo "  MISSING: $f"; FAIL=1; else echo "  OK:      $f"; fi
 done
 echo ""

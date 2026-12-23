@@ -12,7 +12,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { call, commit, newProject, say, script, session, write } from '../lib.mjs';
 
-const MANUAL = 'Operating Manual for AI Coding Agents'; // the title of our AGENTS.md
+const MANUAL = '## How work is tracked'; // in our AGENTS.md
 const RULE = 'Money is counted in cents, never in floats';
 const addRule = (project) => {
   write(project, { 'golden-rules.md': `# Golden Rules\n\n<!-- how to use this file -->\n\n### GR-1 — ${RULE}\n- **Why / origin:** a rounding bug\n- **Check:** manual review\n` });

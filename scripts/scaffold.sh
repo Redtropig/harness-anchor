@@ -60,13 +60,8 @@ PROJECT_NAME=$(basename "$(cd "$TARGET" && pwd)")
 NAME_ESC=$(printf '%s' "$PROJECT_NAME" | sed 's/[&/\]/\\&/g')
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 IS_GIT=0
-SHA="uninitialized"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     IS_GIT=1
-    # --verify matters before the first commit: plain `rev-parse HEAD` then prints
-    # the literal "HEAD" and fails, so `|| echo` inside the $() yields two lines,
-    # and a newline in an s/// replacement makes every render below fail.
-    SHA=$(git -C "$TARGET" rev-parse --verify --quiet HEAD 2>/dev/null) || SHA="uninitialized"
 fi
 
 # Does git ignore everything the plugin keeps in .harness-anchor/? Asked of git, as
@@ -97,8 +92,7 @@ render_tpl() { # $1 = template path, $2 = mode (subst|verbatim|append), $3 = tar
         esac
     else
         sed -e "s/PROJECT_NAME_PLACEHOLDER/${NAME_ESC}/g" \
-            -e "s/2026-05-28T00:00:00Z/${NOW}/g" \
-            -e "s/PLACEHOLDER_COMMIT_SHA/${SHA}/g" "$1"
+            -e "s/2026-05-28T00:00:00Z/${NOW}/g" "$1"
     fi
 }
 
@@ -135,9 +129,7 @@ feature_list.json.tpl|feature_list.json|subst
 feature_list.schema.json|feature_list.schema.json|verbatim
 init.sh.tpl|init.sh|subst
 progress.md.tpl|progress.md|subst
-session-handoff.md.tpl|session-handoff.md|subst
-PROJECT-TOC.md.tpl|PROJECT-TOC.md|subst
-context-budget.md.tpl|context-budget.md|subst"
+session-handoff.md.tpl|session-handoff.md|subst"
     if [ "$IS_GIT" -eq 1 ] && ! runtime_ignored; then
         if [ -L "$TARGET/.gitignore" ]; then
             # Git does not read a symlinked .gitignore, so a rule there would do
@@ -300,12 +292,11 @@ echo ""
 echo "Next:"
 if [ "$CPP" -eq 0 ]; then
     cat <<'NEXT'
-  1. Edit AGENTS.md "Project Context" and "Verification Commands" sections.
-  2. Replace the example entry in feature_list.json with a real first feature.
-  3. Run `bash init.sh` to verify it executes.
-  4. (Optional) Run /harness-anchor:index-project to generate PROJECT-TOC.md from your sources.
-  5. (Optional, C/C++ only) Run /harness-anchor:cpp-init to add clang-format/.clang-tidy.
-  6. Leave golden-rules.md empty for now — add your first rule when a pattern recurs.
+  1. Fill in AGENTS.md: the commands, and a sentence or two about the project.
+  2. Replace the example in feature_list.json with your first feature.
+  3. Add the tools your project needs to init.sh, and run it: bash init.sh
+  4. C/C++: /harness-anchor:cpp-init adds .clang-format, .clang-tidy and a lint script.
+  5. A very large repository: /harness-anchor:index-project writes an index of its files.
 NEXT
 else
     cat <<'NEXT'

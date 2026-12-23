@@ -25,7 +25,7 @@ expect_eq() { # <label> <a> <b>
 }
 
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
-GENERIC_TARGETS="AGENTS.md golden-rules.md feature_list.json feature_list.schema.json init.sh progress.md session-handoff.md PROJECT-TOC.md context-budget.md"
+GENERIC_TARGETS="AGENTS.md golden-rules.md feature_list.json feature_list.schema.json init.sh progress.md session-handoff.md"
 line_of() { printf '%s\n' "$1" | grep "^$2"; } # one line of a report, by its label
 # Neither helper lets a developer's global ignore file decide these cases.
 mkrepo() { mkdir -p "$1"; git -C "$1" init -q; git -C "$1" config core.excludesFile "$ROOT/no-global-ignores"; } # no commits
@@ -51,8 +51,15 @@ expect_eq "gitignore: runtime files invisible" "" "$(git -C "$ROOT/fresh-proj" s
 expect_true "no name placeholder" "! grep -rq 'PROJECT_NAME_PLACEHOLDER' '$ROOT/fresh-proj/feature_list.json' '$ROOT/fresh-proj/golden-rules.md'"
 expect_contains "name substituted" '"project": "fresh-proj"' "$(cat "$ROOT/fresh-proj/feature_list.json")"
 expect_true "createdAt substituted" "! grep -q '2026-05-28T00:00:00Z' '$ROOT/fresh-proj/feature_list.json'"
-head_sha=$(cd "$ROOT/fresh-proj" && git rev-parse HEAD)
-expect_contains "toc anchor = HEAD" "generated-at-commit: $head_sha" "$(head -1 "$ROOT/fresh-proj/PROJECT-TOC.md")"
+# AGENTS.md is loaded into every session and every subagent, so it stays short.
+expect_true "AGENTS.md: at most 40 lines"  "[ \"\$(wc -l < '$ROOT/fresh-proj/AGENTS.md')\" -le 40 ]"
+# The index is for those who ask for it, and a page about context budgets helped nobody.
+expect_true "nothing the project has to maintain for no reason" "[ ! -e '$ROOT/fresh-proj/PROJECT-TOC.md' ] && [ ! -e '$ROOT/fresh-proj/context-budget.md' ]"
+expect_true "init.sh is content with a fresh scaffold" "(cd '$ROOT/fresh-proj' && bash init.sh >/dev/null)"
+rm "$ROOT/fresh-proj/session-handoff.md"
+expect_contains "init.sh names what is missing" "session-handoff.md" "$(cd "$ROOT/fresh-proj" && bash init.sh)"
+expect_true "and fails then"               "! (cd '$ROOT/fresh-proj' && bash init.sh >/dev/null)"
+bash "$SC" --target "$ROOT/fresh-proj" >/dev/null
 
 # ---- 2. rerun → conflicts, byte-inert ----
 sum_before=$(cd "$ROOT/fresh-proj" && cksum AGENTS.md init.sh progress.md)
@@ -70,7 +77,7 @@ echo custom > "$ROOT/fresh-proj/AGENTS.md"
 sum_init=$(cksum < "$ROOT/fresh-proj/init.sh")
 out=$(bash "$SC" --target "$ROOT/fresh-proj" --overwrite AGENTS.md)
 expect_contains "overwrite written" "written: AGENTS.md" "$out"
-expect_true "AGENTS re-templated"  "grep -q 'Operating Manual' '$ROOT/fresh-proj/AGENTS.md'"
+expect_true "AGENTS re-templated"  "grep -q 'How work is tracked' '$ROOT/fresh-proj/AGENTS.md'"
 expect_eq "init untouched"         "$sum_init" "$(cksum < "$ROOT/fresh-proj/init.sh")"
 
 # ---- 4. --render matches on-disk fresh content ----
@@ -81,11 +88,9 @@ expect_eq "render = disk"          "$r" "$(cat "$ROOT/fresh-proj/golden-rules.md
 mkdir -p "$ROOT/nogit"
 out=$(bash "$SC" --target "$ROOT/nogit")
 expect_contains "not-git fact"     "git repo: not-git" "$out"
-expect_contains "sha placeholder"  "generated-at-commit: uninitialized" "$(head -1 "$ROOT/nogit/PROJECT-TOC.md")"
 expect_true "gitignore: none without git" "[ ! -e '$ROOT/nogit/.gitignore' ]"
 
 # ---- 5b. git repo with no commits yet — the state `git init` leaves behind ----
-# HEAD names a branch that does not exist, so there is no sha to substitute.
 mkrepo "$ROOT/unborn"
 mkdir -p "$ROOT/unborn/.git/info"; echo '.harness-anchor/' >> "$ROOT/unborn/.git/info/exclude" # for the last check
 bash "$SC" --target "$ROOT/unborn" > "$ROOT/unborn.out" 2> "$ROOT/unborn.err"; rc=$?
@@ -94,7 +99,6 @@ expect_eq "unborn: stderr silent"  "" "$(cat "$ROOT/unborn.err")"
 for f in $GENERIC_TARGETS; do
   expect_true "unborn: wrote $f"   "[ -s '$ROOT/unborn/$f' ]"
 done
-expect_contains "unborn: sha placeholder" "generated-at-commit: uninitialized" "$(head -1 "$ROOT/unborn/PROJECT-TOC.md")"
 expect_true "gitignore: none if ignored elsewhere" "[ ! -e '$ROOT/unborn/.gitignore' ]"
 
 # ---- 5c. a failed render is reported and leaves the target exactly as it was ----
