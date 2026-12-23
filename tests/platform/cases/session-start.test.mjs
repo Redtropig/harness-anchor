@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { PLUGIN_ROOT, activeFeature, additionalContext, commit, newProject, say, script, session, write } from '../lib.mjs';
+import { PLUGIN_ROOT, activeFeature, additionalContext, call, commit, newProject, plays, say, script, session, write } from '../lib.mjs';
 
-const rules = readFileSync(`${PLUGIN_ROOT}/hooks/rules.md`, 'utf8').trim();
+const rules = readFileSync(`${PLUGIN_ROOT}/hooks/rules.md`, 'utf8').trim().replaceAll('${CLAUDE_PLUGIN_ROOT}', PLUGIN_ROOT);
 const STATE = '<harness-anchor-state>';
 const times = (text, part) => text.split(part).length - 1;
 const startUp = (run) => additionalContext(run.hooks.find((h) => h.event === 'SessionStart'));
@@ -70,4 +70,15 @@ test('after a compaction the state and the rules are there, once', async (t) => 
   assert.equal(times(text, STATE), 1);
   assert.equal(times(text, rules), 1);
   assert.ok(text.includes('Just compacted:'));
+});
+
+test('the commands of the first rule run as the model is given them', async (t) => {
+  const command = ({ text }) => text.match(/`(node "[^"]+") run --criterion 1,2 -- <command>`/)?.[1];
+  const respond = plays(
+    (request) => call('Bash', { command: `${command(request)} run --criterion 1 -- echo paid`, description: 'Check it' }),
+    (request) => call('Bash', { command: `${command(request)} pass`, description: 'Mark it' }),
+  );
+  const run = await session(t, { project: newProject(t, { feature: activeFeature }), prompts: ['finish it'], respond, args: ['--allowedTools', 'Bash'] });
+  assert.match(run.requests[1].text, /entered for 'checkout', criterion 1/);
+  assert.match(run.requests[2].text, /'checkout' is pass: 1 of 1 criteria have evidence/);
 });

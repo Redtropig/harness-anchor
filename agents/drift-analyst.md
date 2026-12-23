@@ -16,7 +16,7 @@ You look at recent changes and ask whether they still fit the project. You have 
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/golden-rules-check.sh" --target "$(pwd)"
    ```
 
-   It runs the check of every rule in `golden-rules.md`. `FINDINGS` are candidates: read them and decide. `CHECK-ERROR` means that the check itself is broken; report that, it is not a clean result. Rules marked `[MANUAL]` are for you to compare with the change. The conventions in `AGENTS.md` count too.
+   It runs the check of every rule in `golden-rules.md`. `FINDINGS` are candidates: read them and decide. `CHECK-ERROR` means that the check itself is broken; report that, it is not a clean result. Rules marked `[MANUAL]` are for you to compare with the change. The conventions in `AGENTS.md` count too. If it ends with rules that are older than half a year, name them under Questions, and say for which of them you no longer find the reason in the code.
 
 2. **Documents.**
 
@@ -28,7 +28,13 @@ You look at recent changes and ask whether they still fit the project. You have 
 
    Read what it prints to stderr: that is what it has covered. After `skipped`, `not searched` or `PARTIAL`, a short list or an empty one does not mean that the documents are right. It knows functions only, not variables, macros or types, and not every language.
 
-   Then look yourself for commands, options and files that the change has renamed or removed and that `README.md` or `AGENTS.md` still name.
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/instructions-check.mjs" --target "$(pwd)"
+   ```
+
+   This lists files, links, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names and that are not there any more. Read each line first: it may speak of the past, or of another folder. If it sends its reader to something that is gone, it is at least a `should`, because an agent will follow it.
+
+   Then look yourself for what that script does not know: commands and options that the change has renamed or removed and that `AGENTS.md`, `CLAUDE.md` or `README.md` still names, and files that `README.md` names.
 
 3. **The code itself:**
    - something the project already has, written again

@@ -11,9 +11,18 @@ Have the project checked by somebody who has not written the code: build, types,
 
 2. Show its report as it is.
 
-3. If every criterion has evidence, ask whether to mark the feature as `pass`, and enter the evidence from the report.
+3. If every criterion is met, ask whether to mark the feature as `pass`. If so, enter the logs that the report names, all in one call, and mark it:
 
-4. If not, name the criteria that lack it. Offer to fix them, to leave it, or to run this with `--fix`.
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" add <log> <log>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass --feature <id>
+   ```
+
+   They hold what the runner has run and what it has seen, each with the state of the code at that moment. If something is missing, or the code has changed since, `pass` says so. Do not write a `note` yourself for what only the runner has seen: that would tie it to the code as it is now. Without Node, enter it by hand, the way the `anti-hallucination-gates` skill says.
+
+   This shows that the tests pass, and not that they are the right ones. If a mistake in this feature is expensive and nobody has run `/harness-anchor:test-plan` for it, say that when you ask.
+
+4. If not, name the criteria that are not met or not shown. If the ledger has an earlier success of a check that failed now, offer to take it out: `add` with the new log does that. Offer to fix the criteria, to leave it, or to run this with `--fix`.
 
 ## With --fix
 

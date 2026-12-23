@@ -36,13 +36,13 @@ None of these need a Claude session:
 bash scripts/validate-anchor.sh
 bash scripts/validate-manifests.sh
 bash tests/windows-compat.sh
-for t in tests/unit/*.sh tests/hook-contracts/*.sh; do
-  bash "$t" </dev/null >/dev/null 2>&1 || echo "FAILED: $t"
-done
+bash tests/run.sh
 ```
 
-Run the hook contracts one at a time, as the loop does. Some of them assert on
-elapsed time, and running them in parallel can fail a correct hook.
+The last one runs the unit tests and the hook contracts, several at a time. If your
+test measures how long something takes, give it a line `# Runs alone: <why>`, or it
+will fail on a busy machine with nothing wrong in the code. If a case needs something
+that is not there, print `  SKIP <which case, and why>`: the runner counts these.
 
 If you touched a hook, a command, a subagent or a template, also run the platform
 tests. They start real sessions with a scripted model, so they need Claude Code but

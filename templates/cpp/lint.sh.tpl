@@ -17,7 +17,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."   # repo root
 
-# Locate the compilation database (same search order as the PostToolUse hook).
+# Locate the compilation database.
 CC_DIR=""
 for d in . .build build builddir; do
     if [ -f "$d/compile_commands.json" ]; then

@@ -21,8 +21,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY=$(ha_python) || { echo "measure-context: needs Python" >&2; exit 2; }
 T=$(mktemp -d); trap 'rm -rf "$T" "${PROJECT:-}"' EXIT
 
-# Characters in the units Claude Code counts in, UTF-16.
-length() { $PY -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8").replace("\r", "").encode("utf-16-le")) // 2)'; }
+# Characters in the units Claude Code counts in, UTF-16. The text has the path of the plugin
+# in it, which is counted as long as it usually is where a plugin is installed.
+INSTALLED=/home/somebody/.claude/plugins/cache/harness-anchor-local/harness-anchor/0.20.0
+length() { $PY -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8").replace("\r", "").replace(*sys.argv[1:]).encode("utf-16-le")) // 2)' "$ROOT" "$INSTALLED"; }
 
 started_in() { # <project>: the text of the hook
     printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$1" bash "$ROOT/hooks/session-start" 2>/dev/null |

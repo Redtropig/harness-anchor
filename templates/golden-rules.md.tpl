@@ -5,10 +5,11 @@ Mistakes that have happened twice, as rules. AGENTS.md imports this file, so the
 in every session, and /harness-anchor:gc checks new code against them. A rule looks like this:
 
 ### GR-<number> — Money is counted in whole cents and converted only in src/money.py
-- **Why / origin:** src/discount.py used floats and lost a cent (a1b2c3d), the second time after the monthly report
+- **Why / origin:** src/discount.py used floats and lost a cent (a1b2c3d, 2026-12-23, Opus 5.6), the second time after the monthly report
 - **Check:** `grep -rnw --include='*.py' float src/`
 
-Why / origin says what went wrong. Without it, nobody can tell later whether the rule still applies.
+Why / origin says what went wrong, when, and with which model. Without it, nobody can tell later
+whether the rule still applies: a newer model may do without it.
 [user] in that line marks a rule somebody has asked for; it is not changed without asking.
 
 Check is one command in backticks that prints violations, and prints nothing if there are none. It

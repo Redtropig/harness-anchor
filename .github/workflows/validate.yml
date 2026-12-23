@@ -24,6 +24,8 @@ jobs:
     # wrong in the code, so the limit is well above that.
     timeout-minutes: 12
     strategy:
+      # What fails on one system says nothing about the others, so let them finish.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
 
@@ -64,19 +66,11 @@ jobs:
         if: runner.os != 'Windows'
         run: bash scripts/check-allowed-tools.sh --fixtures tests/command-fixtures
 
-      # Glob, not an enumerated list: a hardcoded list silently omits newly added
-      # tests (it had already omitted post-tool-use-tidy-fidelity.sh once).
-      # </dev/null: a hook that reads stdin must not inherit the runner's.
-      - name: Hook contracts (every tests/hook-contracts/*.sh)
+      # Several at a time: one by one they took 8 minutes on Windows. The runner finds
+      # the tests by their folder, so a new one cannot be forgotten here.
+      - name: Unit tests and hook contracts
         shell: bash
-        run: |
-          set -uo pipefail
-          failed=()
-          for t in tests/hook-contracts/*.sh; do
-            echo "=== $t"
-            bash "$t" </dev/null || failed+=("$t")
-          done
-          [ "${#failed[@]}" -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
+        run: bash tests/run.sh --verbose
 
       - name: POSIX compatibility
         if: runner.os != 'Windows'
@@ -93,7 +87,7 @@ jobs:
           FIXTURE_DIR=$(bash tests/e2e-cpp-fixture/bootstrap.sh)
           echo "Fixture: $FIXTURE_DIR"
           # Verify key files exist
-          for f in feature_list.json AGENTS.md init.sh PROJECT-TOC.md session-handoff.md progress.md .clang-format .clang-tidy CMakeLists.txt scripts/lint.sh scripts/sanitizer-build.sh; do
+          for f in feature_list.json AGENTS.md init.sh session-handoff.md progress.md .clang-format .clang-tidy CMakeLists.txt scripts/lint.sh scripts/sanitizer-build.sh; do
             test -f "$FIXTURE_DIR/$f"
             echo "OK $f present"
           done
@@ -139,37 +133,6 @@ jobs:
           print(f'OK {expected_bs}-fixture: build_system={d[\"build_system\"]}')
           " <<< "${output}"
           done
-
-      - name: index-builder smoke test on temp repo
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp=$(mktemp -d)
-          cd "${tmp}"
-          git init -q
-          git config user.email test@example.com
-          git config user.name test
-          echo "// main.c - hello" > main.c
-          git add -A
-          git commit -qm init
-          node "${GITHUB_WORKSPACE}/scripts/index-builder.mjs" --target .
-          test -f PROJECT-TOC.md
-          grep -q 'main.c' PROJECT-TOC.md
-          grep -q 'generated-at-commit' PROJECT-TOC.md
-          echo "OK index-builder smoke pass"
-
-      # Glob for the same reason as the hook-contracts step: enumeration rots.
-      - name: Script unit tests (every tests/unit/*.sh)
-        shell: bash
-        run: |
-          set -uo pipefail
-          failed=()
-          for t in tests/unit/*.sh; do
-            echo "=== $t"
-            bash "$t" </dev/null || failed+=("$t")
-          done
-          [ "${#failed[@]}" -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
 
       - name: cpp-detect — negative fixture (non-C/C++ stays dormant)
         shell: bash

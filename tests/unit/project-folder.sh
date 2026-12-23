@@ -23,8 +23,8 @@ printf '### GR-1 — no floats\n- **Why / origin:** a bug\n- **Check:** `grep -r
 { echo '# Progress'; for i in $(seq 22 -1 1); do printf '\n## Session %d\n\n- work\n' "$i"; done; } > "$P/progress.md"
 printf 'cmake_minimum_required(VERSION 3.20)\nproject(shop C)\n' > "$P/CMakeLists.txt"
 printf 'int total_of(void)\n{\n    return 1;\n}\n' > "$P/src/total.c"
-echo '`total_of` returns 1.' > "$P/README.md"; echo x > "$IN/a.txt"
-git -C "$P" add -A; git -C "$P" commit -qm start; git -C "$P" switch -qc work
+echo '`total_of` returns 1.' > "$P/README.md"; echo x > "$IN/a.txt"; echo x > "$P/src/gone.c"
+git -C "$P" add -A; git -C "$P" commit -qm start; git -C "$P" rm -q src/gone.c; git -C "$P" commit -qm "one file less"; git -C "$P" switch -qc work
 sed 's/return 1/return 2/' "$P/src/total.c" > "$T/c" && cat "$T/c" > "$P/src/total.c"; git -C "$P" commit -qam change
 
 # ---- reading ----
@@ -40,9 +40,10 @@ has "state-archive.mjs"      "22 sections → keep 20"       "$(node "$S/state-a
 (cd "$IN" && node "$S/feature-list-validate.mjs" --check cart) > "$T/out" 2>&1; rc=$?
 if [ "$rc" -eq 3 ]; then ok "feature-list-validate.mjs knows the ids that are taken"; else bad "feature-list-validate.mjs calls 'cart' free: exit $rc $(cat "$T/out")"; fi
 
+echo 'See `src/gone.c`.' > "$P/AGENTS.md"
+has "instructions-check.mjs"  "AGENTS.md:1 names src/gone.c" "$(node "$S/instructions-check.mjs" --target "$IN")"
+
 # ---- writing ----
-has "index-builder.mjs says which file" "../../PROJECT-TOC.md" "$(cd "$IN" && node "$S/index-builder.mjs" --target "$IN" 2>&1)"   # with these slashes on Windows, too
-if [ -f "$P/PROJECT-TOC.md" ] && [ ! -e "$IN/PROJECT-TOC.md" ]; then ok "and writes it where the hooks look"; else bad "the index is in the wrong folder"; fi
 out=$(bash "$S/scaffold.sh" --target "$IN" --cpp 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$P/.clang-format" ] && [ ! -e "$IN/.clang-format" ]; then ok "scaffold.sh --cpp adds to the project"; else bad "scaffold.sh --cpp: exit $rc $out"; fi
 has "and says where that is" "$P" "$out"

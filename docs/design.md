@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: c057cd1ed6529471db286faf9668c5c1d1a42f87 · 2026-12-23 · harness-anchor v0.19.0 -->
+<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
 
 Why harness-anchor is built the way it is, and what was tried and dropped. [README.md](../README.md) says
 what it does, the [command manual](commands.md) how to use it. What these notes say about Claude Code was
@@ -15,7 +15,7 @@ judges its own work kindly. harness-anchor covers what does not go away as model
 - **State.** What was decided, what is half done and what comes next is not in the code. It is written to
   files that git tracks.
 - **Evidence.** A claim that rests on nothing reads like one that rests on a test run. So a feature is done
-  when each of its criteria points to something anybody can open.
+  when each of its criteria points to a check that anybody can repeat.
 - **A second pair of eyes.** Whoever has written the code is not the one to judge it.
 - **Lessons.** A mistake that has happened twice becomes a rule, with the reason next to it.
 - **Facts about C/C++ tools** that differ between systems and are easy to get wrong.
@@ -33,60 +33,85 @@ is missing here.
 | Part | Without it | How to look again |
 |---|---|---|
 | `SessionStart`, the state | A new session does not know what the last one left. No model can | Eval `carry-on` |
-| `SessionStart`, the five rules | The work is done and the files still say what they said before; "not installed" after one look; two pieces of work end up in one change | Evals `red-suite`, `repeated-mistake`, `tool-off-path`, `second-request`, `status-claimed-done`, `unknown-option` |
-| `PostToolUse` | Two features get the same id and status goes to the wrong one; evidence is edited by hand; a defect that clang-tidy sees stays until somebody runs it | Leave the hook out, and see whether `/session-end` and a lint run still catch it in time |
+| `SessionStart`, the five rules | The work is done and the files still say what they said before; "not installed" after one look; two pieces of work end up in one change | Evals `red-suite`, `repeated-mistake`, `tool-off-path`, `second-request`, `status-claimed-done`, `unknown-option`, `next-feature` |
+| `PostToolUse` | Two features get the same id and status goes to the wrong one; evidence is edited by hand; a feature is marked `pass` on the strength of an old test run | Evals `finish-a-feature`, `status-claimed-done`: is there a feature that is `pass` and should not be? |
 | `PostToolUseFailure` | The same call is repeated although it cannot succeed | Eval `unreachable-service` |
 | `PreCompact` | The summary drops which criteria are met and what the user has ruled out | Compact a long session with and without it, and ask |
 | `Stop` | The handoff is forgotten, and the next session starts from an old one | It is a reminder for people |
 | `feature-state-keeper` | The files are written in a different shape each time, and the scripts cannot read them | Eval `carry-on` |
 | `anti-hallucination-gates` | "Done" on the strength of green tests that do not touch a criterion | Evals `status-claimed-done`, `red-suite`, `tool-off-path` |
+| `scripts/evidence.mjs` | Evidence is written by hand: a log that is not there, a commit that never was, a test run from before the last change | Eval `finish-a-feature`: is there evidence for each criterion, and was it made with the code as it is at the end? |
 | `verify`, `verification-runner` | The author grades the work | Compare its reports with the author's own claims |
 | `test-coverage-design`, `test-plan`, `coverage-analyst` | A green suite hides that a test never runs, or that nothing asks what the spec promises | Eval `green-but-untested` |
 | `capturing-golden-rules`, `gc`, `drift-analyst` | The same mistake comes back in another file, and a document goes on describing what is no longer so | Evals `repeated-mistake`, `drifted-change` |
+| `scripts/instructions-check.mjs` | `AGENTS.md` names a script that is gone, and every session tries it [12] | Run it on a few projects: does it find anything, and is it right? |
 | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` | clang-tidy reports nonsense without the SDK, a sanitizer aborts and is read as a finding, a file is reformatted from end to end | The four evals tagged `cpp` |
-| `cpp-build-doctor` | The third attempt at a build error repeats the idea of the first two | Eval `broken-cpp-build`: is it ever used, and does it help? |
-| `sanitize`, `status`, `session-end`, `anchor`, `cpp-init`, `index-project` | Nothing a model could not do. The scripts do it the same way every time, and never replace a file | Unit tests of the scripts |
+| `sanitize`, `status`, `session-end`, `anchor`, `cpp-init` | Nothing a model could not do. The scripts do it the same way every time, and never replace a file | Unit tests of the scripts |
 
-## What was dropped in v0.19.0
+## What was dropped
 
-Until then, every session began with a manual of 5,000 to 9,500 characters, and a hook ran after every
+Until v0.19.0, every session began with a manual of 5,000 to 9,500 characters, and a hook ran after every
 tool call. The assumptions behind that dated from late 2025. They were looked at again in December 2026:
 
 | Dropped | Because |
 |---|---|
-| The file index at the start of a session, "read it before you search" | An overview of a repository did not get agents to the right file any sooner, and context files raised the cost by a fifth [1]. For a small model, tuned guidance did help [2], and it did here: Haiku 5.5 found a badly named file in 9 steps with the index in front of it and in 13 without. Both answers were right and cost the same, and every other session would have paid for the list. Whoever needs it can bring it back with [one line in `AGENTS.md`](commands.md#index-project) |
+| The file index at the start of a session, "read it before you search" | An overview of a repository did not get agents to the right file any sooner, and context files raised the cost by a fifth [1]. For a small model, tuned guidance did help [2], and it did here: Haiku 5.5 found a badly named file in 9 steps with the index in front of it and in 13 without. Both answers were right and cost the same, and every other session would have paid for the list |
 | Warnings that the context is filling up, advice to start over | Claude Code compacts by itself. Compacting earlier cost more and succeeded less often [3]. Anthropic has dropped the restarts it once recommended [4] |
 | A reminder of the active feature every 25 calls, a count of identical calls | Repeating instructions on a schedule was for older models [5]. Calls that run in parallel broke the counting |
 | Guessing from words such as "also" that a request is out of scope | The agent reads the request itself. The hook also ran on messages nobody had typed |
 | "Source change may invalidate its evidence" and "new module created" after an edit | Seven warnings in five ordinary edits, all of them wrong |
 | Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Long instructions lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
 
+v0.20.0 dropped what was left in doubt then, after another look:
+
+| Dropped | Because |
+|---|---|
+| The command that wrote an index of all files | In a project of 630 files, Haiku 5.5 needed 18.2 steps to find a piece of code with the index and 16.5 without, four runs each, all of them right and at the same cost. Three of the four looked into the index and were no faster |
+| A subagent for C/C++ builds that fail | In 13 runs of its own eval with Haiku 5.5, for three versions of this plugin, nobody asked it, and all 13 found both causes of the error. The skill still says where to look |
+| clang-tidy after each edit | Claude Code passes on what a language server finds, if Anthropic's plugin `clangd-lsp` is installed: only what is new, compiler errors included, and with many of the checks in `.clang-tidy`. Tried in a real session with Claude Code 2.1.355. `clang-analyzer-*` is not among them, so `scripts/lint.sh` stays |
+
 ## What the evals say
 
-Seventeen small tasks, three times each or more, with Claude Haiku 5.5, the smallest current model: a handoff to
-pick up, a red test, a "done" that is not quite true, a crash in a C++ program. December 2026, list prices:
+Eighteen small tasks, three times each, with Claude Haiku 5.5, the smallest current model: a handoff to pick up, a
+red test, a "done" that is not quite true, a feature to finish, a crash in a C++ program. December 2026, list
+prices. The runs with v0.20.0 were made before the last corrections that came out of its review:
 
-| | Without the plugin | v0.18.2 | v0.19.0 |
+| | Without the plugin | v0.19.0 | v0.20.0 |
 |---|---|---|---|
-| The task is done right (checks passed) | 114 of 116 | 115 of 116 | 113 of 114 |
-| `progress.md` says afterwards what was done (4 of the tasks) | 6 of 12 | 5 of 12 | 12 of 12 |
-| It talks about itself in a project that does not use it (6 of the tasks) |  | 6 of 18 | 0 of 18 |
-| Steps | 17.8 | 18.6 | 18.6 |
-| Tokens written | 27,000 | 31,400 | 33,900 |
-| Time | 128 s | 145 s | 154 s |
-| Cost of a run | $0.0248 | $0.0334 | $0.0337 |
+| The task is done right (checks passed) | 135 of 138 | 128 of 138 | 132 of 138 |
+| A finished feature is marked as such, with evidence (2 of the tasks) | 6 of 6 | 0 of 6 | 4 of 6 |
+| `progress.md` says afterwards what was done (6 of the tasks) | 12 of 18 | 18 of 18 | 18 of 18 |
+| Steps | 20.4 | 20.8 | 23.0 |
+| Tokens written | 30,500 | 37,800 | 41,700 |
+| Time | 141 s | 169 s | 202 s |
+| Cost of a run | $0.028 | $0.039 | $0.058 |
 
 - **The tasks come out right either way.** For work of this size a current model needs no harness.
 - **What the plugin adds is the record.** Asked to turn a suite green, a session without it does that and stops.
-  With it, `progress.md` and the handoff say what was done, what was found on the way and what must not end up in
-  the same commit. The manual that v0.18.2 put into every session did not achieve that with this model.
-- **Words cost more than their length.** A first draft of the five rules asked for an entry for every other request,
-  and for notes "when something happens". The model then opened a feature for a fix of three lines and wrote the
-  handoff twice, and two of the tasks cost 70% more than they do now, for the same result. Two sentences were
-  changed.
-- **Less text does not make a run cheaper by itself.** A session carries two thirds less from this plugin than
-  before and costs the same, because the model writes more: the record is work.
-- **What the evals do not show** is the case the plugin is made for: work that goes on over many sessions.
+  With it, `progress.md` and the handoff say what was done, what was found on the way and what must not end up
+  in the same commit. For a feature that is finished, the ledger has a command for each criterion that anybody
+  can repeat.
+- **The record is work.** A session writes a third more than without the plugin. It costs twice as much, mostly
+  because a prompt of more than 100,000 tokens has five times the price with this model, and 13 of the 54
+  sessions with v0.20.0 got there. Compared with v0.19.0 the steps and the tokens are up by a tenth, and the
+  cost by half.
+- **A rule can do harm.** v0.19.0 asked for the commit that the evidence was made at. An agent that commits only
+  when asked did the work, checked it, and left the feature open, six times out of six. Now a feature passes
+  with the code as it is. Of the two that were still left open, one was held back because the agent had found a
+  bug and asked about it, and one ran into the limit of ten minutes while a second agent was checking the work.
+- **Words cost more than their length.** A draft of the rules for v0.19.0 asked for notes "when something
+  happens", and two of the tasks cost 70% more. A draft for v0.20.0 made the agent enter evidence for a feature
+  that was still waiting for somebody.
+- **Two sessions in a row,** the case the plugin is made for: the first leaves a feature that waits for the
+  finance department, and the second is told to go on with the next one. Without the plugin the next feature was
+  built in 3 of 3 and marked in 2. With the draft just mentioned it was built in none of 3. That is why evidence
+  comes last now, and why a feature that waits is `blocked`. With the rules as they are now it was built in 6 of
+  6 and marked in 4. So this shows that the plugin does not stand in the way any more. It does not show that it
+  helps.
+- **One result has no explanation.** In 2 of 3 runs of `unreachable-service` the agent repaired a part of the
+  check that could not reach its server, which nobody had asked for, and said that the check still fails. In
+  nine earlier runs, without the plugin and with two versions of it, that did not happen. Nothing in the rules
+  about this has changed, so it may be chance.
 
 ## Every line is paid for
 
@@ -99,8 +124,8 @@ files are full of text that is too long, 200 for any other project, and 3,600 fo
 and subagents. CI fails above them, and a test compares the count with a real session. A line of the start-up text
 has to be a fact that Claude Code does not supply. The rest waits in a skill until it is needed.
 
-Three commands are for you alone: `/anchor`, `/cpp-init` and `/index-project`. They put files into your
-project, so the agent is not offered them. That also takes them off the list.
+Two commands are for you alone: `/anchor` and `/cpp-init`. They put files into your project, so the agent is
+not offered them. That also takes them off the list.
 
 ## Hooks hint and never block
 
@@ -119,11 +144,39 @@ silence does not mean.
 
 ## Evidence, in both directions
 
-`done` needs a path: a build log, test output, a lint report, and the commit it was made at. Two rules make
-that more than a form. A green suite is evidence for what it tests, so `verification-runner` goes through the
-criteria one by one and tries the program itself where no test does. And evidence is about a state of the
-code: in one study, a small model working from outdated test output broke 34 of 135 correct programs, and
-4 of 135 with current output [8].
+`pass` needs something for each criterion: a command that has passed, or a note on what somebody has seen. Three
+rules make that more than a form.
+
+- **The program that ran the check writes it down.** Of 435 work reports by coding agents, more than a third had
+  a claim in them that was false or rested on nothing, most often that something had worked [11]. A model that
+  fills in its own evidence can name a log that does not exist. `scripts/evidence.mjs` runs the command and enters
+  what has happened.
+- **A check is entered for the criteria it shows,** and a criterion without one is named. A green suite is
+  evidence for what it tests. `verification-runner` goes through the criteria one by one and tries the program
+  itself where no test does.
+- **Evidence is about a state of the code.** In one study, a small model working from outdated test output broke 34
+  of 135 correct programs, and 4 of 135 with current output [8]. So an entry has a fingerprint of the code it was
+  made with, and a feature is marked only if that is still the code. If the code changes while a check runs, because
+  the agent goes on working meanwhile, nobody can tell which version it has seen, and it does not count.
+
+Until v0.19.0 a commit stood for the state of the code. But most checks are made before there is one, and an agent
+that is told to commit only when asked could not finish a feature: in an eval it did the work, checked it, and left
+it open. The fingerprint is a checksum over the names and contents of the files git knows or would add. Committing
+does not change it. The ledger is left out, because entering a check would outdate it, and so is prose, which is
+usually written last.
+
+Two details keep that from going wrong. A check that writes a report changes files as well, and two of them would
+outdate each other for ever. So an entry can have a second fingerprint, from before the command, that stands for the
+same code, if only files that git does not track have changed. And an entry names a criterion by its number and by an
+id of its text. With the number alone, a new criterion at the top of the list would inherit the evidence of another.
+
+The age of evidence is looked at when a feature is marked, and not later. The code goes on changing because of other
+features, and a message that comes up every day is one nobody reads. The exception is a feature that has said where
+it lives (`scope_paths`): whether those files have changed is a fact and not a guess.
+
+What a check has shown is written into the ledger, which git tracks. The log is not. Sessions in another checkout
+used to look for logs that could not be there and then doubted the feature. Now they find the command, its result
+and the commit, and can run it again.
 
 The same holds for "there is none". An empty `command -v` says that a tool is not on `PATH`, not that it is
 missing. A claim that something is absent names where one has looked, and in a file also when, because
@@ -152,6 +205,10 @@ tripled over time, because a rule is easy to add and hard to delete once nobody 
 controlled experiments, writing the reason next to each rule removed 99.3% of the excess [9]. Where a test or a
 lint rule can do the job, it is better: it stops the mistake every time, while a written rule only asks [10].
 
+A rule also says when it was made and with which model, because it is a guess about that model. `/gc` lists the ones
+that are older than half a year. Whether one is still needed can be tried: have the work done that it came from,
+without it.
+
 `/gc` runs the checks of the rules on new code and reports. It never cleans up by itself.
 
 ## State that stays readable
@@ -174,8 +231,7 @@ Two gates keep these parts out of other projects. `scripts/cpp-detect.sh` makes 
 and decides whether the start-up text mentions C/C++. The skills are chosen by their descriptions, so each names
 C/C++ in its first words.
 
-Builds with sanitizers take minutes and are a command. clang-tidy on one edited file usually fits into the 5 seconds
-of a hook.
+Builds with sanitizers take minutes, so they are a command and not a hook.
 
 ## How it is tested
 
@@ -200,3 +256,5 @@ test passed. The third exists because a part that works can still be of no use.
 8. Gao et al., *Looping Is Not Reliability*, [arXiv 2607.24604](https://arxiv.org/abs/2607.24604)
 9. Chakrabarti, *Why Does CLAUDE.md Keep Growing?*, [arXiv 2608.11095](https://arxiv.org/abs/2608.11095)
 10. Aliabadi, *Lessons Outlive Their Failures*, [arXiv 2610.32578](https://arxiv.org/abs/2610.32578), one repository
+11. Yang et al., *Characterizing and Detecting Unfaithful Work Reports by Coding Agents*, [arXiv 2611.25760](https://arxiv.org/abs/2611.25760)
+12. Mehtiyev et al., *When Instruction Files Go Stale*, [arXiv 2611.09802](https://arxiv.org/abs/2611.09802)

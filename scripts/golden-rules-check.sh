@@ -18,6 +18,11 @@
 # attributable ("found nothing" vs "didn't look") — same principle as /sanitize
 # INFRA-FAIL.
 #
+# At the end it lists the rules that are older than half a year. A rule is there because a
+# model made a mistake, and models change: replayed on a newer one, most old failures did not
+# happen again, with or without the rule (arXiv 2610.32578). The date is the first one in the
+# rule, or else that of the commit that brought it. Rules marked [user] are not listed.
+#
 # Trust boundary: Check commands come from the project's own golden-rules.md —
 # the same trust level as the project's init.sh, which /session-end and the
 # verification-runner already execute. The per-check 5s watchdog and per-check
@@ -163,5 +168,32 @@ while IFS=$'\t' read -r rid rtitle rcheck; do
 done <<EOF
 $records
 EOF
+
+# ---- Rules that have been there for long ----
+old=$(while IFS=$'\t' read -r rid since; do
+    [ -n "$rid" ] || continue
+    [ -n "$since" ] || since=$(git -C "$TARGET" log --format=%as -S"### $rid " -- golden-rules.md 2>/dev/null | tail -1)
+    printf '%s\t%s\n' "$rid" "$since"
+done <<EOF | awk -F '\t' -v today="$(date +%Y-%m-%d)" '
+    function days(date,    y, m) {      # since a day long ago. March comes first, so a leap day is last
+        y = substr(date, 1, 4); m = substr(date, 6, 2) - 3
+        if (m < 0) { m += 12; y-- }
+        return 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * m + 2) / 5) + substr(date, 9, 2)
+    }
+    $2 != "" && days(today) - days($2) > 180 { printf "%s%s (%s)", sep, $1, $2; sep = ", " }'
+$(awk '
+    function flush() { if (id != "" && !user) printf "%s\t%s\n", id, since; id = "" }
+    /^#/ { flush() }
+    /^### GR-[0-9]+/ { id = $2; sub(/[^A-Za-z0-9-].*$/, "", id); since = ""; user = 0; next }
+    /^- \*\*Check:\*\*/ { next }
+    id != "" {
+        if (/\[user\]/) user = 1
+        # With the model, if one is named: "2026-01-15, Opus 4.6"
+        if (since == "" && match($0, /20[0-9][0-9]-[01][0-9]-[0-3][0-9](, [A-Z][A-Za-z]* [0-9]+(\.[0-9]+)?)?/)) since = substr($0, RSTART, RLENGTH)
+    }
+    END { flush() }' "$GR_FILE")
+EOF
+)
+[ -z "$old" ] || printf '\nOlder than half a year: %s. A newer model may do without them.\n' "$old"
 
 exit 0

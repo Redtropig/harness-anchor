@@ -19,19 +19,29 @@ The hooks run automatically, so here is what they do:
 - **Reads.** The event data Claude Code passes to a hook, the project's state
   and build files, and `git` output. After a failed tool call, also the names,
   sizes and modification times of the repository's files, to tell whether
-  anything changed since the last failure.
+  anything changed since the last failure. When a feature is marked as passed,
+  also the contents of the files that are not committed, to tell whether they
+  changed since the checks.
 - **Writes.** Temporary files, plus `.harness-anchor/` inside a project that has
   a `feature_list.json`.
-- **Programs.** `git`, standard Unix tools, a Python or Node interpreter for
-  parsing JSON, Perl on macOS to limit the time a step may take, and
-  `clang-tidy` after a C/C++ edit when it is installed.
+- **Programs.** `git`, standard Unix tools, and a Python or Node interpreter for
+  reading JSON. If your git configuration has a filter for a file, such as Git
+  LFS, `git` runs it to compare the file with the repository, as it does for
+  `git status`. A repository that you clone cannot bring such a filter along.
 
 No hook runs code from your project. Some commands and skills do, because that
 is their job:
 
 - `/harness-anchor:verify` and `/harness-anchor:sanitize` run the project's build and tests.
-- `/harness-anchor:session-end` and `/harness-anchor:verify` run `init.sh`.
+- `/harness-anchor:session-end` and `/harness-anchor:verify` run `init.sh`. The
+  first also runs the checks for a feature that is finished.
 - `/harness-anchor:gc` runs the check commands written in `golden-rules.md`.
+- `scripts/evidence.mjs run` runs the command it is given, which is how a check
+  gets into `feature_list.json`. Claude Code asks before the agent runs it, as
+  for any command. If you tell it not to ask for this script any more, you allow
+  every command that is passed through it. The command line goes into that file
+  as it is, and git tracks the file. `/harness-anchor:session-end` looks for
+  secrets in it before it offers a commit.
 
 In a repository you don't trust, read `init.sh` and `golden-rules.md` before
 using these, as you would any build script.

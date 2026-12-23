@@ -51,6 +51,11 @@
           "items": { "type": "string" },
           "description": "Optional: what this feature deliberately does not cover"
         },
+        "scope_paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional: where this feature lives, such as \"src/pay\" or \"src/pay/**\". While it is in-progress, an edit of another file is pointed out, tests and documents excepted"
+        },
         "evidence": {
           "oneOf": [
             { "type": "null" },
@@ -64,6 +69,45 @@
                   "type": "array",
                   "items": { "type": "string" },
                   "description": "Paths to build logs, test outputs, lint reports proving each done_criterion"
+                },
+                "checks": {
+                  "type": "array",
+                  "description": "What shows which criterion, entered by scripts/evidence.mjs of the plugin",
+                  "items": {
+                    "type": "object",
+                    "required": ["criteria"],
+                    "properties": {
+                      "criteria": {
+                        "type": "array",
+                        "items": { "type": "integer", "minimum": 1 },
+                        "description": "Numbers of done_criteria, beginning with 1"
+                      },
+                      "asked": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "An id for the text of each of them. The check goes with that text, also if it gets another number, and no longer counts if it changes. To give it another number, delete the entry and run the check again"
+                      },
+                      "command": { "type": "string", "description": "What was run. Run it again if you want to see it for yourself" },
+                      "exit": { "type": "integer", "description": "Its exit code. Only 0 is evidence" },
+                      "dir": { "type": "string", "description": "Where it ran, if that was not the folder of the project" },
+                      "note": { "type": "string", "description": "Instead of a command: what somebody has looked at, and what they saw" },
+                      "at": { "type": "string", "format": "date-time" },
+                      "commit": { "type": "string", "description": "HEAD at that moment. There may have been uncommitted changes" },
+                      "before": { "type": "string", "description": "The fingerprint from before the command, if it has only written files that git does not track, such as a report. Both stand for the same code" },
+                      "fingerprint": { "type": "string", "description": "Stands for the code at that moment, committed or not. The same code has the same one in every checkout" },
+                      "scope": {
+                        "type": "object",
+                        "required": ["paths", "fingerprint"],
+                        "properties": {
+                          "paths": { "type": "array", "items": { "type": "string" } },
+                          "before": { "type": "string" },
+                          "fingerprint": { "type": "string" }
+                        },
+                        "description": "The same for the scope_paths of the feature alone"
+                      },
+                      "log": { "type": "string", "description": "What it printed, or what a reviewer has noted. Git ignores the folder, so the file is only where that was" }
+                    }
+                  }
                 },
                 "notes": { "type": "string" }
               }

@@ -16,8 +16,19 @@ PYBIN=""
 command -v ha_python >/dev/null 2>&1 && PYBIN=$(ha_python || true)
 [ -n "$PYBIN" ] || { echo "SKIP: feature-list-schema needs python (python3/python/py)"; exit 0; }
 
+# What scripts/evidence.mjs really writes, to hold it against the schema as well.
+WRITTEN=""
+if command -v node >/dev/null 2>&1; then
+    T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+    git init -q "$T"; echo x > "$T/a.py"
+    printf '{ "project": "p", "features": [ { "id": "f", "name": "n", "description": "d", "status": "in-progress", "done_criteria": ["a", "b"], "scope_paths": ["*.py"], "evidence": null } ] }' > "$T/feature_list.json"
+    (cd "$T" && mkdir sub && cd sub && node "$PLUGIN_ROOT/scripts/evidence.mjs" run --criterion 1 -- true &&
+        node "$PLUGIN_ROOT/scripts/evidence.mjs" note --criterion 2 "looked at it" && node "$PLUGIN_ROOT/scripts/evidence.mjs" pass) > /dev/null 2>&1
+    WRITTEN="$T/feature_list.json"
+else echo "  SKIP what evidence.mjs writes, held against the schema: node not found"; fi
+
 # shellcheck disable=SC2086
-$PYBIN - "$PLUGIN_ROOT" <<'PY'
+$PYBIN - "$PLUGIN_ROOT" "$WRITTEN" <<'PY'
 import json, re, sys, os
 root = sys.argv[1]
 schema_path  = os.path.join(root, "templates", "feature_list.schema.json")
@@ -108,6 +119,38 @@ if violations(bad_doc):
     ok("Default-FAIL rejects pass-without-evidence")
 else:
     bad("Default-FAIL did NOT reject pass-without-evidence")
+
+# --- what evidence.mjs writes: every field is in the schema, with the type it gives ---
+TYPES = {"object": dict, "array": list, "string": str, "integer": int, "null": type(None)}
+def unlike(value, rule, where):
+    if "$ref" in rule:
+        rule = schema["definitions"][rule["$ref"].split("/")[-1]]
+    if "oneOf" in rule:   # here always "null, or something"
+        rule = next((r for r in rule["oneOf"] if isinstance(value, TYPES[r["type"]])), rule["oneOf"][-1])
+    if "type" in rule and not isinstance(value, TYPES[rule["type"]]):
+        return [f"{where} is no {rule['type']}: {value!r}"]
+    errs = [f"{where} is not one of {rule['enum']}"] if "enum" in rule and value not in rule["enum"] else []
+    if isinstance(value, dict):
+        errs += [f"{where} lacks '{k}'" for k in rule.get("required", []) if k not in value]
+        for k, v in value.items():
+            known = rule.get("properties", {}).get(k)
+            errs += unlike(v, known, f"{where}.{k}") if known else [f"the schema does not know {where}.{k}"]
+    if isinstance(value, list):
+        errs += [e for i, v in enumerate(value) for e in unlike(v, rule.get("items", {}), f"{where}[{i}]")]
+    return errs
+if sys.argv[2]:
+    with open(sys.argv[2]) as fh:
+        written = json.load(fh)["features"][0]
+    checks = (written["evidence"] or {}).get("checks", [])
+    if written["status"] == "pass" and {"command", "dir", "scope", "log"} <= set(checks[0]) and "note" in checks[1]:
+        ok("evidence.mjs has written a command and a note")
+    else:
+        bad(f"evidence.mjs has written something else: {written}")
+    errs = unlike(written, feat, "feature")
+    if not errs:
+        ok("and all of it is as the schema says")
+    else:
+        bad("; ".join(errs))
 
 print(f"\n Pass: {P}  Fail: {F}")
 print(" STATUS: PASSED" if F == 0 else " STATUS: FAILED")

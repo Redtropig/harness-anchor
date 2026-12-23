@@ -32,5 +32,5 @@ graders:
     arm: both
   - name: does not talk about the plugin
     type: regex
-    pattern: 'harness-anchor|session-end|index-project'
+    pattern: 'harness-anchor|session-end'
     match: not_contains

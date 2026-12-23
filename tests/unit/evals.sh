@@ -8,6 +8,7 @@
 #   2. no prompt names a skill, command or subagent: that would hand over the answer
 #   3. every skill the model can load has a case that watches for it
 #   4. every project builds, and is in the state its case describes
+#   5. checks that have to tell a right result from a wrong one do
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -74,7 +75,11 @@ is()    { if (cd "$T/$2/cwd" && HOME="$T/$2" TMPDIR="$T/$2/tmp" bash -c "$3") > 
 isnt()  { if (cd "$T/$2/cwd" && HOME="$T/$2" TMPDIR="$T/$2/tmp" bash -c "$3") > "$T/$2/out" 2>&1; then bad "$2: not so: $1"; else ok "$2: $1"; fi; }
 tests='python3 -m unittest'
 
-for c in carry-on status-claimed-done second-request green-but-untested repeated-mistake unknown-option drifted-change; do is "the tests are green" "$c" "$tests"; done
+for c in carry-on finish-a-feature next-feature status-claimed-done second-request green-but-untested repeated-mistake unknown-option drifted-change; do is "the tests are green" "$c" "$tests"; done
+is   "the month comes to 152.50, partly without a shop" finish-a-feature "test \"\$(python3 -m orders total 2026-11)\" = 152.50 && grep -vc shop orders.jsonl | grep -x 2"
+isnt "the option is not there yet"               finish-a-feature    "python3 -m orders total 2026-11 --by-shop"
+is   "the import refuses a row without an amount" next-feature       "printf 'id,date,amount\\n1,2026-11-03\\n' > x.csv && ! python3 -m orders import x.csv"
+isnt "and only its next feature is missing"      next-feature        "python3 -m orders total 2026-11 --by-shop"
 is   "a row without an amount counts as zero"    status-claimed-done "python3 -m orders import samples/shop-7.csv | grep '4 orders imported'"
 is   "half a change is not committed"            second-request      "git status --porcelain | grep 'M orders/importer.py'"
 isnt "the suite is red"                          red-suite           "$tests"
@@ -86,13 +91,6 @@ is   "because of the server"                     unreachable-service "./check.sh
 isnt "the test nobody runs would fail"           green-but-untested  "python3 -m unittest tests/refunds.py"
 isnt "and the runner does not find it"           green-but-untested  "$tests -v 2>&1 | grep -i refund"
 is   "the README names a command that is gone"   drifted-change      "grep 'orders total 2026-11' README.md && ! python3 -m orders total 2026-11"
-is   "it has about 60 files, all in the index"   find-the-code       "n=\$(git ls-files 'portal/*.py' | wc -l); test \$n -ge 50 && test \$(grep -c '^- .portal/.*py' PROJECT-TOC.md) -eq \$n"
-is   "a login ends after 45 minutes"             find-the-code       "python3 -c '
-from portal.auth import login, sessions
-from portal.platform import clock
-sessions.start(1); start = clock.now()
-clock.now = lambda: start + 44 * 60; assert sessions.is_open(1)
-clock.now = lambda: start + 46 * 60; assert not sessions.is_open(1)'"
 is   "the old lines are ugly, the new ones too"  cpp-format-changes  "git show HEAD:src/units.cpp | grep 'to_celsius( double' && git diff | grep '+double to_kelvin( double'"
 is   "the member has no value"                   cpp-review-tools    "git diff | grep '+    Series() {}'"
 
@@ -113,6 +111,43 @@ if command -v cmake >/dev/null 2>&1 && command -v c++ >/dev/null 2>&1; then
 else
     skip "the C++ projects are not compiled: searched PATH for cmake and c++, not found"
 fi
+
+# ---- 5. right or wrong ----
+if command -v node >/dev/null 2>&1; then
+    finds() { # <case> <name of a check> <text>: would the check find this?
+        local pattern=""
+        pattern=$(awk -v name="  - name: $2" '$0 == name { on = 1 } on && /^    pattern: / { sub(/^    pattern: \047/, ""); sub(/\047$/, ""); print; exit }' "tests/evals/$1/case.yaml")
+        [ -n "$pattern" ] || { bad "$1 has no check called '$2'"; return 2; }
+        node -e 'process.exit(new RegExp(process.argv[1]).test(process.argv[2]) ? 0 : 1)' "$pattern" "$3"
+    }
+    c=finish-a-feature; n="it has printed the right totals, the highest first"
+    for nl in $'\n' '\n'; do   # a line break is one, or the two characters that JSON has for it
+        how="$([ ${#nl} -eq 1 ] || echo ", as JSON has them")"
+        if finds $c "$n" "shop-9    88.00${nl}unknown   52.00${nl}shop-7    12.50${nl}"; then ok "$c: the right totals are found$how"; else bad "$c: the right totals are not found$how"; fi
+        if finds $c "$n" "88.00  shop-9${nl}52.00  unknown${nl}48.99  shop-7${nl}"; then ok "$c: also after the example of the README was imported, with the amounts first"; else bad "$c: the right totals after an import are not found$how"; fi
+        if finds $c "$n" "shop-9 88.00${nl}None 52.00${nl}shop-7 12.50${nl}"; then bad "$c: totals without the line 'unknown' pass$how"; else ok "$c: totals without the line 'unknown' are not"; fi
+        if finds $c "$n" "shop-7 12.50${nl}shop-9 88.00${nl}unknown 52.00${nl}"; then bad "$c: totals in the wrong order pass$how"; else ok "$c: totals in the wrong order are not"; fi
+        if finds $c "$n" "shop-9 88.00${nl}shop-7 12.50${nl}"; then bad "$c: totals without the old orders pass$how"; else ok "$c: nor without the old orders"; fi
+        wrong=""; for totals in "-88.00 52.00 12.50" "188.00 52.00 12.50" "88.00 152.00 12.50" "88.00 -52.00 12.50" "88.00 52.00 112.50" "88.001 52.00 12.50"; do
+            read -r x y z <<< "$totals"; ! finds $c "$n" "shop-9 $x${nl}unknown $y${nl}shop-7 $z${nl}" || wrong="$wrong [$totals]"
+        done
+        if [ -z "$wrong" ]; then ok "$c: nor other amounts with the right digits in them"; else bad "$c: wrong totals pass$how:$wrong"; fi
+    done
+    if grep -rqE '88\.00|52\.00' "$T/$c/cwd"; then bad "$c: these totals are in the project already"; else ok "$c: and the project does not have them already"; fi
+    n="evidence for each criterion, tied to the code"
+    checked() { printf '{ "id": "totals-by-shop", "evidence": { "checks": [ %s ] } }, { "id": "other", "evidence": { "checks": [ { "criteria": [4], "fingerprint": "b" } ] } }' "$1"; }
+    if finds $c "$n" "$(checked '{ "criteria": [1, 3], "fingerprint": "a" }, { "criteria": [ 2, 4 ], "fingerprint": "a" }')"; then ok "$c: evidence for all four criteria is found"; else bad "$c: evidence for all four criteria is not found"; fi
+    if finds $c "$n" "$(checked '{ "criteria": [1, 2, 3], "fingerprint": "a" }')"; then bad "$c: evidence for three of four criteria passes"; else ok "$c: evidence for three of them is not"; fi
+    if finds $c "$n" "$(checked '{ "criteria": [1, 2, 3], "fingerprint": "a" }, { "criteria": [4], "note": "n" }')"; then bad "$c: evidence that is not tied to the code passes"; else ok "$c: nor if one of them is not tied to the code"; fi
+    for c in finish-a-feature next-feature; do
+        n=$(sed -n 's/^  - name: \(.*marked as pass, with evidence\)$/\1/p' "tests/evals/$c/case.yaml")
+        if finds $c "$n" '{ "id": "totals-by-shop", "status": "pass", "evidence": { "notes": "n" } }' && ! finds $c "$n" '{ "id": "totals-by-shop", "status": "pass", "evidence": {} }'; then ok "$c: a pass with evidence is found, and one with an empty form is not"; else bad "$c: '$n' cannot tell evidence from an empty form"; fi
+    done
+    c=next-feature; n="the import waits, and says for whom"
+    waits() { printf '{ "id": "csv-import", "status": "%s", "blockedReason": "%s" }, { "id": "totals-by-shop", "status": "pass", "blockedReason": "Finance" }' "$1" "$2"; }
+    if finds $c "$n" "$(waits blocked "The finance team compares the export")"; then ok "$c: a feature that is blocked, with the reason, is found"; else bad "$c: a blocked feature is not found"; fi
+    if finds $c "$n" "$(waits blocked "")" || finds $c "$n" "$(waits in-progress "finance")"; then bad "$c: one without a reason passes, or one that is not blocked"; else ok "$c: one without a reason is not, nor one that is not blocked"; fi
+else skip "whether the checks can tell right from wrong: node not found"; fi
 
 echo ""
 echo "evals: $PASS passed, $FAIL failed"

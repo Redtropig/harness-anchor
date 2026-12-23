@@ -39,10 +39,12 @@ calls anything done.
 
 ## The failure modes it's built around
 
-**"Done." — with nothing run.** Every criterion starts out unmet. A feature with
-`status: pass` and `evidence: null` is invalid under the scaffolded
-`feature_list.schema.json`, and `/session-end` refuses to record it. Evidence
-means a path you can open: a build log, test output, a lint report.
+**"Done." — with nothing run, or not since the last change.** Every criterion
+starts out unmet. Evidence is not something the agent writes about itself: a
+script runs the check and enters the command, its exit code, the time, and a
+fingerprint of the code. A feature passes when each criterion has a check that
+was made with the code as it is now. If it is marked without, the agent hears of
+it in the same step, and which criterion is missing.
 
 **"That's not installed." — after checking one place.** The same rule runs in
 reverse. Saying that something is absent requires the scope searched and the
@@ -71,7 +73,7 @@ A session then opens with this in the agent's context, followed by the
 
 ```text
 <harness-anchor-state>
-Plugin:          harness-anchor v0.19.0
+Plugin:          harness-anchor v0.20.0
 Active feature:  feat-3: PDF export pipeline
 Next action:     Wire the renderer into the CLI, then run `scripts/lint.sh`. (session-handoff.md, 1 commit behind)
 Golden rules:    3, in golden-rules.md
@@ -84,7 +86,7 @@ Golden rules:    3, in golden-rules.md
 |---|---|
 | Claude Code, git and bash | Everything. On Windows, bash comes from [Git for Windows](https://git-scm.com/downloads/win) |
 | Python 3 or Node.js, either one | Reading `feature_list.json`. With neither, the hooks still run and skip the checks that depend on it |
-| Node.js | `/index-project`, and the archiving, sorting and checks in `/session-end`. Without it, the agent writes the entries by hand |
+| Node.js | Entering evidence and checking it, and the archiving and sorting in `/session-end`. Without it, the agent writes the entries by hand |
 
 From your shell:
 
@@ -120,8 +122,8 @@ Run these in Claude Code, inside a git repository:
 2. Fill in `AGENTS.md`, and replace the example entry in `feature_list.json`
    with your first real feature.
 3. Work as usual. The hooks and skills run on their own.
-4. **`/harness-anchor:verify`** checks the build, lint and tests, and each
-   criterion of the feature, before you mark it `pass`.
+4. **`/harness-anchor:verify`** has the build, the tests and each criterion of the
+   feature checked in a fresh context, and marks it `pass` if you agree.
 5. **`/harness-anchor:session-end`** writes the handoff, logs progress, and
    offers a commit.
 
@@ -135,11 +137,10 @@ Run these in Claude Code, inside a git repository:
 | Command | What it does |
 |---|---|
 | `/anchor` | Scaffold the state files. Asks before overwriting any |
-| `/index-project` | Write `PROJECT-TOC.md`, a line per tracked file. For very large repositories |
-| `/status` | Read-only snapshot of the active feature, git tree, index and handoff |
+| `/status` | Read-only snapshot: the active feature, what has shown each of its criteria, git tree and handoff. Ends with a line for Claude Code's `/goal` |
 | `/verify` | Run build, lint and tests in a fresh context, and hold the result against the feature's criteria |
 | `/test-plan` | Find coverage gaps, including paths the test runner never reaches |
-| `/gc` | Scan changed code for drift. Reports only; unrelated to `git gc` |
+| `/gc` | Find where changes no longer fit: broken rules, outdated documents, lines in `AGENTS.md` that name what is gone. Reports only; unrelated to `git gc` |
 | `/session-end` | Write the handoff, log progress, then offer archival and a commit |
 | `/cpp-init` | C/C++: add clang-format, clang-tidy, lint and build-system files |
 | `/sanitize` | C/C++: build with ASan and UBSan, run the tests, report with a log path |
@@ -147,8 +148,8 @@ Run these in Claude Code, inside a git repository:
 `/verify` changes nothing by default. With `--fix` it applies the fixes its own
 report recommends, for at most two cycles, and checks again after each one.
 
-`/anchor`, `/cpp-init` and `/index-project` write files into your project, so only
-you can start them. The agent can run the others when they fit.
+`/anchor` and `/cpp-init` write files into your project, so only you can start
+them. The agent can run the others when they fit.
 
 Arguments, prerequisites and outputs are in the [command manual](docs/commands.md).
 
@@ -171,18 +172,17 @@ Claude loads these when the task matches, so you don't have to invoke them.
 | `verification-runner` | `/verify` | Run the checks and compare results with the criteria |
 | `coverage-analyst` | `/test-plan` | Derive what must be tested from the code and the spec |
 | `drift-analyst` | `/gc` | Compare changed code with `golden-rules.md` |
-| `cpp-build-doctor` | Failed C/C++ builds | Find the root cause in the compiler output |
 
-The first three grade work in a fresh context, so the agent that wrote the code
-is not the one judging it. None of the four has the Write or Edit tool: they
-report, and leave the changes to the agent that called them.
+They grade work in a fresh context, so the agent that wrote the code is not the
+one judging it. None of them has the Write or Edit tool: they report, and leave
+the changes to the agent that called them.
 
 ## Hooks
 
 | Event | What it does | Reaches |
 |---|---|---|
 | `SessionStart` | Says which feature is active, what the next action is and how old that note is, with five short rules about the state files. A project that does not use the plugin gets one line | Agent |
-| `PostToolUse` | After an edit: says so if two features in the ledger share an id, or if the file is evidence for a feature that has passed. Runs clang-tidy on C/C++ files when `compile_commands.json` exists | Agent |
+| `PostToolUse` | After an edit of `feature_list.json`: says so if a feature is now marked `pass` and a criterion has no evidence, or if the code has changed since the check. After any other edit: if the file is evidence for a feature that has passed, or is outside the paths that the active feature has declared | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
 | `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file | The summary |
 | `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |
@@ -206,10 +206,12 @@ session.
   session finds in the files.
 - **It makes no network calls and installs nothing.** The hooks and scripts are
   bash, plus a few Node scripts that use only built-in modules.
-- **It adds little to a session.** A project that uses it carries about 4,700
+- **It does not hide its price.** A project that uses it carries about 4,800
   characters from this plugin with each request, roughly 1,200 tokens, and any
-  other project about 3,500. CI fails above fixed limits, and
-  `bash scripts/measure-context.sh` prints the current numbers.
+  other project about 3,300. CI fails above fixed limits, and
+  `bash scripts/measure-context.sh` prints the current numbers. Keeping the record
+  is work, too: in the evals a session with the plugin wrote a third more than one
+  without it.
 
 ## C/C++ projects
 
@@ -218,10 +220,11 @@ adds `.clang-format`, `.clang-tidy` and `scripts/lint.sh`. CMake and Meson
 projects also get a matching `init.sh`, and CMake projects get
 `scripts/sanitizer-build.sh`.
 
-In a project that is set up, with clang-tidy on `PATH` and a
-`compile_commands.json`, PostToolUse checks each C/C++ file the agent edits.
-`/sanitize` builds with ASan and UBSan and runs the tests. `cpp-build-doctor`
-reads the compiler output when a build breaks.
+`/sanitize` builds with ASan and UBSan and runs the tests. For findings after
+every edit, install `clangd` and Anthropic's plugin for it, with
+`/plugin install clangd-lsp@claude-plugins-official`: Claude Code then passes on
+compiler errors and many of the checks in your `.clang-tidy`. The static analyzer
+is not among them; that still takes `scripts/lint.sh`.
 
 Sanitizer coverage depends on the platform. TSan and LSan do not exist on
 Windows; [the Windows notes](skills/cpp-sanitizers/platform/windows.md) list

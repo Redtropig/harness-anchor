@@ -38,8 +38,9 @@ start() { # <source> [directory]: puts what the agent is told into $text
 }
 has()   { if [[ "$text" == *"$2"* ]]; then ok "$1"; else bad "$1: '$2' is missing in: $(head -c 900 <<< "$text")"; fi; }
 hasnt() { if [[ "$text" == *"$2"* ]]; then bad "$1: '$2' should not be in: $(head -c 900 <<< "$text")"; else ok "$1"; fi; }
-fits()  { # In UTF-16 units, because Claude Code counts like that.
-    local n; n=$(printf '%s' "$text" | $PYBIN -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8").encode("utf-16-le")) // 2)')
+INSTALLED=$(sed -n 's/^INSTALLED=//p' "$PLUGIN_ROOT/scripts/measure-context.sh")
+fits()  { # In UTF-16 units, because Claude Code counts like that, and with the path an installed plugin has.
+    local n; n=$(printf '%s' "${text//"$PLUGIN_ROOT"/$INSTALLED}" | $PYBIN -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8").encode("utf-16-le")) // 2)')
     if [ "$n" -gt 0 ] && [ "$n" -le "$2" ]; then ok "$1: $n characters, at most $2"; else bad "$1: $n characters, at most $2"; fi
 }
 all_rules() {
@@ -70,13 +71,9 @@ JSON
 printf '# Session handoff\n\n## Next action\n\nWire the renderer into the CLI.\n' > "$P/session-handoff.md"
 printf '# Rules\n\n<!--\n### GR-N — an example\n-->\n\n### GR-1 — one\n\n### GR-2 — two\n' > "$P/golden-rules.md"
 commit anchored
-printf '<!-- generated-at-commit: %s -->\n# PROJECT TOC\n\n## Directory map\n\n- `web/` — 1 file\n\n## Files\n\n- `a.txt` — x\n- `feature_list.json` — y\n\n## Decisions\n- `z` — no file\n' "$(git -C "$P" rev-parse HEAD)" > "$P/PROJECT-TOC.md"
-commit index
 start startup
 has   "the active feature, also outside ASCII" "pay: Payment — 结算"
-has   "the next action, and how old it is"     "Wire the renderer into the CLI. (session-handoff.md, 1 commit behind)"
-has   "the index, as one fact"                 "PROJECT-TOC.md, 2 files, up to date"
-hasnt "and not its content"                    "a.txt"
+has   "the next action, and how old it is"     "Wire the renderer into the CLI. (session-handoff.md, up to date)"
 has   "the number of golden rules"             "2, in golden-rules.md"
 hasnt "nothing about files in good order"      "State files:"
 hasnt "nothing about C/C++"                    "C/C++"
@@ -84,15 +81,32 @@ hasnt "nothing about a compaction"             "ompacted"
 version=$(sed -nE 's/.*"version": "([0-9.]+)".*/\1/p' "$PLUGIN_ROOT/.claude-plugin/plugin.json")
 has   "the version, to be able to ask for it"  "harness-anchor v$version"
 all_rules "at the start"
+has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1,2 -- "
+mkdir "$T/R&D"; cp -R "$PLUGIN_ROOT/hooks" "$PLUGIN_ROOT/scripts" "$PLUGIN_ROOT/.claude-plugin" "$T/R&D/"
+real=$PLUGIN_ROOT; PLUGIN_ROOT="$T/R&D"; start startup; PLUGIN_ROOT=$real; has "also from a folder with an ampersand in its name" '/R&D/scripts/evidence.mjs" run'
+# The same PATH without Node. In place of a folder that has it, one with links to what else is in there: that can be all of /usr/bin.
+nodeless=""; IFS=: read -ra folders <<< "$PATH"
+for i in "${!folders[@]}"; do
+    d=${folders[$i]}
+    if [ -e "$d/node" ] || [ -e "$d/node.exe" ]; then
+        others=(); for f in "$d"/*; do case "${f##*/}" in node|node.exe) ;; *) [ -d "$f" ] || others+=("$f") ;; esac; done
+        d="$T/tools.$i"; mkdir "$d"; [ "${#others[@]}" -eq 0 ] || ln -s "${others[@]}" "$d/"
+    fi
+    nodeless="$nodeless${nodeless:+:}$d"
+done
+if (PATH="$nodeless"; [ "$(python3 -c 'print(1)')" = 1 ] && git --version && ! command -v node) >/dev/null 2>&1; then
+    keep=$PATH; PATH="$nodeless"; start startup; PATH=$keep
+    hasnt "without Node, no command that cannot run" "evidence.mjs"; all_rules "without Node"
+    start startup
+else echo "  SKIP the start-up text without Node: no such PATH that has Python and git"; fi
 fits "in good order" "$NORMAL"
 
 echo "=== later in its life ==="
 echo y >> "$P/a.txt"; commit work
 start resume
-has   "resumed: the state of now"       "2 commits behind"
+has   "resumed: the state of now"       "1 commit behind"
 has   "resumed: which one counts"       "replaces the state given earlier"
 hasnt "resumed: the rules are still there, so not again" "done_criteria"
-has   "the index is behind"             "PROJECT-TOC.md, 2 files, 1 changed since"
 start fork;  hasnt "forked: no rules either" "done_criteria"
 start clear; all_rules "after /clear"
 start compact
@@ -103,11 +117,11 @@ has   "started in a subfolder: the state is found, and where it is" "Project roo
 has   "started in a subfolder: the feature"                         "pay: Payment"
 
 echo "=== what is not there is not mentioned ==="
-rm "$P/PROJECT-TOC.md" "$P/session-handoff.md" "$P/golden-rules.md"
+rm "$P/session-handoff.md" "$P/golden-rules.md"
 printf '{ "project": "shop", "features": [] }' > "$P/feature_list.json"
 start startup
 has   "no feature is active" "Active feature:  none"
-for field in "Next action:" "File index:" "Golden rules:"; do hasnt "no line without a fact" "$field"; done
+for field in "Next action:" "Golden rules:"; do hasnt "no line without a fact" "$field"; done
 cp "$PLUGIN_ROOT/templates/golden-rules.md.tpl" "$P/golden-rules.md"; cp "$PLUGIN_ROOT/templates/session-handoff.md.tpl" "$P/session-handoff.md"
 start startup
 hasnt "the example in our template is no rule" "Golden rules:"
@@ -133,8 +147,7 @@ printf '{ "project": "shop", "features": [ { "id": "f", "name": "%s", "descripti
 printf '## Next action\n\n%s\n' "$long" > "$P/session-handoff.md"
 printf '### GR-1 — %s\n' "$long" > "$P/golden-rules.md"
 head -c 40000 /dev/zero | tr '\0' ' ' >> "$P/feature_list.json"
-commit long; printf '<!-- generated-at-commit: %s -->\n## Files\n' "$(git -C "$P" rev-parse HEAD)" > "$P/PROJECT-TOC.md"
-seq 1 5000 | sed 's|.*|- `src/file&.js` — a file|' >> "$P/PROJECT-TOC.md"
+commit long
 start compact; all_rules "with everything too long"; fits "with everything too long" "$MOST"
 
 echo "=== a ledger that is broken ==="
@@ -157,7 +170,8 @@ echo "=== without Python, and without Node too ==="
 S="$T/shim"; mkdir "$S"
 printf '{ "project": "shop", "features": [ { "id": "pay", "name": "Payment", "description": "d", "status": "in-progress", "done_criteria": ["c"] } ] }' > "$P/feature_list.json"
 for e in python3 python py; do printf '#!/bin/sh\nexit 127\n' > "$S/$e"; chmod +x "$S/$e"; done
-if command -v node >/dev/null 2>&1; then PATH="$S:$PATH" HA_JSON_ENGINE='' start startup; has "Node will do" "pay: Payment"; fi
+if command -v node >/dev/null 2>&1; then PATH="$S:$PATH" HA_JSON_ENGINE='' start startup; has "Node will do" "pay: Payment"
+else echo "  SKIP Node in place of Python: node not found"; fi
 printf '#!/bin/sh\nexit 127\n' > "$S/node"; chmod +x "$S/node"
 out=$(printf '{"source":"startup"}' | PATH="$S:$PATH" HA_JSON_ENGINE='' CLAUDE_PROJECT_DIR="$P" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null)
 text=$(ha_json_field hookSpecificOutput.additionalContext <<< "$out")

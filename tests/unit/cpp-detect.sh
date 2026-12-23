@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # cpp-detect.sh — What scripts/cpp-detect.sh takes for a C/C++ project, and where it looks.
-# And that compile_commands.json is found in the same folders everywhere: by that script, by
-# the hook, and by the lint script that /cpp-init writes. What the skill says about it is
-# what they do.
+# And that compile_commands.json is found in the same folders everywhere: by that script and
+# by the lint script that /cpp-init writes. What the skill says about it is what they do.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -30,8 +29,6 @@ for d in "" $folders; do
     if grep -qF "\"compile_commands\": \"$name\"" <<< "$out"; then ok "cpp-detect.sh finds $name"; else bad "cpp-detect.sh does not find $name"; fi
     out=$(cd "$T/p" && PATH="$T/bin:$PATH" bash scripts/lint.sh x.cpp 2>&1)
     if grep -qE -- "-p ${d:-\.} " <<< "$out"; then ok "lint.sh finds $name"; else bad "lint.sh does not find $name"; fi
-    out=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$T/p/x.cpp" | PATH="$T/bin:$PATH" bash "$ROOT/hooks/post-tool-use" 2>/dev/null)
-    if grep -qF -- "-p $T/p${d:+/$d} " <<< "$out"; then ok "the hook finds $name"; else bad "the hook does not find $name: $out"; fi
     rm "$at/compile_commands.json"
 done
 

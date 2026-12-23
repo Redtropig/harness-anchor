@@ -11,7 +11,7 @@ Thumbs.db
 *.swp
 *~
 
-# Node (index-builder.mjs may pull deps in future)
+# Node
 node_modules/
 
 # Test scratch

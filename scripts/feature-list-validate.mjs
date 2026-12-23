@@ -9,18 +9,29 @@
  * evidence (/verify flips "the" feature by id), so a duplicate corrupts the source of truth.
  *
  * A "pass" is only as good as its evidence, and an entry is easy to write without any. So
- * for each one: is there evidence at all, do its files exist, does git know the commit?
+ * for each one: is there evidence at all, for each criterion if it says which it is for, do
+ * its files exist, does git know the commit?
  *
  * Read-only — never writes the file.
  *
  * Modes:
  *   node feature-list-validate.mjs [path]
  *       Validate the whole file. Exit 0 if nothing is wrong; exit 3 + one line per kind
- *       of problem: duplicate ids, a "pass" without evidence, evidence files that do not
- *       exist; exit 1 on missing file / invalid JSON. Ids in a sibling feature_archive.json
- *       are part of the namespace (hot∩archive collision ⇒ exit 3; corrupt archive ⇒ exit 1).
+ *       of problem: duplicate ids, an unknown status, a "blocked" that does not say what it
+ *       waits for, a "pass" without evidence, criteria that no check shows, evidence files that do not exist; exit 1 on missing file /
+ *       invalid JSON. Ids in a sibling feature_archive.json are part of the namespace
+ *       (hot∩archive collision ⇒ exit 3; corrupt archive ⇒ exit 1).
  *       Exit 0 can still print a line, about what cannot be settled here: a log may be
- *       in another checkout, and a commit may be gone after a squash.
+ *       in another checkout, a commit may be gone after a squash, and the code of a feature
+ *       that says where it lives (`scope_paths`) may have changed since its checks.
+ *
+ *   node feature-list-validate.mjs --before <file> [path]
+ *       The same right after an edit, for the hook: <file> holds what was there before, and
+ *       only what this edit has done is looked at. For a feature that has just become "pass",
+ *       also whether its files and its commit are there, and whether the code has changed since
+ *       its checks (scripts/evidence.mjs). Later that proves nothing: a log can be in another
+ *       checkout, and the code goes on changing for other reasons. If <file> has no ledger in
+ *       it, only the ids and the status of each entry are looked at.
  *
  *   node feature-list-validate.mjs --check <candidate-id> [path]
  *       Pre-write candidate test. Exit 0 if the id is free;
@@ -33,14 +44,20 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
+import {
+    artifactsOf, byHand, checksIn, checksOf, criteriaOf, cut, doubts, gaps, isText, isThere, named, sameCode, showing, unshown,
+} from './lib/evidence.mjs';
+import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
 
 // ---- arg parsing ----
 const own = join(projectDir('.'), 'feature_list.json');
 let checkId = null;
+let isEdit = false;  // with --before
+let before = null;   // the entries as they were before the edit; null if nobody knows
 let path;
 if (argv[2] === '--check') {
     checkId = argv[3];
@@ -49,6 +66,12 @@ if (argv[2] === '--check') {
         exit(1);
     }
     path = argv[4] || own;
+} else if (argv[2] === '--before') {
+    path = argv[4] || own;
+    isEdit = true;
+    try {
+        before = JSON.parse(readFileSync(argv[3], 'utf8').replace(/^\uFEFF/, '')).features.filter((f) => f && typeof f === 'object');
+    } catch { /* nobody knows */ }
 } else {
     path = argv[2] || own;
 }
@@ -70,11 +93,16 @@ if (raw !== null) {
     try {
         data = JSON.parse(raw.replace(/^\uFEFF/, ''));   // Windows PowerShell 5.1 writes one
     } catch (err) {
-        console.error(`feature-list-validate: invalid JSON in ${path}: ${err && err.message ? err.message : err}`);
+        if (isEdit) console.log(`feature_list.json is not valid JSON after this edit: ${err.message}`);
+        else console.error(`feature-list-validate: invalid JSON in ${path}: ${err && err.message ? err.message : err}`);
         exit(1);
     }
 }
 
+if (isEdit && !Array.isArray(data?.features)) {
+    console.log('feature_list.json has no list of features after this edit.');
+    exit(3);
+}
 const features = (data && Array.isArray(data.features)) ? data.features : [];
 const ids = features
     .map(f => (f && typeof f.id === 'string') ? f.id : null)
@@ -83,7 +111,8 @@ const ids = features
 // ---- archive awareness (v0.9.0): feature_archive.json shares the id namespace ----
 // Reusing an archived id would corrupt history references (progress.md entries, evidence,
 // commit messages all key on it), so both modes treat archived ids as taken. A corrupt
-// archive is a hard error — silently ignoring it would disable the uniqueness guard.
+// archive is a hard error — silently ignoring it would disable the uniqueness guard. But an
+// edit of the hot file has not damaged it, and the rest is still worth saying (--before).
 const archivePath = join(dirname(path), 'feature_archive.json');
 let archivedIds = new Set();
 let archRaw = null;
@@ -93,8 +122,10 @@ if (archRaw !== null) {
     try {
         archData = JSON.parse(archRaw.replace(/^\uFEFF/, ''));
     } catch (err) {
-        console.error(`feature-list-validate: invalid JSON in ${archivePath}: ${err && err.message ? err.message : err}`);
-        exit(1);
+        if (!isEdit) {
+            console.error(`feature-list-validate: invalid JSON in ${archivePath}: ${err && err.message ? err.message : err}`);
+            exit(1);
+        }
     }
     const archFeatures = (archData && Array.isArray(archData.features)) ? archData.features : [];
     archivedIds = new Set(archFeatures
@@ -141,13 +172,85 @@ if (cross.length > 0) {
     bad = true;
 }
 
-// ---- the evidence behind each "pass" ----
+// ---- each entry, or each that is new or different ----
 const root = dirname(resolve(path));
+const text = JSON.stringify;
+const older = new Set((before ?? []).map((f) => text(f))), newer = new Set(features.map((f) => text(f)));
+const entries = features.filter((f) => f && typeof f === 'object' && !older.has(text(f)));
+/** What the entry `f` was before the edit. An entry that is gone may have got another id, and nothing else. */
+const was = (f) => before?.find((old) => old.id === f.id) ?? before?.find((old) => !newer.has(text(old)) && text({ ...old, id: f.id }) === text(f));
+// Without the earlier version, the old problems would come up after every edit.
+const passed = isEdit && !before ? [] : entries.filter((f) => f.status === 'pass');
+const add = (map, id, what) => map.set(id, [...(map.get(id) ?? []), what]);
+// Every feature is named; of a long list, the first three.
+const listed = (map) => [...map].map(([id, what]) =>
+    `'${id}' (${what.slice(0, 3).join(', ')}${what.length > 3 ? `, +${what.length - 3} more` : ''})`).join(', ');
+
+const states = ['planned', 'in-progress', 'blocked', 'pass'];
+const isSilent = (f) => f?.status === 'blocked' && !isText(f.blockedReason);
+const strange = new Map(entries.filter((f) => !states.includes(f.status) && !(was(f) && was(f).status === f.status)).map((f) => [f.id, [f.status ?? 'none']]));
+if (strange.size > 0) {
+    console.log(`Unknown status: ${listed(strange)}. It is one of ${states.join(', ')}.`);
+    bad = true;
+}
+
+const waiting = entries.filter((f) => isSilent(f) && !isSilent(was(f)));
+if (waiting.length > 0) {
+    console.log(`Blocked, and nothing says what for: ${waiting.map((f) => `'${f.id}'`).join(', ')}. That belongs into its "blockedReason".`);
+    bad = true;
+}
+
 // No fetching: in a partial clone git would go and ask the server for an unknown commit.
 const env = { ...process.env, GIT_NO_LAZY_FETCH: '1' };
 const git = (input, ...args) => spawnSync('git', ['-C', root, ...args], { input, env, encoding: 'utf8' });
 const dirs = git('', 'rev-parse', '--git-dir', '--git-common-dir');
 const inGit = dirs.status === 0;
+
+/**
+ * The features whose commit git does not know: a Map of id → [commit]. A check names its
+ * command and its code, so it does not matter to it if the commit is gone after a squash.
+ */
+function unknownCommits(entries) {
+    if (!inGit) return new Map();
+    const commits = entries.filter((f) => !checksOf(f).length).map((f) => [f.id, String(f.evidence?.commit ?? 'none')]);
+    // One git call for all. Anything but a hash (HEAD, a branch) moves, so it proves nothing.
+    const hashes = commits.filter(([, commit]) => /^[0-9a-f]{7,64}$/i.test(commit));
+    const replies = hashes.length ? git(hashes.map(([, commit]) => `${commit}^{commit}\n`).join(''), 'cat-file', '--batch-check').stdout.split('\n') : [];
+    const known = new Set(hashes.filter((_, i) => / commit \d+$/.test(replies[i])));
+    return new Map(commits.filter((entry) => !known.has(entry)).map(([id, commit]) => [id, [commit]]));
+}
+
+if (isEdit) {
+    // What is marked here and now has its files here, and its commit. Of what has passed
+    // earlier, only what is missing now and was not missing before.
+    const isNew = (f) => was(f)?.status !== 'pass';
+    const files = passed.some((f) => isNew(f) && checksOf(f).length) ? codeFiles(root) : null;
+    const now = files && sameCode(fingerprint(files), checksIn(data));
+    const unknown = unknownCommits(passed.filter(isNew));
+    for (const f of passed) {
+        const [commit] = unknown.get(f.id) ?? [];
+        const against = isNew(f)
+            ? [...gaps(f, true), ...doubts(f, root, files, now), ...(/^[0-9a-f]{7,64}$/i.test(commit) ? [`there is no commit ${commit}`] : [])]
+            : gaps(f).filter((gap) => !gaps(was(f)).includes(gap));
+        if (against.length === 0) continue;
+        console.log(`'${f.id}' is marked pass, but:\n${against.map((reason) => `- ${reason}`).join('\n')}`);
+        bad = true;
+    }
+    // What was checked for a criterion does not count for another one in its place. A check
+    // that knows the text goes along with it, one that was written by hand has only the number.
+    for (const f of entries) {
+        const old = was(f), texts = criteriaOf(f).map((criterion) => text(criterion));
+        for (const [i, asked] of (old ? criteriaOf(old) : []).entries()) {
+            const isLost = (check) => (!Array.isArray(check.asked) || !texts.includes(text(asked))) && checksOf(f).some((now) => now.at === check.at);
+            if (i >= texts.length || texts[i] === text(asked) || !showing(old, i + 1).some(isLost)) continue;
+            console.log(`'${f.id}': criterion ${i + 1} has changed, and what shows it was a check of the old one (${cut(String(asked), 80)}).`);
+            bad = true;
+        }
+    }
+    exit(bad ? 3 : 0);
+}
+
+// ---- the evidence behind each "pass", also long after ----
 // The real paths, because git gives one of the two without the links on the way to it.
 const inLinkedWorktree = inGit && new Set(dirs.stdout.trim().split('\n').map(dir => realpathSync(resolve(root, dir)))).size > 1;
 // May a missing file exist in another checkout, and rightly not in this one?
@@ -155,36 +258,24 @@ const isLocal = (file) => /(^|\/)\.harness-anchor\//.test(file) || inLinkedWorkt
     || (inGit && git('', 'check-ignore', '-q', '--', file).status === 0);
 
 const bare = [];               // features with no evidence at all
+const partly = new Map();      // feature → criteria that none of its checks shows
 const missing = new Map();     // feature → files that should be here and are not
 const elsewhere = new Map();   // feature → files that may be in another checkout
-const commits = [];            // [feature, commit]
-const add = (map, id, what) => map.set(id, [...(map.get(id) ?? []), what]);
-for (const f of features) {
-    if (!f || f.status !== 'pass') continue;
-    const evidence = f.evidence ?? {};
-    const artifacts = Array.isArray(evidence.artifacts) ? evidence.artifacts.filter(a => typeof a === 'string' && a.trim()) : [];
-    // Where nothing can be run, such as for a document, a note stands in for the files.
-    const notes = typeof evidence.notes === 'string' && evidence.notes.trim() !== '';
-    if (artifacts.length === 0 && !notes) { bare.push(`'${f.id}'`); continue; }
-    for (const artifact of artifacts) {
-        if (/^https?:\/\//.test(artifact)) continue;
-        const file = artifact.replace(/:\d+(-\d+)?$/, ''); // "logs/test.txt:12" points into the file
-        if (existsSync(resolve(root, artifact)) || existsSync(resolve(root, file))) continue;
-        add(isLocal(file) ? elsewhere : missing, f.id, artifact);
+for (const f of passed) {
+    // Where nothing can be run, such as for a document, a note stands in for the files. The
+    // log of a check may be gone: its command and its commit say how to get another.
+    if (!checksOf(f).length && !byHand(f).length) { bare.push(`'${f.id}'`); continue; }
+    if (!byHand(f).length && unshown(f).length) partly.set(f.id, unshown(f).map((n) => named(f, n)));
+    for (const artifact of artifactsOf(f)) {
+        if (!isThere(root, artifact)) add(isLocal(artifact.replace(/:\d+(-\d+)?$/, '')) ? elsewhere : missing, f.id, artifact);
     }
-    commits.push([f.id, String(evidence.commit ?? 'none')]);
 }
-// One git call for all commits. Anything but a hash (HEAD, a branch) moves, so it proves nothing.
-const hashes = inGit ? commits.filter(([, commit]) => /^[0-9a-f]{7,64}$/i.test(commit)) : [];
-const replies = hashes.length ? git(hashes.map(([, commit]) => `${commit}^{commit}\n`).join(''), 'cat-file', '--batch-check').stdout.split('\n') : [];
-const known = new Set(hashes.filter((_, i) => / commit \d+$/.test(replies[i])));
-const unknown = new Map(inGit ? commits.filter(entry => !known.has(entry)).map(([id, commit]) => [id, [commit]]) : []);
-
-// Every feature is named; of a long list of files, the first three.
-const listed = (map) => [...map].map(([id, what]) =>
-    `'${id}' (${what.slice(0, 3).join(', ')}${what.length > 3 ? `, +${what.length - 3} more` : ''})`).join(', ');
 if (bare.length > 0) {
     console.log(`Marked "pass" without evidence: ${bare.join(', ')}.`);
+    bad = true;
+}
+if (partly.size > 0) {
+    console.log(`Marked "pass" with criteria that nothing shows: ${[...partly].map(([id, what]) => `'${id}': ${what.join(', ')}`).join('; ')}.`);
     bad = true;
 }
 if (missing.size > 0) {
@@ -194,6 +285,20 @@ if (missing.size > 0) {
 if (elsewhere.size > 0) {
     console.log(`Evidence that is not in this checkout: ${listed(elsewhere)}. Fine if the check ran in another one; otherwise the entry is wrong.`);
 }
+// The code goes on changing after a feature has passed. Whether that concerns the feature can
+// be told only if it has said where it lives, and so has its latest check. That is the one that
+// ran last: a log can be entered late.
+const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint && Array.isArray(check.scope.paths))
+    .sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1)]).filter(([, check]) => check);
+const files = scoped.length ? codeFiles(root) : null;
+for (const [f, { scope }] of files ? scoped : []) {
+    const others = checksOf(f).map((check) => check.scope).filter((other) => text(other?.paths) === text(scope.paths));
+    if (sameCode(fingerprint(files, scope.paths), others)?.has(scope.fingerprint)) continue;
+    const last = git('', 'log', '-1', '--format=%h of %as', '--', ...scope.paths).stdout?.trim();
+    console.log(`The code of '${f.id}' (${scope.paths.join(', ')}) has changed since its checks${last ? `; the last commit there is ${last}` : ''}. /harness-anchor:verify checks it again.`);
+}
+const unknown = unknownCommits(passed);
+for (const id of bare) unknown.delete(id.slice(1, -1));
 if (unknown.size > 0) {
     console.log(`Evidence without a commit this repository has: ${listed(unknown)}. Normal after a squash or a rebase; otherwise the entry is wrong.`);
 }

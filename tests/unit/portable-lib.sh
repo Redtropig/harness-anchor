@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Unit test for scripts/lib/portable.sh — engine chain (incl. degradation via
 # PATH shims), path normalization, fixed-point project-root walk, escaping.
+# Runs alone: it gives processes a few seconds to start or to end.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"

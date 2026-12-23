@@ -13,7 +13,7 @@
 # Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
 #   ha_session_project, ha_project_dir, ha_build_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
-#   ha_commits_behind, ha_next_action, ha_cut, ha_within.
+#   ha_commits_behind, ha_next_action, ha_cut, ha_within, ha_evidence.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -64,10 +64,13 @@ ha_hook() {
     # SIGTERM until that child is done. The input and output of the guard are closed, or a
     # caller that reads this hook through a pipe would wait for the guard.
     set -m
-    "$1" > "$HA_TEMP/out" 2>/dev/null < /dev/null &
-    work=$!
-    { sleep 5; kill -9 -- "-$work"; } > /dev/null 2>&1 < /dev/null &
-    guard=$!
+    {   # What bash 3.2 itself says now and then ("child setpgid: Operation not permitted") goes away here.
+        "$1" > "$HA_TEMP/out" < /dev/null &
+        work=$!
+        { sleep 5; kill -9 -- "-$work"; } > /dev/null < /dev/null &
+        guard=$!
+    } 2>/dev/null
+    set +m
     if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null
@@ -533,4 +536,16 @@ ha_within() {
     cat "$out"
     rm -f "$out"
     return "$result"
+}
+
+ha_evidence() {
+    # $1 = project folder → what shows each criterion of the features that are being worked on
+    # (scripts/evidence.mjs), or why that cannot be said.
+    local found="" result=0
+    found=$(cd "$1" && node "$(dirname "${BASH_SOURCE[0]}")/../evidence.mjs" show 2>&1); result=$?
+    case "$result" in
+        0) printf '%s\n' "$found" ;;
+        2) echo "(unknown: ${found#evidence: })" ;;
+        *) echo "(unknown: this takes Node)" ;;
+    esac
 }

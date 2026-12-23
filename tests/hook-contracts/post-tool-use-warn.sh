@@ -57,7 +57,8 @@ expect "a file that is evidence for a passed feature" Edit docs/cart.md "docs/ca
 ledger cart
 expect "two features with one id" Write feature_list.json "'cart'" "id"
 printf '{ "project": "shop", "features": [' > "$P/feature_list.json"
-silent "a ledger that does not parse (nothing can be said about ids)" Write feature_list.json
+if command -v node >/dev/null 2>&1; then expect "a ledger that does not parse" Write feature_list.json "not valid JSON"
+else echo "  SKIP a ledger that does not parse: node not found"; fi
 
 # One entry in a bad shape is no reason to keep quiet about the others.
 odd_shapes() { # <prefix of the labels>
@@ -67,7 +68,7 @@ odd_shapes() { # <prefix of the labels>
 { "features": [ "a note", { "id": "odd", "status": "pass", "evidence": $broken },
   { "id": "cart", "status": "pass", "evidence": { "artifacts": ["docs/cart.md"] } }, { "id": "cart", "status": "planned" } ] }
 JSON
-        expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" "more than one"
+        expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" " id"
         expect "$1an entry with the evidence $broken: so is the others' evidence" Edit docs/cart.md "'cart'" "evidence"
     done
     # On Windows a full path is written C:/..., and that is how Python and Node see the project.
@@ -92,7 +93,7 @@ if command -v node >/dev/null 2>&1; then
     PATH="$SHIM:$PATH" silent "node: a file whose name only resembles one" Write docs/cart.md.bak
     PATH="$SHIM:$PATH" odd_shapes "node: "
     ledger checkout
-fi
+else echo "  SKIP Node instead of Python: node not found"; fi
 printf '#!/bin/sh\nexit 127\n' > "$SHIM/node"; chmod +x "$SHIM/node"
 PATH="$SHIM:$PATH" silent "no engine: the checks are skipped" Write feature_list.json
 

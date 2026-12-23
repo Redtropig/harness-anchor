@@ -2,30 +2,40 @@
 # PostToolUse hook for harness-anchor. It looks at the one file that Edit or Write has just
 # written, and speaks only if something is wrong with it. Warn-only.
 #
-#   1. feature_list.json has two features with the same id
+#   1. feature_list.json: what this edit has done to it. It does not parse any more, two
+#      features have the same id, or a feature is marked pass although a criterion has no
+#      evidence or the code has changed since the check
 #   2. the file is evidence for a feature that has passed
-#   3. C/C++: clang-tidy has something to say about it
+#   3. the file is outside the paths that the active feature has declared (`scope_paths`),
+#      once per session and file
 #
-# It does not judge whether a change belongs to the active feature, and does not count
-# calls or context. Those were guesses, and wrong on ordinary work.
+# It does not judge by itself whether a change belongs to the active feature, and does not
+# count calls or context. Those were guesses, and wrong on ordinary work. It does not look at
+# the code either: Claude Code passes on what a language server says about an edit, if the
+# user has installed a plugin for the language
+# (https://code.claude.com/docs/en/plugins/code-intelligence, 2026-12-23).
 #
 # Observation point (CLAUDE.md hook rule 5):
-#   Y (failure surface): status written to the wrong feature, evidence that no longer shows
-#     what it did, and defects that clang-tidy can see.
+#   Y (failure surface): a feature called done that is not, status written to the wrong
+#     feature, evidence that no longer shows what it did, and work outside the feature.
 #   X (observed signal): one file, after Edit or Write.
 #   Coverage: X ⊉ Y. Residual blind spots (silence is NOT proof that the file is fine):
 #     - a file that a shell command has written never gets here;
-#     - evidence that is outdated because the code behind it has changed;
-#     - without Python and Node, 1 and 2 are skipped;
-#     - clang-tidy: not on PATH, no compile_commands.json, or a file that takes it longer
-#       than the 5 seconds a hook has. Of more than 20 findings, the first 20 are shown.
-#       A file it could not parse gets one line that says so, and its findings are
-#       withheld, because a half-parsed file yields false ones.
+#     - evidence written by hand does not say which criterion it is for, nor with which code
+#       it was made, so neither is judged;
+#     - what was wrong with the ledger before this edit. /session-end looks at all of it;
+#     - a feature that is marked pass, if Claude Code does not say what was in the ledger before
+#       the edit, or if looking at the code takes more than 4 seconds. The ids are looked at
+#       in any case;
+#     - 3, if it takes more than 3 seconds, or if no note can be kept that it has been said;
+#     - without Node, of 1 only the ids are looked at, and 3 is skipped. Without Python as
+#       well, nothing is left.
 
 set -uo pipefail
 
+PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
-. "$(dirname "$0")/../scripts/lib/portable.sh" 2>/dev/null || exit 0
+. "$PLUGIN_ROOT/scripts/lib/portable.sh" 2>/dev/null || exit 0
 
 # $1 = feature_list.json, $2 = the written file, relative to it. One sentence per problem.
 # People and models write the ledger by hand, so whatever has another shape than the schema
@@ -42,8 +52,10 @@ project = ledger[:-len("feature_list.json")]
 features = [f for f in json.load(open(ledger, encoding="utf-8-sig"))["features"] if isinstance(f, dict)]
 ids = [f.get("id") for f in features]
 def artifacts(f):  # as paths in the project
-    found = f["evidence"].get("artifacts") if isinstance(f.get("evidence"), dict) else None
-    for a in found if isinstance(found, list) else [found]:
+    evidence = f["evidence"] if isinstance(f.get("evidence"), dict) else {}
+    found, checks = evidence.get("artifacts"), evidence.get("checks")
+    logs = [c.get("log") for c in checks if isinstance(c, dict)] if isinstance(checks, list) else []
+    for a in (found if isinstance(found, list) else [found]) + logs:
         if isinstance(a, str) and a:
             a = a.replace("\\", "/")
             yield posixpath.normpath(a[len(project):] if a.startswith(project) else a)
@@ -65,7 +77,7 @@ const [ledger, file] = process.argv.slice(2);
 const project = ledger.slice(0, -"feature_list.json".length);
 const features = JSON.parse(require("fs").readFileSync(ledger, "utf8").replace(/^\uFEFF/, "")).features.filter((f) => f && typeof f === "object");
 const ids = features.map((f) => f.id).filter(Boolean).map(String);
-const artifacts = (f) => [f.evidence && typeof f.evidence === "object" ? f.evidence.artifacts : null].flat()
+const artifacts = (f) => [f.evidence?.artifacts, [f.evidence?.checks].flat().map((check) => check?.log)].flat()
   .filter((a) => typeof a === "string" && a)
   .map((a) => a.replace(/\\/g, "/"))
   .map((a) => posix.normalize(a.startsWith(project) ? a.slice(project.length) : a));
@@ -86,47 +98,52 @@ JS
     esac 2>/dev/null
 }
 
-# $1 = project root, $2 = a C/C++ file. What clang-tidy says about it.
-tidy_problems() {
-    local db="" dir="" sdk="" found="" name="" args
-    command -v clang-tidy >/dev/null 2>&1 || return 0
-    for dir in "$1" "$1/.build" "$1/build" "$1/builddir"; do
-        [ ! -f "$dir/compile_commands.json" ] || { db="$dir"; break; }
-    done
-    [ -n "$db" ] || return 0
-    args=(-p "$db" --quiet)
-    # Homebrew's clang-tidy does not know the SDK that Apple's compiler takes for granted.
-    if [ "$(uname -s)" = "Darwin" ]; then
-        sdk=$(xcrun --show-sdk-path 2>/dev/null)
-        [ -z "$sdk" ] || args+=(--extra-arg=-isysroot "--extra-arg=$sdk")
-    fi
-    found=$(clang-tidy "${args[@]}" "$2" 2>/dev/null | grep -E '(warning|error):' | head -20)
-    name=$(basename "$2")
+# $1 = project root. What the edit of its ledger has done, by scripts/feature-list-validate.mjs.
+# Claude Code passes on what was in the file before, so what is older does not come up each time.
+ledger_edit() {
+    local found="" result=0
+    printf '%s' "$HOOK_STDIN" | ha_json_field tool_response.originalFile > "$HA_TEMP/before"
+    found=$(ha_within 4 node "$PLUGIN_ROOT/scripts/feature-list-validate.mjs" --before "$HA_TEMP/before" "$1/feature_list.json")
+    result=$?
     case "$found" in
-        "") : ;;
-        *clang-diagnostic-error*)
-            echo "clang-tidy could not parse $name, for example because of a missing include path. Its findings would be unreliable and are left out. The build or scripts/lint.sh can tell more, see the cpp-static-analysis skill." ;;
-        *)
-            echo "clang-tidy on $name (the cpp-static-analysis skill says how to read this):"
-            ha_cut "$found" 1500
-            [ "${#found}" -le 1500 ] || printf '\n... (cut; run clang-tidy for the rest)' ;;
+        *" is marked pass, but:"*) found="$found
+\`node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --feature <id> --criterion <n> -- <command>\` runs a check and enters it. \`pass --feature <id>\` marks the feature when each criterion has one." ;;
     esac
+    printf '%s' "$found"
+    # 0 and 3 are its own answers. With anything else and not a word, it has not run.
+    case "$result" in 0|3) ;; *) [ -n "$found" ] ;; esac
+}
+
+# $1 = project root, $2 = a file, relative to it. Whether that is outside the declared paths.
+outside_scope() {
+    local session="" told="" found=""
+    grep -q '"scope_paths"' "$1/feature_list.json" 2>/dev/null && command -v node >/dev/null 2>&1 || return 0
+    session=$(printf '%s' "$HOOK_STDIN" | ha_json_field session_id)
+    told="$1/.harness-anchor/scope-${session//[^A-Za-z0-9._-]/}"
+    ! grep -qxF -- "$2" "$told" 2>/dev/null || return 0
+    found=$(ha_within 3 node "$PLUGIN_ROOT/scripts/scope-check.mjs" "$1" "$2")
+    [ -n "$found" ] || return 0
+    # Without a note of it this would come back after every edit, so no note, no message.
+    mkdir -p "$1/.harness-anchor" 2>/dev/null
+    find "$1/.harness-anchor" -maxdepth 1 -name 'scope-*' -mtime +7 -exec rm -f {} \; 2>/dev/null
+    ! printf '%s\n' "$2" >> "$told" 2>/dev/null || printf '%s' "$found"
 }
 
 main() {
-    local file="" root="" said="" more=""
+    local file="" root="" name="" said="" more=""
     [ -n "$HOOK_STDIN" ] || return 0
     ha_json_engine_init   # once here, or every $(...) below looks for one again
     file=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field tool_input.file_path)")
     [ -n "$file" ] || return 0
     root=$(ha_session_project "$(dirname "$file")") || return 0
-    case "$file" in "$root"/*) : ;; *) return 0 ;; esac
+    case "$file" in "$root"/*) name="${file#"$root"/}" ;; *) return 0 ;; esac
 
-    said=$(ledger_problems "$root/feature_list.json" "${file#"$root"/}")
-    case "$file" in
-        *.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.hh) more=$(tidy_problems "$root" "$file") ;;
-    esac
-    said="$said${said:+${more:+$'\n'}}$more"
+    if [ "$name" = feature_list.json ] && command -v node >/dev/null 2>&1 && said=$(ledger_edit "$root"); then :
+    else
+        said=$(ledger_problems "$root/feature_list.json" "$name")
+        more=$(outside_scope "$root" "$name")
+        said="$said${said:+${more:+$'\n'}}$more"
+    fi
     [ -n "$said" ] || return 0
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PostToolUse",\n    "additionalContext": "<harness-anchor PostToolUse>\\n%s\\n</harness-anchor PostToolUse>"\n  }\n}\n' \
         "$(printf '%s' "$said" | ha_json_escape)"

@@ -29,8 +29,7 @@ clang-tidy, clangd and include-what-you-use need this file to know how each sour
 - A build that worked yesterday: compare with `git log` and `git diff` before you theorise, and suspect a stale build directory.
 - A missing system header is a package to install and not a path to invent.
 - Say that it is fixed when a build from the state you hand over has succeeded.
-
-If two attempts at the same error have failed, your idea of the cause is probably wrong. `harness-anchor:cpp-build-doctor` is a subagent that reads the log without that idea.
+- If two attempts at the same error have failed, your idea of the cause is probably wrong. Read the log again from the top without it, or give the log to a subagent that does not know it.
 
 ## Several configurations
 

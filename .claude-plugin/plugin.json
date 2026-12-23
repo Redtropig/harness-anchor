@@ -1,7 +1,7 @@
 {
   "name": "harness-anchor",
   "description": "Warn-only Claude Code plugin that keeps feature state, scope and handoffs on disk so they survive compaction, and asks for evidence before work is called done. Also covers C/C++ builds, clang-tidy and sanitizers. Plain bash hooks, no MCP server. Companion to superpowers.",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "author": {
     "name": "redtropig"
   },

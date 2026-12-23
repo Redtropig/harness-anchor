@@ -314,7 +314,6 @@ if [ "$CPP" -eq 0 ]; then
   2. Replace the example in feature_list.json with your first feature.
   3. Add the tools your project needs to init.sh, and run it: bash init.sh
   4. C/C++: /harness-anchor:cpp-init adds .clang-format, .clang-tidy and a lint script.
-  5. A very large repository: /harness-anchor:index-project writes an index of its files.
 NEXT
 else
     cat <<'NEXT'
@@ -323,6 +322,7 @@ else
   3. Run `bash scripts/lint.sh` for a sysroot-correct clang-tidy pass.
   4. Run `git ls-files -z '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format --dry-run -Werror` to preview.
   5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /harness-anchor:sanitize.
+  6. For findings after every edit: /plugin install clangd-lsp@claude-plugins-official. It needs clangd on PATH.
 NEXT
 fi
 exit 0

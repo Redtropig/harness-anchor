@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unit test for scripts/status-report.sh — all 7 sections, unanchored line,
+# Unit test for scripts/status-report.sh — all sections, unanchored line,
 # archive suffix, over-budget marker, and the python3+node degraded path.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -53,12 +53,28 @@ expect_contains "counts archived" "- pass: 1 (+2 archived)" "$out"
 expect_contains "counts blocked"  "- blocked: 0" "$out"
 expect_contains "git dirty"       "?? wip.txt" "$out"
 expect_contains "git dirty, not ASCII" "?? 草稿.txt" "$out"
-expect_contains "toc absent"      "absent" "$out"
 expect_contains "handoff head"    "# Handoff" "$out"
 expect_contains "gr count"        "- golden rules: 2 rule(s) (1 mechanical)" "$out"
 expect_contains "drift verdict"   "— CLEAN" "$out"
 expect_contains "feature age"     "day(s) ago" "$out"
 expect_contains "budget line"     "feature_list.json" "$out"
+
+# ---- what shows each criterion, and a line for /goal ----
+if command -v node >/dev/null 2>&1; then
+    mkgit "$ROOT/ev"; echo x > "$ROOT/ev/a.py"
+    printf '{ "project": "p", "features": [ {"id":"cart","name":"Cart","description":"d","status":"in-progress","done_criteria":["It adds up","It is fast"]}, {"id":"old","name":"O","description":"d","status":"pass","done_criteria":["x"],"evidence":null} ] }' > "$ROOT/ev/feature_list.json"
+    ( cd "$ROOT/ev" && git add -A && git commit -qm init && node "$PLUGIN_ROOT/scripts/evidence.mjs" run --criterion 1 -- echo 12 passed ) > /dev/null
+    out=$(bash "$SR" --target "$ROOT/ev")
+    expect_contains "what has shown a criterion"  "\`echo 12 passed\`, exit 0" "$out"
+    expect_contains "and what has none"           "2. It is fast
+   no evidence" "$out"
+    expect_contains "what is wrong with others"   "- Marked \"pass\" without evidence: 'old'." "$out"
+    expect_contains "a line to paste for /goal"   "/goal \`node " "$out"
+    printf '{ "project": "p", "features": [ {"id":"cart","name":"Cart","description":"d","status":"planned","done_criteria":["x"]} ] }' > "$ROOT/ev/feature_list.json"
+    out=$(bash "$SR" --target "$ROOT/ev")
+    expect_contains "nothing is active"           "No feature is in-progress." "$out"
+    case "$out" in *"/goal "*) echo "  FAIL a goal without an active feature"; FAIL=$((FAIL+1)) ;; *) echo "  OK   and so there is no goal"; PASS=$((PASS+1)) ;; esac
+else echo "  SKIP what shows each criterion, and the line for /goal: node not found"; fi
 
 # ---- over-budget marker ----
 i=0; while [ $i -lt 700 ]; do printf 'padding line to grow the file well past its budget cap....\n'; i=$((i+1)); done >> "$ROOT/proj/session-handoff.md"
@@ -75,12 +91,16 @@ chmod +x "$SHIM"/python3 "$SHIM"/python "$SHIM"/py "$SHIM"/node
 out=$(PATH="$SHIM:$PATH" bash "$SR" --target "$ROOT/proj")
 expect_contains "degraded active"  "(unknown: reading feature_list.json takes Python or Node)" "$out"
 expect_contains "degraded keeps git section"  "?? wip.txt" "$out"
+expect_contains "degraded evidence" "(unknown: this takes Node)" "$out"
 expect_contains "degraded keeps gr" "- golden rules: 2 rule(s) (1 mechanical)" "$out"
 rm -rf "$SHIM"
 
 # ---- a broken ledger is not a missing engine ----
 mkdir "$ROOT/broken"; printf '{ "features": [ { "id": "a", } ] }' > "$ROOT/broken/feature_list.json"
-expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$(bash "$SR" --target "$ROOT/broken")"
+out=$(bash "$SR" --target "$ROOT/broken")
+expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$out"
+if command -v node >/dev/null 2>&1; then expect_contains "a broken ledger has no evidence to show, and Node is not to blame" "(unknown: feature_list.json is not valid JSON:" "$out"
+else echo "  SKIP the evidence in a broken ledger: node not found"; fi
 printf '{ "features": [ "a note", { "id": "a", "name": "A", "status": "in-progress" } ] }' > "$ROOT/broken/feature_list.json"
 expect_contains "an entry that is no feature" "- **a**: A" "$(bash "$SR" --target "$ROOT/broken")"
 

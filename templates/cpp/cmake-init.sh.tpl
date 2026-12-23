@@ -39,22 +39,23 @@ echo ""
 
 # ---- configure ----
 echo "[3/4] CMake configure (out-of-source: .build/)..."
-if cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -G "Unix Makefiles" >/dev/null 2>.build-configure.log; then
+mkdir -p .harness-anchor   # for the logs; git ignores it
+if cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -G "Unix Makefiles" >/dev/null 2>.harness-anchor/init-configure.log; then
     echo "  OK:      configure succeeded"
     # Symlink compile_commands.json to root for tooling
     [ -f .build/compile_commands.json ] && ln -sf .build/compile_commands.json compile_commands.json
 else
-    echo "  FAIL:    configure failed — see .build-configure.log"
+    echo "  FAIL:    configure failed — see .harness-anchor/init-configure.log"
     FAIL=1
 fi
 echo ""
 
 # ---- build (light check; skip on large projects) ----
 echo "[4/4] CMake build..."
-if cmake --build .build -j >.build-build.log 2>&1; then
+if cmake --build .build -j >.harness-anchor/init-build.log 2>&1; then
     echo "  OK:      build succeeded"
 else
-    echo "  FAIL:    build failed — see .build-build.log"
+    echo "  FAIL:    build failed — see .harness-anchor/init-build.log"
     FAIL=1
 fi
 echo ""

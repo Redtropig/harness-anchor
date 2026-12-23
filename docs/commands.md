@@ -1,12 +1,12 @@
 # Command manual
 
-<!-- doc-align: c057cd1ed6529471db286faf9668c5c1d1a42f87 · 2026-12-23 · harness-anchor v0.19.0 -->
-> **Aligned with commit** [`c057cd1`](https://github.com/Redtropig/harness-anchor/commit/c057cd1ed6529471db286faf9668c5c1d1a42f87) (harness-anchor v0.19.0, 2026-12-23).
+<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
+> **Aligned with commit** [`e0058e4`](https://github.com/Redtropig/harness-anchor/commit/e0058e4ee7dbd0b36de647f1dd9b7298051e2646) (harness-anchor v0.20.0, 2026-12-23).
 > Each command was read against its file under `commands/` and the script behind it. Which
 > commands the agent can run, and that the others work when typed, is tested in real sessions
 > (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.
 
-The nine commands: what each one is for, what it writes, and when it refuses.
+The eight commands: what each one is for, what it writes, and when it refuses.
 
 **Type the plugin prefix**, as in `/harness-anchor:verify`. This manual uses the short names. The
 prefix matters most for `/status` and `/verify`: on their own, those run Claude Code's own commands.
@@ -15,7 +15,6 @@ prefix matters most for `/status` and `/verify`: on their own, those run Claude 
 |---|---|---|---|
 | [`/anchor`](#anchor) | Set a project up | You | The state files |
 | [`/cpp-init`](#cpp-init) | Add the C/C++ files | You | Configuration and scripts |
-| [`/index-project`](#index-project) | List every file in one place | You | `PROJECT-TOC.md` |
 | [`/verify`](#verify) | Is it done? | You and the agent | Logs; code only with `--fix` |
 | [`/test-plan`](#test-plan) | What do the tests miss? | You and the agent | A report |
 | [`/gc`](#gc) | Does the change fit the project? | You and the agent | A report |
@@ -32,6 +31,8 @@ Three things hold for all of them:
   except by naming the file in `--overwrite`.
 - **You commit.** `/session-end` offers a commit of the state files. No command commits your code.
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
+
+What counts as evidence, and the script that enters it, is [at the end](#evidence).
 
 It does not matter in which folder of the project you are. The project is the nearest folder above with a
 `feature_list.json`, in the same git repository. `/cpp-init` and `/sanitize` find the C/C++ project in the
@@ -80,23 +81,6 @@ It refuses without a `feature_list.json`, and in a project that is not C/C++.
 
 ---
 
-## `/index-project`
-
-Writes `PROJECT-TOC.md`: the folders with their number of files, and a line per file that git tracks,
-taken from the first comment or sentence in it. Files over 100 KB, binaries and build folders are left
-out. The `## Decisions` section is yours and stays.
-
-Most projects do without it: agents find their way by searching. It can help in a very large
-repository, and with small models. The start-up text says that the file is there and how many files
-have changed since; it does not copy the list into the session.
-
-If the agent keeps looking in the wrong places, add the line `@PROJECT-TOC.md` to `AGENTS.md`. The
-list is then there from the start. It is also sent with every request, so it has to be worth its length.
-
-It needs Node.js and a git repository with at least one commit.
-
----
-
 ## `/verify`
 
 Has a feature checked by a subagent that has not seen how the code was written.
@@ -107,7 +91,11 @@ the evidence holds for a commit or only for the working tree, and which tests ch
 the code.
 
 The report is shown as it is. If every criterion is met, you are asked whether to mark the feature as
-`pass`, and the evidence goes into `feature_list.json`.
+`pass`. The checks then go into `feature_list.json`, [each with the criteria it is for](#evidence). If
+the code has changed since the subagent looked, the feature is not marked.
+
+A green report says that the tests pass, and not that they are the right ones. Where a mistake would be
+expensive, run [`/test-plan`](#test-plan) first.
 
 **`--fix`** repairs what the report names, shows every change, and has a new subagent check again. After
 two rounds it stops, whatever the result. Without `--fix`, nothing in your project changes.
@@ -137,10 +125,18 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
 - **Rules:** it runs the check of every rule in `golden-rules.md` and reads the change for the rest. A
   check that is broken is reported as broken, not as passed.
 - **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
+- **Instructions:** files, links, imports, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names
+  and that are not there any more, with the commit that removed them, if there is one yet. A path in backticks
+  that git has never had is taken for an example. Not noticed are a script or a target that another folder of
+  the project has, and scripts that pnpm, yarn or bun start without `run`.
 - **Code:** something written a second time, code nobody uses, a second way of handling errors.
 
 The report is saved as `.harness-anchor/drift-<time>.md`. You are offered to fix a finding, to turn it
 into a rule, or to leave it. Nothing changes without your answer.
+
+It also names rules that are older than half a year. A rule is there because a model made a mistake, and a
+newer one may not make it. The date and the model are in the rule's "Why / origin" line, or else the date
+is that of the commit that brought it. Rules marked `[user]` are left out.
 
 The scan of the documents has limits and names them: it knows functions and not variables, skips names
 under three characters, and shows at most 12 lines per name and 400 in all. If one of the limits was
@@ -169,9 +165,14 @@ The command refuses in a project that is not C/C++.
 
 ## `/status`
 
-Prints the active feature, the number of features by status, the git status, the age
-of the index, the first lines of the handoff, and whether a state file has grown too long. The text
-comes from `scripts/status-report.sh` and is always laid out the same. It changes nothing.
+Prints the active feature, the number of features by status, what has shown each criterion and whether
+the code has changed since, the git status, the first lines of the handoff, and whether a state file has
+grown too long. The text comes from `scripts/status-report.sh` and is always laid out the same. It changes
+nothing.
+
+The last line is for Claude Code's own [`/goal`](https://code.claude.com/docs/en/goal). If you paste it,
+the session goes on by itself until a second model finds that the feature has passed, for at most 20
+turns.
 
 ---
 
@@ -180,22 +181,90 @@ comes from `scripts/status-report.sh` and is always laid out the same. It change
 Leaves the project so that a session that knows nothing of this one can go on:
 
 1. `scripts/session-end-precheck.sh` collects the facts: the active feature, the result of `init.sh`
-   (60 seconds at most), problems in the ledger, what is not committed, possible secrets in the state
-   files. If that fails, the command stops, because everything after it writes files.
-2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
-   and how many commits old it is.
-3. `progress.md` gets an entry at the top, for the work that is not in it yet.
-4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
+   (60 seconds at most), problems in the ledger, what has shown each criterion, lines of `AGENTS.md` that
+   name what is gone, what is not committed, possible secrets in the state files. If that fails, the
+   command stops, because everything after it writes files.
+2. If the active feature is finished, a check is [entered](#evidence) for every criterion that has none since
+   the last change, and it is marked.
+   If it only waits for somebody, it becomes `blocked`, with the reason.
+3. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
+   and how many commits old it is. What was checked stands apart from what is only said, because the next
+   session cannot ask and takes both for true.
+4. `progress.md` gets an entry at the top, for the work that is not in it yet.
+5. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
    criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
    you are asked whether to run the check or to take the `pass` back.
-5. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
-   only in the chat, rebuild the index, commit the state files.
+6. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
+   only in the chat, correct `AGENTS.md`, commit the state files.
 
 **Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
 `feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
 `feature_archive.json`. It refuses to touch a ledger that does not parse.
 
-A line that looks like a password or a key is named before any commit. Your code is never committed.
+Before any commit the state files are searched once more, and a line that looks like a password or a key is
+named. Your code is never committed.
+
+---
+
+## Evidence
+
+Not a command, but what several of them rest on. `scripts/evidence.mjs` enters into `feature_list.json`
+what a check has shown. The agent runs it, and so can you, in any folder of the project:
+`node /path/to/harness-anchor/scripts/evidence.mjs`, followed by one of these. `claude plugin list --json`
+prints the plugin's folder as `installPath`.
+
+| | |
+|---|---|
+| `run --criterion 1 -- npm test` | Runs the command, shows and saves what it prints, and enters it for the first criterion if it passes. `--criterion` can be repeated |
+| `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell. It is tied to the code as it is when you enter it. A second note for the same criteria replaces the first |
+| `add <log>` | Enters what a reviewer has checked or noted with `--log-only`, which leaves the ledger alone. A check that failed takes the earlier success of the same command out, so give it all logs of the review at once |
+| `pass` | Marks the feature, if every criterion has a check or a note and the code has not changed since. Otherwise it says what is missing |
+| `show` | What there is for each criterion, and what the blocked features wait for |
+| `goal` | The line for `/goal` that `/status` ends with |
+
+All of them are about the active feature, or the one after `--feature`. An entry looks like this:
+
+```json
+{
+  "criteria": [1, 2],
+  "asked": ["5f0c1a97", "e21b7d04"],
+  "command": "npm test",
+  "exit": 0,
+  "at": "2026-12-23T14:02:00.512Z",
+  "commit": "a1b2c3d4e5f6",
+  "fingerprint": "9c1f3a62d07be845",
+  "log": ".harness-anchor/npm-test-20261223T140200Z.log"
+}
+```
+
+- **The criteria** are named by their numbers, and `asked` has a short id for the text of each. If you put the
+  list into another order, the evidence goes along. If you change what a criterion says, it has none any more.
+- **The fingerprint** stands for the code: a checksum over the names and contents of the files that git
+  knows or would add. It is the same before and after a commit, and in every checkout. `README.md` and other
+  prose, the state files and what a build leaves behind do not count. Outside git and during a merge conflict
+  there is no fingerprint, and `pass` then says that it cannot tell whether the code has changed.
+- **Checks that write files.** If a check only writes files that git does not track, such as a report, nothing
+  is out of date after that, nor after they are deleted. Its entry then has a second fingerprint, `before`,
+  from before it ran. `run` names these files, and `pass` says so if it has relied on that.
+- **Code that changes while a check runs.** Nobody can tell then which version the check has seen, so it is not
+  entered, whoever has changed the code: run it again. A command that formats the code and then tests it counts
+  the second time, when there is nothing left to format. One that changes a file git tracks every time has to
+  put it back at its end, or work on a copy.
+- **The log** stays on the machine where the check ran. In another checkout the command says how to get
+  the same again.
+- **Later changes.** Once a feature has passed, the code goes on changing for other reasons, so nobody
+  complains about its age. If a feature lives in one place, say so with
+  `"scope_paths": ["src/pay", "migrations/*pay*"]`. `/status` and `/session-end` then tell when the files
+  there are no longer the ones that were checked, and the agent hears, once per file, when it edits another
+  one while the feature is active. Tests and documents are left out of that.
+- **By hand** is for a computer without Node: `timestamp`, `commit`, `artifacts` with files, `notes`, and the
+  status. That does not say which criterion it is for, so where there is Node, neither `pass` nor the hook
+  takes it for enough. A feature that has passed on such evidence before stays as it is.
+
+`run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
+tell it not to ask for this script any more, you allow every command that goes through it. The command is
+entered as it was given, into a file that git tracks, so keep secrets out of it: in single quotes, `'$TOKEN'`
+stays a name.
 
 ---
 

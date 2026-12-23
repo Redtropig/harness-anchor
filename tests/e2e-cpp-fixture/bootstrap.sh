@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 # bootstrap.sh — Create an isolated git repo from the e2e-cpp-fixture template.
 #
-# Copies the fixture into a temp directory, git-inits, makes an initial commit,
-# regenerates PROJECT-TOC.md via index-builder.mjs, and commits it.
-#
-# Note on TOC freshness: the anchor in PROJECT-TOC.md points to the commit
-# BEFORE the TOC was committed, but `toc-freshness.sh` excludes the TOC from
-# its own staleness counts — so the regenerate→commit sequence below ends
-# "fresh". Only real drift (other files changed since the anchor) reports
-# "stale". The CI structural checks verify file existence and JSON validity,
-# not TOC freshness.
+# Copies the fixture into a temp directory, git-inits and makes an initial commit.
 #
 # Usage: bash tests/e2e-cpp-fixture/bootstrap.sh
 #   Prints the temp directory path to stdout.
@@ -19,7 +11,6 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # Create a temp directory with a meaningful prefix
 TARGET=$(mktemp -d "${TMPDIR:-/tmp}/harness-anchor-e2e.XXXXXX")
@@ -44,23 +35,8 @@ git init -q
 git config user.email test@example.com
 git config user.name test
 
-# Remove stale anchor lines from copied PROJECT-TOC.md
-if [ -f PROJECT-TOC.md ]; then
-    sed -i.bak '/generated-at-commit/d' PROJECT-TOC.md && rm -f PROJECT-TOC.md.bak
-fi
-
-# Make initial commit (without TOC — it gets regenerated below)
 git add -A
 git commit -qm "initial fixture state" 2>/dev/null
-
-# Regenerate PROJECT-TOC.md so anchor commit points to the initial commit.
-# The TOC itself is committed as a second commit, so the anchor will be
-# 1 commit behind HEAD (inherent limitation — see header comment).
-if command -v node >/dev/null 2>&1; then
-    node "${PLUGIN_ROOT}/scripts/index-builder.mjs" --target "$TARGET" >/dev/null 2>/dev/null || true
-    git add -A
-    git commit -qm "add PROJECT-TOC.md" 2>/dev/null
-fi
 
 # Make init.sh executable
 chmod +x init.sh 2>/dev/null || true
