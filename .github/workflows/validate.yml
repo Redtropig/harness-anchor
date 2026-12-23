@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # Full history: tests/unit/doc-align.sh resolves each doc-align marker's
           # sha and checks it is an ancestor of HEAD. At the action's default
@@ -39,14 +39,15 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.x'
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          # Node 20 reached end of life on 2026-04-30; 24 is supported until 2028-04-30.
+          node-version: '24'
 
       - name: Plugin self-consistency (validate-anchor)
         run: bash scripts/validate-anchor.sh
@@ -184,7 +185,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
