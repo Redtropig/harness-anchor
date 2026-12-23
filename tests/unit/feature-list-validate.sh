@@ -189,7 +189,7 @@ expect_exit "a missing file next to them" 3 "$rc"; has "is still missed" "'both'
 
 # ---- long after: only a feature that says where it lives can be outdated by later work ----
 mkdir -p "$R/pay" "$R/cart"; echo one > "$R/pay/card.py"; echo one > "$R/cart/total.py"; rg add -A; rg commit -qm "two folders"
-enter() { (cd "$R" && node "$PLUGIN_ROOT/scripts/evidence.mjs" "$@") > /dev/null 2>&1; }
+enter() { (cd "$R" && node "$PLUGIN_ROOT/scripts/evidence.mjs" "$@") > "$TMP/entered" 2>&1 || bad "the preparation, evidence.mjs $*: $(tail -2 "$TMP/entered")"; }
 check '{ "id": "pay", "status": "in-progress", "done_criteria": ["x"], "scope_paths": ["pay/**"] }' '{ "id": "all", "status": "in-progress", "done_criteria": ["x"] }'
 for id in pay all; do enter run --feature "$id" --criterion 1 -- true; enter pass --feature "$id"; done
 later() { out=$(node "$VALIDATE" "$R/feature_list.json" 2>&1); rc=$?; }
@@ -206,6 +206,12 @@ check '{ "id": "pay", "status": "in-progress", "done_criteria": ["x", "y"], "sco
 node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); l.features[0].scope_paths = ["pay/**"]; fs.writeFileSync(process.argv[1], JSON.stringify(l))' "$R/feature_list.json"
 enter run --feature pay --criterion 2 -- echo pay; enter pass --feature pay; echo three > "$R/cart/total.py"; later
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "the latest check says where it lives"; else bad "exit $rc: $out"; fi
+# The same, but the older check is entered later, from its log.
+check '{ "id": "pay", "status": "in-progress", "done_criteria": ["x", "y"], "scope_paths": ["cart/**"] }'; enter run --feature pay --log-only --criterion 1 -- echo older
+node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); l.features[0].scope_paths = ["pay/**"]; fs.writeFileSync(process.argv[1], JSON.stringify(l))' "$R/feature_list.json"
+enter run --feature pay --criterion 2 -- echo pay; enter add "$(find "$R/.harness-anchor" -name 'echo-older-*')"; enter pass --feature pay; echo four > "$R/cart/total.py"; later
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "and that is the one that ran last, not the one that was entered last"; else bad "exit $rc: $out"; fi
+echo four > "$R/pay/card.py"; later; has "so a change there is noticed" "The code of 'pay' (pay/**) has changed"
 
 # ---- a status that is none of the four ----
 check '{ "id": "a", "status": "done", "done_criteria": ["x"] }' '{ "id": "b", "status": "in progress", "done_criteria": ["x"] }' "$open"
@@ -282,7 +288,7 @@ has "is only mentioned" "'untracked' (build.log)"
 mkdir "$R/web"; printf '{ "project": "p", "features": [ %s ] }' "$(pass invented "$(ev "$sha" '"none.txt"')")" > "$R/web/feature_list.json"
 if ln -s "$R" "$TMP/way" 2>/dev/null && [ -L "$TMP/way" ]; then
   out=$(node "$VALIDATE" "$TMP/way/web/feature_list.json" 2>&1); expect_exit "a missing file, asked for through a link" 3 "$?"
-fi
+else echo "  SKIP a project reached through a link: there are none here"; fi
 
 mkdir "$TMP/nogit"; printf '{ "project": "p", "features": [ %s ] }' "$(pass plain "$(ev "$sha" '"none.txt"')")" > "$TMP/nogit/feature_list.json"
 out=$(node "$VALIDATE" "$TMP/nogit/feature_list.json" 2>&1); expect_exit "outside git a missing file is still missing" 3 "$?"

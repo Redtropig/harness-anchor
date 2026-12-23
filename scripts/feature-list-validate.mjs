@@ -286,9 +286,10 @@ if (elsewhere.size > 0) {
     console.log(`Evidence that is not in this checkout: ${listed(elsewhere)}. Fine if the check ran in another one; otherwise the entry is wrong.`);
 }
 // The code goes on changing after a feature has passed. Whether that concerns the feature can
-// be told only if it has said where it lives, and so has its latest check.
-const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint && Array.isArray(check.scope.paths)).at(-1)])
-    .filter(([, check]) => check);
+// be told only if it has said where it lives, and so has its latest check. That is the one that
+// ran last: a log can be entered late.
+const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint && Array.isArray(check.scope.paths))
+    .sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1)]).filter(([, check]) => check);
 const files = scoped.length ? codeFiles(root) : null;
 for (const [f, { scope }] of files ? scoped : []) {
     const others = checksOf(f).map((check) => check.scope).filter((other) => text(other?.paths) === text(scope.paths));
