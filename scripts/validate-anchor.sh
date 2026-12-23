@@ -13,7 +13,7 @@
 #   [8/12]   Commands directory consistency (each commands/*.md is a usable /command)
 #   [9/12]   Every template referenced from commands/anchor.md + cpp-init.md AND from scaffold.sh's template map exists
 #   [10/12]  Command↔script wiring: the four mechanism scripts exist + executable + bash -n; every ${CLAUDE_PLUGIN_ROOT}/scripts/* referenced by a command/agent md resolves
-#   [11/12]  Platform layer (v0.13.0): scripts/lib/portable.sh exists + bash -n; the hook list is DERIVED from hooks/hooks.json (registry → disk: every registered hook exists, sources the lib, calls ha_platform_init — the Windows python3→python→py→node engine-chain wiring — AND carries the R1 5s watchdog, invariant #7, v0.18.0). tests/windows-compat.sh [5/5] runs the other direction (disk → wiring, globbing hooks/)
+#   [11/12]  Platform layer (v0.13.0): scripts/lib/portable.sh exists + bash -n; the hook list is DERIVED from hooks/hooks.json (registry → disk: every registered hook exists, sources the lib, and runs inside ha_hook, which sets up the platform and stops it after 5s, invariant #7). tests/windows-compat.sh [5/5] runs the other direction (disk → wiring, globbing hooks/)
 #   [12/12]  Platform sidecars (v0.14.0): skills/*/platform/<os>.md ↔ SKILL.md pointer integrity (bidirectional, same-skill relative); os names in taxonomy
 
 set -uo pipefail   # no -e so we report all failures, not abort on first
@@ -425,12 +425,9 @@ LIB="scripts/lib/portable.sh"
 if [ -f "$LIB" ]; then
     ok "$LIB present"
     if bash -n "$LIB" 2>/dev/null; then ok "$LIB bash -n"; else fail "$LIB fails bash -n"; fi
-    # portable.sh is the SINGLE source of the engine chain (python3→python→py→node)
-    # + platform init. Every automatic hook must route through it — source the lib
-    # AND call ha_platform_init — or the Windows engine-agnostic path is not wired
-    # and the hook silently reverts to bare `python3`, which fails where only
-    # `python`/`py`/`node` exist. Static presence is the invariant; the runtime
-    # source is graceful (|| true), but the wiring must be in the file.
+    # portable.sh is the SINGLE source of the engine chain (python3→python→py→node), of
+    # the platform set-up and of the time limit. A hook that does not go through it
+    # reverts to bare `python3`, which fails where only `python`/`py`/`node` exist.
     # The hook list is DERIVED from hooks/hooks.json — the file Claude Code
     # actually executes — never enumerated here. An enumeration rots: the same
     # one in tests/windows-compat.sh silently stopped covering hooks/pre-compact
@@ -463,21 +460,10 @@ if [ -f "$LIB" ]; then
             continue
         fi
         if grep -q 'scripts/lib/portable\.sh' "$h"; then ok "$h sources portable.sh"; else fail "$h does not source portable.sh (engine chain unwired)"; fi
-        if grep -q '^ha_platform_init hook$' "$h"; then ok "$h calls ha_platform_init hook"; else fail "$h missing the call 'ha_platform_init hook'"; fi
-        # CLAUDE.md invariant #7: hooks must time out in <=5s. Sourcing the lib is
-        # what CREATES the exposure — ha_json_engine_init probes by running
-        # `python3 -c` for real, so a wedged interpreter hangs the hook with
-        # nothing to intervene. Nothing checked this until v0.18.0, and two of the
-        # five hooks had shipped without a watchdog since the pattern was
-        # introduced in v0.10.0; the README even asserted all of them had one.
-        # Structural check only: it cannot prove the watchdog FIRES — that is
-        # tests/hook-contracts/{session-start,stop-prompt}-timeout.sh, which wedge
-        # the engine and measure wall-clock. This catches the absence, not the bug.
-        if grep -qE 'sleep 5; *kill -9|R1: Total watchdog' "$h"; then
-            ok "$h has the R1 watchdog"
-        else
-            fail "$h has no R1 watchdog (invariant #7: hooks must time out in <=5s)"
-        fi
+        # ha_hook sets up the platform and stops the hook after 5 seconds (invariant #7). It
+        # has to be the last line: nothing after it runs, and nothing before it is covered.
+        # That the limit works is tested in tests/hook-contracts/timeout.sh.
+        if [ "$(tail -1 "$h")" = "ha_hook main" ]; then ok "$h runs inside ha_hook"; else fail "$h does not end with the line 'ha_hook main', so nothing stops it after 5s (invariant #7)"; fi
         # CLAUDE.md invariant #1: hooks warn, they never block. A comment may name the
         # fields that block; code may not, and exit 2 blocks as well.
         if grep -qE 'permissionDecision|stopReason|"decision|continue\\*"[[:space:]]*:|exit 2' <<< "$(grep -vE '^[[:space:]]*#' "$h")"; then

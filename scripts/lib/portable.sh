@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # portable.sh — platform portability layer for harness-anchor (v0.13.0).
-# Sourced by the four hooks and by runtime-surface scripts. bash 3.2 compatible.
+# Sourced by every hook and by the scripts that commands run. bash 3.2 compatible.
 #
 # JSON engine chain: python3 → python → py -3 → node → narrow pure-bash.
 # Detection VALIDATES BY RUNNING a one-liner and checking its output — a tool
@@ -10,7 +10,7 @@
 # cannot extract yields empty, which callers treat as "check unavailable"
 # (warn-only: silent skip, never an infra error in agent context).
 #
-# Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
+# Functions: ha_platform_init, ha_hook, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
 #   ha_commits_behind, ha_next_action, ha_cut.
@@ -42,6 +42,37 @@ ha_platform_init() {
     # partial clone has left out. A script may run a program of the user's, which must
     # not get such settings from us.
     [ "${1:-}" != hook ] || export GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
+}
+
+# ---- the frame every hook runs in ----
+ha_hook() {
+    # $1 = the function that does the work. It finds what Claude Code sent in HOOK_STDIN.
+    # What it prints comes out only if it ends well and within 5 seconds; whatever it has
+    # started is stopped then. A hook never fails the event it runs on, so this ends the
+    # script with 0 in every case.
+    # Claude Code closes the input right away. A caller that leaves it open is waited for
+    # no longer than a second.
+    local out="" work="" guard=""
+    ha_platform_init hook
+    HOOK_STDIN=""
+    # shellcheck disable=SC2034  # the hook's own function reads it
+    [ -t 0 ] || IFS= read -r -d '' -t 1 HOOK_STDIN || true
+    out=$(mktemp) || exit 0
+    # With job control, each job has a process group of its own, and a signal to the group
+    # reaches the children too. SIGKILL, because a shell that waits for a child puts off
+    # SIGTERM until that child is done. The input and output of the guard are closed, or a
+    # caller that reads this hook through a pipe would wait for the guard.
+    set -m
+    "$1" > "$out" 2>/dev/null < /dev/null &
+    work=$!
+    { sleep 5; kill -9 -- "-$work"; } > /dev/null 2>&1 < /dev/null &
+    guard=$!
+    if wait "$work" 2>/dev/null; then cat "$out"; fi
+    kill -9 -- "-$guard" 2>/dev/null
+    kill -9 -- "-$work" 2>/dev/null
+    wait "$guard" 2>/dev/null
+    rm -f "$out"
+    exit 0
 }
 
 ha_normalize_path() {

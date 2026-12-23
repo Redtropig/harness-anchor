@@ -112,7 +112,7 @@ if grep -qF 'C:\Program Files' "$RH"; then fail "hard-coded 'C:\\Program Files' 
 echo "[5/5] Hooks source the lib + platform init..."
 for h in $HOOKS; do
     grep -q 'scripts/lib/portable\.sh' "$h" && ok "sources lib: $h" || fail "does not source portable.sh: $h"
-    grep -q 'ha_platform_init' "$h" && ok "platform init: $h" || fail "missing ha_platform_init: $h"
+    grep -qx 'ha_hook main' "$h" && ok "platform init (ha_hook): $h" || fail "does not run inside ha_hook: $h"
 done
 
 echo ""; echo " Pass: $PASS  Fail: $FAIL"

@@ -20,6 +20,24 @@ expect_eq "backslashes"        "$(ha_normalize_path 'C:\Users\x\proj\a.cpp')" "C
 expect_eq "already forward"    "$(ha_normalize_path '/tmp/x/y')" "/tmp/x/y"
 expect_eq "mixed"              "$(ha_normalize_path 'C:/Users\x')" "C:/Users/x"
 
+# ---- the frame of a hook ----
+# A `sleep` that notes its process id, so that the guard of the time limit can be found.
+F=$(mktemp -d); mkdir "$F/bin"
+printf '#!/bin/sh\necho $$ >> "%s/pids"\nexec /bin/sleep "$@"\n' "$F" > "$F/bin/sleep"; chmod +x "$F/bin/sleep"
+hook() { # <body of main>, input on stdin
+    printf '. "%s"\nmain() {\n%s\n}\nha_hook main\n' "$LIB" "$1" > "$F/hook"
+    PATH="$F/bin:$PATH" bash "$F/hook" 2>"$F/err"
+}
+expect_eq "hook: what it prints comes out"         "$(hook 'echo "got $HOOK_STDIN"' <<< '{"a":1}')" 'got {"a":1}'
+expect_eq "hook: nothing comes out if it fails"    "$(hook 'echo half a sentence; return 3' <<< x; echo "exit $?")" "exit 0"
+expect_eq "hook: an error message stays inside"    "$(hook 'echo oops >&2; echo fine' <<< x; cat "$F/err")" "fine"
+expect_eq "hook: git is told to keep its hands off" "$(hook 'echo "$GIT_OPTIONAL_LOCKS $GIT_NO_LAZY_FETCH"' <<< x)" "0 1"
+expect_eq "hook: a child does not outlive it"      "$(hook "sh -c 'echo \$\$ > \"$F/child\"; exec /bin/sleep 30' & /bin/sleep 0.3; echo done" <<< x; sleep 0.2; kill -0 "$(cat "$F/child")" 2>/dev/null && echo "child still runs")" "done"
+sleep 0.2; left=""; while IFS= read -r pid; do ! kill -0 "$pid" 2>/dev/null || left="$left $pid"; done < "$F/pids"
+expect_eq "hook: nor does the guard of its limit"  "$left" ""
+start=$(date +%s); { /bin/sleep 4 & } | hook 'echo in time' > "$F/out"; expect_eq "hook: input that stays open is waited for a second" "$(cat "$F/out") $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "in time quickly"
+rm -rf "$F"
+
 # ---- fixed-point walk-up ----
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
 mkdir -p "$ROOT/proj/src/deep"

@@ -17,59 +17,36 @@
 #   - At most MAX_CHARS characters (step 8). The file index gives way first.
 #   - Defensive: every sub-check fails silently, never aborts the hook.
 #   - sub-commands wall-clocked to 3s where possible.
-#   - Total watchdog: 5s cap (R1). On timeout, emit nothing, exit 0 (warn-only).
+#   - The frame (ha_hook) stops it after 5s. Then it emits nothing and exits 0.
 #   - Engine chain (v0.13.0): JSON parsing via scripts/lib/portable.sh
 #     (python3→python→py→node→narrow bash). Residual blind spot: with zero
 #     engines the active-feature line degrades to "(needs python3 or node)".
 
 set -uo pipefail
 
-# ---- Read stdin BEFORE backgrounding (bg commands get /dev/null stdin) ----
-# BOUNDED read: callers that hold stdin open without EOF (nested runners, agent
-# harnesses invoking this bare) must not hang the hook — give up after 1s and
-# proceed with whatever arrived. Claude Code writes the JSON and closes (EOF in
-# ms); a TTY invocation is skipped outright. bash 3.2: read -t takes integers.
-HOOK_STDIN=""
-if [ ! -t 0 ]; then
-    IFS= read -r -d '' -t 1 HOOK_STDIN || true
-fi
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SKILL_FILE="${PLUGIN_ROOT}/skills/using-harness-anchor/SKILL.md"
-
-# Platform layer (v0.13.0): JSON engine chain + Windows PATH shield + path
-# normalization. Missing lib = broken install → silent no-op (warn-only).
+# Missing lib = broken install → silent no-op (warn-only).
 # shellcheck disable=SC1091
 . "${PLUGIN_ROOT}/scripts/lib/portable.sh" 2>/dev/null || exit 0
-ha_platform_init hook
-# Pre-warm engine detection ONCE in the parent shell so the exported
-# HA_JSON_ENGINE is inherited by every $(...) command-substitution below —
-# otherwise each ha_json_* call re-probes the engine in its own subshell,
-# doubling subprocess spawns (costly on Windows). (v0.13.0)
-ha_json_engine_init
 
-# ---- Resolve project root (3-level fallback) ----
-# 1) CLAUDE_PROJECT_DIR (set by Claude Code for plugin hooks)
-# 2) git toplevel from CWD
-# 3) CWD itself
-PROJECT_DIR="$(ha_normalize_path "${CLAUDE_PROJECT_DIR:-}")"
-if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR" ]; then
-    if git_top=$(git rev-parse --show-toplevel 2>/dev/null); then
-        PROJECT_DIR="$git_top"
-    else
-        PROJECT_DIR="$(pwd)"
-    fi
-fi
-
-# ---- timeout shim (BSD/macOS may lack `timeout`; try `gtimeout`) ----
-to_cmd=""
-if   command -v timeout  >/dev/null 2>&1; then to_cmd="timeout 3"
-elif command -v gtimeout >/dev/null 2>&1; then to_cmd="gtimeout 3"
-fi
-
-# ---- main() — assembles full output, writes to tempfile ----
 main() {
+    # Look for an engine once, here, so that the calls below inherit the answer. It runs a
+    # program of the user's, so it has to stay inside the time limit.
+    ha_json_engine_init
+
+    # ---- Resolve project root: CLAUDE_PROJECT_DIR, the top of the repository, or here ----
+    PROJECT_DIR="$(ha_normalize_path "${CLAUDE_PROJECT_DIR:-}")"
+    if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR" ]; then
+        PROJECT_DIR=$(git rev-parse --show-toplevel 2>/dev/null) || PROJECT_DIR=$(pwd)
+    fi
+
+    # ---- timeout shim (macOS lacks `timeout`; try `gtimeout`) ----
+    to_cmd=""
+    if   command -v timeout  >/dev/null 2>&1; then to_cmd="timeout 3"
+    elif command -v gtimeout >/dev/null 2>&1; then to_cmd="gtimeout 3"
+    fi
+
     # ---- 0. Hook event source from stdin JSON ("startup"|"clear"|"compact"; empty if absent) ----
     hook_source=""
     if [ -n "$HOOK_STDIN" ]; then
@@ -439,40 +416,8 @@ ${toc_block}}"
     # is the same quadratic ${var//} escaper as before (engines cover the common case).
     context=$(printf '%s' "$combined" | ha_json_escape)
 
-    # ---- 10. Emit to stdout (parent captures via redirect for R1) ----
+    # ---- 10. Emit to stdout ----
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$context"
 }
 
-# ---- R1: Total watchdog (5s cap, tempfile-guarded) ----
-# Run main() with stdout redirected to a tempfile; if it exceeds 5s, kill it
-# and emit nothing. Only emit the tempfile if main() exited cleanly (rc=0).
-# This avoids the partial-JSON pitfall: a mid-write kill would produce truncated
-# JSON, so we buffer to file and only release the full output on success.
-#
-# Both kills are SIGKILL, and the watchdog's stdio is detached — measured on
-# macOS bash 3.2: a subshell blocked on `sleep` DEFERS SIGTERM until the sleep
-# completes, which (a) made the parent's `wait $watchdog_pid` burn the whole 5s
-# window on every run (main finished in ~0.4s; consumers saw ~5s wall), and
-# (b) meant a genuinely runaway main was never actually killed on that bash —
-# the deferred TERM aborts the subshell before its `kill` line runs. SIGKILL
-# cannot be deferred; the stdio detach keeps the sleeping subshell from holding
-# a command-substitution consumer's pipe open for the same 5s.
-OUTPUT_FILE=$(mktemp)
-main > "$OUTPUT_FILE" 2>/dev/null &
-main_pid=$!
-
-# Watchdog: hard-kill main after 5 seconds
-( sleep 5; kill -9 $main_pid 2>/dev/null ) >/dev/null 2>&1 &
-watchdog_pid=$!
-
-wait $main_pid 2>/dev/null
-main_rc=$?
-kill -9 $watchdog_pid 2>/dev/null
-wait $watchdog_pid 2>/dev/null
-
-if [ "$main_rc" -eq 0 ] && [ -f "$OUTPUT_FILE" ] && [ -s "$OUTPUT_FILE" ]; then
-    cat "$OUTPUT_FILE"
-fi
-rm -f "$OUTPUT_FILE" 2>/dev/null
-
-exit 0
+ha_hook main
