@@ -192,13 +192,6 @@ else
     echo "(not a git repo)"
 fi
 echo ""
-echo "### TOC freshness"
-if [ -x "$SCRIPT_DIR/toc-freshness.sh" ]; then
-    bash "$SCRIPT_DIR/toc-freshness.sh" "$TARGET"
-else
-    echo "(toc-freshness.sh missing — plugin install incomplete)"
-fi
-echo ""
 echo "### Session handoff (head)"
 if [ -f "$TARGET/session-handoff.md" ]; then
     head -15 "$TARGET/session-handoff.md"

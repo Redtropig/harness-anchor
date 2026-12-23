@@ -203,19 +203,15 @@ export function script(dir, name, ...args) {
 
 /**
  * A committed git project. Anchored ones get the real scaffold; `feature` replaces its
- * example entry, and `index` adds a file index built from the project's own files.
+ * example entry.
  */
-export function newProject(t, { files = {}, anchored = true, feature, index = false } = {}) {
+export function newProject(t, { files = {}, anchored = true, feature } = {}) {
   const dir = tempDir(t, 'project');
   git(dir, 'init', '-q');
   write(dir, files);
   if (anchored) script(dir, 'scaffold.sh', '--target', dir);
   if (feature) write(dir, { 'feature_list.json': JSON.stringify({ project: 'demo', features: [feature] }, null, 2) });
   commit(dir, 'start');
-  if (index) {
-    script(dir, 'index-builder.mjs', '--target', dir);
-    commit(dir, 'index');
-  }
   return dir;
 }
 

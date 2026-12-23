@@ -44,8 +44,6 @@ echo 'See `src/gone.c`.' > "$P/AGENTS.md"
 has "instructions-check.mjs"  "AGENTS.md:1 names src/gone.c" "$(node "$S/instructions-check.mjs" --target "$IN")"
 
 # ---- writing ----
-has "index-builder.mjs says which file" "../../PROJECT-TOC.md" "$(cd "$IN" && node "$S/index-builder.mjs" --target "$IN" 2>&1)"   # with these slashes on Windows, too
-if [ -f "$P/PROJECT-TOC.md" ] && [ ! -e "$IN/PROJECT-TOC.md" ]; then ok "and writes it where the hooks look"; else bad "the index is in the wrong folder"; fi
 out=$(bash "$S/scaffold.sh" --target "$IN" --cpp 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$P/.clang-format" ] && [ ! -e "$IN/.clang-format" ]; then ok "scaffold.sh --cpp adds to the project"; else bad "scaffold.sh --cpp: exit $rc $out"; fi
 has "and says where that is" "$P" "$out"

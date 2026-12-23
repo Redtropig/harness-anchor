@@ -314,7 +314,6 @@ if [ "$CPP" -eq 0 ]; then
   2. Replace the example in feature_list.json with your first feature.
   3. Add the tools your project needs to init.sh, and run it: bash init.sh
   4. C/C++: /harness-anchor:cpp-init adds .clang-format, .clang-tidy and a lint script.
-  5. A very large repository: /harness-anchor:index-project writes an index of its files.
 NEXT
 else
     cat <<'NEXT'

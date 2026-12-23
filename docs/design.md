@@ -47,21 +47,28 @@ is missing here.
 | `scripts/instructions-check.mjs` | `AGENTS.md` names a script that is gone, and every session tries it [12] | Run it on a few projects: does it find anything, and is it right? |
 | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` | clang-tidy reports nonsense without the SDK, a sanitizer aborts and is read as a finding, a file is reformatted from end to end | The four evals tagged `cpp` |
 | `cpp-build-doctor` | The third attempt at a build error repeats the idea of the first two | Eval `broken-cpp-build`: is it ever used, and does it help? |
-| `sanitize`, `status`, `session-end`, `anchor`, `cpp-init`, `index-project` | Nothing a model could not do. The scripts do it the same way every time, and never replace a file | Unit tests of the scripts |
+| `sanitize`, `status`, `session-end`, `anchor`, `cpp-init` | Nothing a model could not do. The scripts do it the same way every time, and never replace a file | Unit tests of the scripts |
 
-## What was dropped in v0.19.0
+## What was dropped
 
-Until then, every session began with a manual of 5,000 to 9,500 characters, and a hook ran after every
+Until v0.19.0, every session began with a manual of 5,000 to 9,500 characters, and a hook ran after every
 tool call. The assumptions behind that dated from late 2025. They were looked at again in December 2026:
 
 | Dropped | Because |
 |---|---|
-| The file index at the start of a session, "read it before you search" | An overview of a repository did not get agents to the right file any sooner, and context files raised the cost by a fifth [1]. For a small model, tuned guidance did help [2], and it did here: Haiku 5.5 found a badly named file in 9 steps with the index in front of it and in 13 without. Both answers were right and cost the same, and every other session would have paid for the list. Whoever needs it can bring it back with [one line in `AGENTS.md`](commands.md#index-project) |
+| The file index at the start of a session, "read it before you search" | An overview of a repository did not get agents to the right file any sooner, and context files raised the cost by a fifth [1]. For a small model, tuned guidance did help [2], and it did here: Haiku 5.5 found a badly named file in 9 steps with the index in front of it and in 13 without. Both answers were right and cost the same, and every other session would have paid for the list |
 | Warnings that the context is filling up, advice to start over | Claude Code compacts by itself. Compacting earlier cost more and succeeded less often [3]. Anthropic has dropped the restarts it once recommended [4] |
 | A reminder of the active feature every 25 calls, a count of identical calls | Repeating instructions on a schedule was for older models [5]. Calls that run in parallel broke the counting |
 | Guessing from words such as "also" that a request is out of scope | The agent reads the request itself. The hook also ran on messages nobody had typed |
 | "Source change may invalidate its evidence" and "new module created" after an edit | Seven warnings in five ordinary edits, all of them wrong |
 | Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Long instructions lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
+
+v0.20.0 dropped what was left in doubt then, after another look:
+
+| Dropped | Because |
+|---|---|
+| `/index-project` and the file it wrote | In a project of 630 files, Haiku 5.5 needed 18.2 steps to find a piece of code with the index and 16.5 without, four runs each, all of them right and at the same cost. Three of the four looked into the index and were no faster |
+| clang-tidy after each edit | Claude Code passes on what a language server finds, if Anthropic's plugin `clangd-lsp` is installed: only what is new, compiler errors included, and with the checks in `.clang-tidy`. Tried in a real session with Claude Code 2.1.355 |
 
 ## What the evals say
 
@@ -101,8 +108,8 @@ files are full of text that is too long, 200 for any other project, and 3,600 fo
 and subagents. CI fails above them, and a test compares the count with a real session. A line of the start-up text
 has to be a fact that Claude Code does not supply. The rest waits in a skill until it is needed.
 
-Three commands are for you alone: `/anchor`, `/cpp-init` and `/index-project`. They put files into your
-project, so the agent is not offered them. That also takes them off the list.
+Two commands are for you alone: `/anchor` and `/cpp-init`. They put files into your project, so the agent is
+not offered them. That also takes them off the list.
 
 ## Hooks hint and never block
 

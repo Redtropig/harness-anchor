@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Unit test for scripts/session-end-precheck.sh — six fact sections:
-# active feature, init.sh result (PASS/FAIL/absent/skip), archival dry-run
-# relay, ledger validation relay (duplicate ids), two-column working tree,
-# TOC structural-change list.
+# Unit test for scripts/session-end-precheck.sh — its fact sections: active feature,
+# init.sh result (PASS/FAIL/absent/skip), archival dry-run relay, ledger validation
+# relay (duplicate ids), evidence and instructions, two-column working tree, secrets.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -32,9 +31,6 @@ mkproj "$ROOT/ok"
 printf '#!/bin/sh\necho env ok\nexit 0\n' > "$ROOT/ok/init.sh"; chmod +x "$ROOT/ok/init.sh"
 mkdir "$ROOT/ok/sub dir"; echo a > "$ROOT/ok/sub dir/session-handoff.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm init )
-anchor=$(cd "$ROOT/ok" && git rev-parse HEAD)
-printf '<!-- generated-at-commit: %s -->\n# TOC\n' "$anchor" > "$ROOT/ok/PROJECT-TOC.md"
-( cd "$ROOT/ok" && git add -A && git commit -qm toc )
 echo new > "$ROOT/ok/newfile.c"
 echo new > "$ROOT/ok/模块 b.c"   # git prints such a path escaped
 echo touch >> "$ROOT/ok/progress.md"
@@ -49,18 +45,9 @@ expect_contains "tree state col"   "state files:" "$out"
 expect_contains "tree state entry" "progress.md" "$out"
 expect_contains "tree source col"  "source/other:" "$out"
 expect_contains "tree source entry" "newfile.c" "$out"
-expect_contains "toc changes"   "newfile.c" "$out"
-TAB=$(printf '\t')
 expect_contains "a state file below a directory with a space is a state file" "session-handoff.md" \
   "$(printf '%s\n' "$out" | sed -n '/^state files:/,/^source/p')"
 expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
-expect_contains "a path outside ASCII, in the toc changes" "A(untracked)${TAB}模块 b.c" "$out"
-# The index was committed after the commit it describes, as it always is. That is no
-# reason to offer rebuilding it.
-case "$(printf '%s\n' "$out" | sed -n '/^### TOC structural/,$p')" in
-  *PROJECT-TOC.md*) echo "  FAIL the index counts as a change to itself"; FAIL=$((FAIL+1)) ;;
-  *) echo "  OK   the index does not count as a change to itself"; PASS=$((PASS+1)) ;;
-esac
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"
   expect_contains "ledger ok"      "ledger: OK" "$out"
@@ -83,7 +70,6 @@ if [ -z "$seen" ]; then echo "  OK   init.sh runs in the user's own environment"
 mkproj "$ROOT/noinit"
 out=$(bash "$PC" --target "$ROOT/noinit")
 expect_contains "no init"       "(no init.sh)" "$out"
-expect_contains "no toc anchor" "(no TOC anchor)" "$out"
 
 # ---- duplicate id relay (needs node) ----
 if command -v node >/dev/null 2>&1; then
@@ -144,26 +130,19 @@ out=$(bash "$PC" --target "$CLN" --skip-init)
 expect_contains "the example in the template is no rule" "golden-rules: 0 rule(s)" "$out"
 expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$out"
 
-# ---- the plugin's own runtime files are neither source nor structure ----
-# /session-end warns about uncommitted source whenever that column is not clean, and
-# offers a TOC refresh whenever a structural change is listed. The project here is a
-# subdirectory: a runtime file is committed since the anchor, others are untracked,
-# one belongs to another project, and the only real change is outside the project.
+# ---- the plugin's own runtime files are not source ----
+# /session-end warns about uncommitted source whenever that column is not clean. The project
+# here is a subdirectory: one runtime file is committed, others are untracked, one belongs to
+# another project, and the only real change is outside the project.
 M="$ROOT/mono"; mkproj "$M"; mkdir -p "$M/svc/.harness-anchor" "$M/other/.harness-anchor"
 mv "$M/feature_list.json" "$M/svc/"; echo a > "$M/lib.c"
 echo o > "$M/other/f"   # tracked, or git would list other/ as one untracked entry
-echo '# TOC' > "$M/svc/PROJECT-TOC.md"
-( cd "$M" && git add -A && git commit -qm init )
-printf '<!-- generated-at-commit: %s -->\n' "$(git -C "$M" rev-parse HEAD)" > "$M/svc/PROJECT-TOC.md"
-echo 1 > "$M/svc/.harness-anchor/verify-1.log"; ( cd "$M" && git add -A && git commit -qm logs )
+echo 1 > "$M/svc/.harness-anchor/verify-1.log"; ( cd "$M" && git add -A && git commit -qm init )
 for d in svc other; do echo 1 > "$M/$d/.harness-anchor/fail-s1.tsv"; done; echo b >> "$M/lib.c"
 out=$(bash "$PC" --target "$M/svc" --skip-init)
 source_col=$(printf '%s\n' "$out" | sed -n '/^source\/other:/,/^$/p' | grep -v '^source\|^$')
-structure=$(printf '%s\n' "$out" | sed -n '/^### TOC structural changes/,$p' | tail -n +2)
 if [ "$source_col" = "     M ../lib.c" ]; then echo "  OK   source column: the user's change only"; PASS=$((PASS+1));
 else echo "  FAIL source column → '$source_col'"; FAIL=$((FAIL+1)); fi
-if [ "$structure" = "(none)" ]; then echo "  OK   structural changes: none"; PASS=$((PASS+1));
-else echo "  FAIL structural changes → '$structure'"; FAIL=$((FAIL+1)); fi
 
 echo ""; echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

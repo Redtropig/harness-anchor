@@ -118,7 +118,6 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 | `This … call has failed 3 times with the same input, and the files git can see were in the same state each time` | For the agent, once, until a file changes. Nothing is said outside git, with more than 10,000 files, or with another repository inside, such as a submodule, because then the state of the files is not known |
 | `… is evidence for '…', which has the status pass` | The agent has edited a file that a passed feature names as its evidence |
 | `feature_list.json has more than one feature with the id '…'` | Status and evidence are looked up by id. The newer feature needs another |
-| `File index: PROJECT-TOC.md, N files, M changed since` | `M` files were committed or edited after the index was written. `/harness-anchor:index-project` writes it again. Or ignore it, or delete the file |
 | `State files: too long: …` | `progress.md` is over 64 KB, `feature_list.json` over 32, `golden-rules.md` or `AGENTS.md` over 8, or `session-handoff.md` over 4. `/harness-anchor:session-end` helps to shorten them |
 
 Every message is a hint. Nothing is ever blocked.
@@ -174,8 +173,8 @@ These leftovers can go:
 - `.harness-anchor/pulse-*`, `flush-warned-*`, `reset-advised-*` and `last-compact.meta`: no hook writes or
   reads them any more.
 - `context-budget.md`.
-- `PROJECT-TOC.md`, unless you use it. If your `init.sh` was written before v0.19.0, take the file out of
-  the list there.
+- `PROJECT-TOC.md`. Nothing writes or reads it any more, so it goes out of date. Take it out of the list in
+  `init.sh` as well, if it is there, and the line `@PROJECT-TOC.md` out of `AGENTS.md`.
 - In `AGENTS.md`, the section "Startup Rules" with its six steps. The file is loaded into every session,
   and shorter is better. `/harness-anchor:anchor` shows the new template: choose "show the difference".
 

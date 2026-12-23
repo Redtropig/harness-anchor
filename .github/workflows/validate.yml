@@ -87,7 +87,7 @@ jobs:
           FIXTURE_DIR=$(bash tests/e2e-cpp-fixture/bootstrap.sh)
           echo "Fixture: $FIXTURE_DIR"
           # Verify key files exist
-          for f in feature_list.json AGENTS.md init.sh PROJECT-TOC.md session-handoff.md progress.md .clang-format .clang-tidy CMakeLists.txt scripts/lint.sh scripts/sanitizer-build.sh; do
+          for f in feature_list.json AGENTS.md init.sh session-handoff.md progress.md .clang-format .clang-tidy CMakeLists.txt scripts/lint.sh scripts/sanitizer-build.sh; do
             test -f "$FIXTURE_DIR/$f"
             echo "OK $f present"
           done
@@ -133,25 +133,6 @@ jobs:
           print(f'OK {expected_bs}-fixture: build_system={d[\"build_system\"]}')
           " <<< "${output}"
           done
-
-      - name: index-builder smoke test on temp repo
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp=$(mktemp -d)
-          cd "${tmp}"
-          git init -q
-          git config user.email test@example.com
-          git config user.name test
-          echo "// main.c - hello" > main.c
-          git add -A
-          git commit -qm init
-          node "${GITHUB_WORKSPACE}/scripts/index-builder.mjs" --target .
-          test -f PROJECT-TOC.md
-          grep -q 'main.c' PROJECT-TOC.md
-          grep -q 'generated-at-commit' PROJECT-TOC.md
-          echo "OK index-builder smoke pass"
 
       - name: cpp-detect — negative fixture (non-C/C++ stays dormant)
         shell: bash

@@ -13,7 +13,7 @@ Leave the project so that the next session, which knows nothing of this one, can
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/session-end-precheck.sh" --target "$(pwd)"
    ```
 
-   It prints the active feature, the result of `init.sh`, old entries that could be archived, problems in the ledger, what has shown each criterion, what `AGENTS.md` names and is gone, what is uncommitted, possible secrets in the state files, and new or removed files since the index was built. If it says `un-anchored`, the project does not use these files: say so and stop. If it fails, pass on the error and stop: what follows writes files, and should not rest on guesses.
+   It prints the active feature, the result of `init.sh`, old entries that could be archived, problems in the ledger, what has shown each criterion, what `AGENTS.md` names and is gone, what is uncommitted, and possible secrets in the state files. If it says `un-anchored`, the project does not use these files: say so and stop. If it fails, pass on the error and stop: what follows writes files, and should not rest on guesses.
 
    A line `Project folder:` means that you are in a folder below the project. The files in the next steps are in the folder it names.
 
@@ -35,7 +35,6 @@ Leave the project so that the next session, which knows nothing of this one, can
    - *Archive old entries?* `node "${CLAUDE_PLUGIN_ROOT}/scripts/state-archive.mjs" --target "$(pwd)"` moves them, unchanged, into files that git tracks. `AGENTS.md` and `golden-rules.md` are not archived; if one is too long, propose what to cut. Rules marked `[user]` stay as they are.
    - *Anything learned that is not in a file yet?* A mistake that came back becomes a golden rule, a fact goes into `AGENTS.md`.
    - *Correct `AGENTS.md`?* If it names something that is gone, propose the new line. The next session would follow the old one.
-   - *Rebuild the index?* Only if the project has one and files have come or gone: `node "${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs" --target "$(pwd)"`.
    - *Commit the state files?* Only these, with a message such as `chore: handoff for <feature>`. Code is not part of it. If code is uncommitted, say so: a feature that is `pass` while its code is not committed cannot be built from the repository. Do not call a change old or unrelated without having read its diff.
 
    Before any commit, name each line marked `SECRET?` and recommend to remove the value.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unit test for scripts/status-report.sh — all 7 sections, unanchored line,
+# Unit test for scripts/status-report.sh — all sections, unanchored line,
 # archive suffix, over-budget marker, and the python3+node degraded path.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -53,7 +53,6 @@ expect_contains "counts archived" "- pass: 1 (+2 archived)" "$out"
 expect_contains "counts blocked"  "- blocked: 0" "$out"
 expect_contains "git dirty"       "?? wip.txt" "$out"
 expect_contains "git dirty, not ASCII" "?? 草稿.txt" "$out"
-expect_contains "toc absent"      "absent" "$out"
 expect_contains "handoff head"    "# Handoff" "$out"
 expect_contains "gr count"        "- golden rules: 2 rule(s) (1 mechanical)" "$out"
 expect_contains "drift verdict"   "— CLEAN" "$out"

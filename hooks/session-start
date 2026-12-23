@@ -30,7 +30,7 @@ PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # The state of the project in $1, one fact per line. $2 = why the session starts.
 state() {
-    local root="$1" version="" active="" next="" behind="" files="" changed="" rules="" long="" spec="" size=""
+    local root="$1" version="" active="" next="" behind="" rules="" long="" spec="" size=""
 
     version=$(ha_json_field version < "$PLUGIN_ROOT/.claude-plugin/plugin.json")
     echo "Plugin:          harness-anchor v$version"
@@ -57,17 +57,6 @@ state() {
             *)  behind=", $behind commits behind" ;;
         esac
         echo "Next action:     ${next:-not named} (session-handoff.md$behind)"
-    fi
-
-    if [ -f "$root/PROJECT-TOC.md" ]; then
-        files=$(awk '/^## /{inside = /^## Files/} inside && /^- `/{n++} END{print n+0}' "$root/PROJECT-TOC.md")
-        changed=$(ha_within 2 bash "$PLUGIN_ROOT/scripts/toc-freshness.sh" "$root" 2>/dev/null)
-        case "$changed" in
-            fresh*)    changed=", up to date" ;;
-            "stale ("*) changed="${changed#stale (}"; changed=", ${changed%% *} changed since" ;;
-            *)         changed="" ;;
-        esac
-        echo "File index:      PROJECT-TOC.md, $files files$changed"
     fi
 
     rules=$(grep -c '^### GR-[0-9]' "$root/golden-rules.md" 2>/dev/null)

@@ -6,7 +6,7 @@
 > commands the agent can run, and that the others work when typed, is tested in real sessions
 > (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.
 
-The nine commands: what each one is for, what it writes, and when it refuses.
+The eight commands: what each one is for, what it writes, and when it refuses.
 
 **Type the plugin prefix**, as in `/harness-anchor:verify`. This manual uses the short names. The
 prefix matters most for `/status` and `/verify`: on their own, those run Claude Code's own commands.
@@ -15,7 +15,6 @@ prefix matters most for `/status` and `/verify`: on their own, those run Claude 
 |---|---|---|---|
 | [`/anchor`](#anchor) | Set a project up | You | The state files |
 | [`/cpp-init`](#cpp-init) | Add the C/C++ files | You | Configuration and scripts |
-| [`/index-project`](#index-project) | List every file in one place | You | `PROJECT-TOC.md` |
 | [`/verify`](#verify) | Is it done? | You and the agent | Logs; code only with `--fix` |
 | [`/test-plan`](#test-plan) | What do the tests miss? | You and the agent | A report |
 | [`/gc`](#gc) | Does the change fit the project? | You and the agent | A report |
@@ -80,23 +79,6 @@ It refuses without a `feature_list.json`, and in a project that is not C/C++.
 
 ---
 
-## `/index-project`
-
-Writes `PROJECT-TOC.md`: the folders with their number of files, and a line per file that git tracks,
-taken from the first comment or sentence in it. Files over 100 KB, binaries and build folders are left
-out. The `## Decisions` section is yours and stays.
-
-Most projects do without it: agents find their way by searching. It can help in a very large
-repository, and with small models. The start-up text says that the file is there and how many files
-have changed since; it does not copy the list into the session.
-
-If the agent keeps looking in the wrong places, add the line `@PROJECT-TOC.md` to `AGENTS.md`. The
-list is then there from the start. It is also sent with every request, so it has to be worth its length.
-
-It needs Node.js and a git repository with at least one commit.
-
----
-
 ## `/verify`
 
 Has a feature checked by a subagent that has not seen how the code was written.
@@ -123,17 +105,11 @@ two rounds it stops, whatever the result. Without `--fix`, nothing in your proje
 `/verify` runs your tests. This asks whether they are the right ones. The subagent `coverage-analyst`
 lists what the spec promises and where the code is fragile, and looks for a test of each. It also finds
 tests that exist and never run, such as a file whose name the runner does not match, or a binary that
-- **Instructions:** files, npm scripts, make targets and imports that `AGENTS.md` or `CLAUDE.md` names and
-  that are not there, with the commit that removed them.
 was never registered with `add_test`.
 
 It recommends the fewest tests that would close the gaps. Where it cannot tell what the right answer
 is, it asks you instead of making one up. The report is saved as `.harness-anchor/coverage-<time>.md`.
 Offered, not done: writing the tests.
-It also names rules that are older than half a year. A rule is there because a model made a mistake, and a
-newer one may not make it. The date and the model are in the rule's "Why / origin" line, or else the date
-is that of the commit that brought it. Rules marked `[user]` are left out.
-
 
 You can name a feature or a path.
 
@@ -147,10 +123,16 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
 - **Rules:** it runs the check of every rule in `golden-rules.md` and reads the change for the rest. A
   check that is broken is reported as broken, not as passed.
 - **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
+- **Instructions:** files, npm scripts, make targets and imports that `AGENTS.md` or `CLAUDE.md` names and
+  that are not there, with the commit that removed them.
 - **Code:** something written a second time, code nobody uses, a second way of handling errors.
 
 The report is saved as `.harness-anchor/drift-<time>.md`. You are offered to fix a finding, to turn it
 into a rule, or to leave it. Nothing changes without your answer.
+
+It also names rules that are older than half a year. A rule is there because a model made a mistake, and a
+newer one may not make it. The date and the model are in the rule's "Why / origin" line, or else the date
+is that of the commit that brought it. Rules marked `[user]` are left out.
 
 The scan of the documents has limits and names them: it knows functions and not variables, skips names
 under three characters, and shows at most 12 lines per name and 400 in all. If one of the limits was
@@ -198,6 +180,24 @@ Leaves the project so that a session that knows nothing of this one can go on:
    (60 seconds at most), problems in the ledger, what has shown each criterion, lines of `AGENTS.md` that
    name what is gone, what is not committed, possible secrets in the state files. If that fails, the
    command stops, because everything after it writes files.
+2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
+   and how many commits old it is. What was checked stands apart from what is only said, because the next
+   session cannot ask and takes both for true.
+3. `progress.md` gets an entry at the top, for the work that is not in it yet.
+4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
+   criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
+   you are asked whether to run the check or to take the `pass` back.
+5. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
+   only in the chat, correct `AGENTS.md`, commit the state files.
+
+**Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
+`feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
+`feature_archive.json`. It refuses to touch a ledger that does not parse.
+
+A line that looks like a password or a key is named before any commit. Your code is never committed.
+
+---
+
 ## Evidence
 
 Not a command, but what several of them rest on. `scripts/evidence.mjs` enters into `feature_list.json`
@@ -241,24 +241,6 @@ All of them are about the active feature, or the one after `--feature`. An entry
 
 `run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
 tell it not to ask for this script any more, you allow every command that goes through it.
-
----
-
-2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
-   and how many commits old it is. What was checked stands apart from what is only said, because the next
-   session cannot ask and takes both for true.
-3. `progress.md` gets an entry at the top, for the work that is not in it yet.
-4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
-   criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
-   you are asked whether to run the check or to take the `pass` back.
-5. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
-   only in the chat, rebuild the index, commit the state files.
-
-**Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
-`feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
-`feature_archive.json`. It refuses to touch a ledger that does not parse.
-
-A line that looks like a password or a key is named before any commit. Your code is never committed.
 
 ---
 

@@ -71,13 +71,9 @@ JSON
 printf '# Session handoff\n\n## Next action\n\nWire the renderer into the CLI.\n' > "$P/session-handoff.md"
 printf '# Rules\n\n<!--\n### GR-N — an example\n-->\n\n### GR-1 — one\n\n### GR-2 — two\n' > "$P/golden-rules.md"
 commit anchored
-printf '<!-- generated-at-commit: %s -->\n# PROJECT TOC\n\n## Directory map\n\n- `web/` — 1 file\n\n## Files\n\n- `a.txt` — x\n- `feature_list.json` — y\n\n## Decisions\n- `z` — no file\n' "$(git -C "$P" rev-parse HEAD)" > "$P/PROJECT-TOC.md"
-commit index
 start startup
 has   "the active feature, also outside ASCII" "pay: Payment — 结算"
-has   "the next action, and how old it is"     "Wire the renderer into the CLI. (session-handoff.md, 1 commit behind)"
-has   "the index, as one fact"                 "PROJECT-TOC.md, 2 files, up to date"
-hasnt "and not its content"                    "a.txt"
+has   "the next action, and how old it is"     "Wire the renderer into the CLI. (session-handoff.md, up to date)"
 has   "the number of golden rules"             "2, in golden-rules.md"
 hasnt "nothing about files in good order"      "State files:"
 hasnt "nothing about C/C++"                    "C/C++"
@@ -100,10 +96,9 @@ fits "in good order" "$NORMAL"
 echo "=== later in its life ==="
 echo y >> "$P/a.txt"; commit work
 start resume
-has   "resumed: the state of now"       "2 commits behind"
+has   "resumed: the state of now"       "1 commit behind"
 has   "resumed: which one counts"       "replaces the state given earlier"
 hasnt "resumed: the rules are still there, so not again" "done_criteria"
-has   "the index is behind"             "PROJECT-TOC.md, 2 files, 1 changed since"
 start fork;  hasnt "forked: no rules either" "done_criteria"
 start clear; all_rules "after /clear"
 start compact
@@ -114,11 +109,11 @@ has   "started in a subfolder: the state is found, and where it is" "Project roo
 has   "started in a subfolder: the feature"                         "pay: Payment"
 
 echo "=== what is not there is not mentioned ==="
-rm "$P/PROJECT-TOC.md" "$P/session-handoff.md" "$P/golden-rules.md"
+rm "$P/session-handoff.md" "$P/golden-rules.md"
 printf '{ "project": "shop", "features": [] }' > "$P/feature_list.json"
 start startup
 has   "no feature is active" "Active feature:  none"
-for field in "Next action:" "File index:" "Golden rules:"; do hasnt "no line without a fact" "$field"; done
+for field in "Next action:" "Golden rules:"; do hasnt "no line without a fact" "$field"; done
 cp "$PLUGIN_ROOT/templates/golden-rules.md.tpl" "$P/golden-rules.md"; cp "$PLUGIN_ROOT/templates/session-handoff.md.tpl" "$P/session-handoff.md"
 start startup
 hasnt "the example in our template is no rule" "Golden rules:"
@@ -144,8 +139,7 @@ printf '{ "project": "shop", "features": [ { "id": "f", "name": "%s", "descripti
 printf '## Next action\n\n%s\n' "$long" > "$P/session-handoff.md"
 printf '### GR-1 — %s\n' "$long" > "$P/golden-rules.md"
 head -c 40000 /dev/zero | tr '\0' ' ' >> "$P/feature_list.json"
-commit long; printf '<!-- generated-at-commit: %s -->\n## Files\n' "$(git -C "$P" rev-parse HEAD)" > "$P/PROJECT-TOC.md"
-seq 1 5000 | sed 's|.*|- `src/file&.js` — a file|' >> "$P/PROJECT-TOC.md"
+commit long
 start compact; all_rules "with everything too long"; fits "with everything too long" "$MOST"
 
 echo "=== a ledger that is broken ==="

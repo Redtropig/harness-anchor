@@ -3,7 +3,7 @@
 # Replaces the ritual's scattered mechanical steps (active feature, init.sh
 # run, archival dry-run, ledger validation, evidence for each criterion, files and
 # commands that AGENTS.md names and that are gone, whole-tree scan, secrets scan,
-# state hygiene, TOC structural hint) with a single deterministic block.
+# state hygiene) with a single deterministic block.
 # FACTS ONLY — the judgment half of
 # /session-end (handoff/progress composition, status flips, archival consent,
 # commits) stays with the calling agent.
@@ -173,9 +173,8 @@ fi
 echo ""
 
 # The whole repository except the plugin's own runtime files, wherever a project
-# in it keeps them: those are neither state nor source, and index-builder.mjs never
-# indexes them. Listing them made a project that does not ignore the directory
-# report uncommitted source every time.
+# in it keeps them: those are neither state nor source. Listing them made a project
+# that does not ignore the directory report uncommitted source every time.
 NOT_RUNTIME=(':(top)' ':(top,exclude,glob)**/.harness-anchor/**')
 
 # Paths are shown to a reader, so they are printed as they are, not escaped. git
@@ -256,33 +255,5 @@ if [ -f "$grf" ]; then
     fi
 else
     echo "- (no golden-rules.md)"
-fi
-echo ""
-
-# ---- 6. TOC structural changes since anchor (A/D + untracked, cap 20) ----
-echo "### TOC structural changes since anchor"
-toc="$TARGET/PROJECT-TOC.md"
-anchor=""
-if [ -f "$toc" ]; then
-    # Same extraction pattern as toc-freshness.sh (kept in sync by tests there).
-    anchor=$(grep -oE 'generated-at-commit:[[:space:]]*[A-Za-z0-9_]+' "$toc" 2>/dev/null | head -1 | awk '{print $NF}' || true)
-fi
-if [ -z "$anchor" ] || [ "$anchor" = "PLACEHOLDER_COMMIT_SHA" ] \
-   || ! git -C "$TARGET" cat-file -t "$anchor" >/dev/null 2>&1; then
-    echo "(no TOC anchor)"
-else
-    # Not the index itself: it is always committed after the commit it describes.
-    INDEXED=("${NOT_RUNTIME[@]}" ':(top,exclude,glob)**/PROJECT-TOC.md')
-    # A moved file shows as one gone and one new. Looking for renames would need old
-    # contents, which a partial clone lacks.
-    changes=$( { "${GIT[@]}" diff --name-status --no-renames "$anchor" HEAD -- "${INDEXED[@]}" 2>/dev/null | awk '$1 ~ /^(A|D)/'; \
-                 "${GIT[@]}" status --porcelain -- "${INDEXED[@]}" 2>/dev/null | awk '/^\?\? / { p = substr($0, 4); gsub(/^"|"$/, "", p); printf "A(untracked)\t%s\n", p }'; } || true)
-    if [ -z "$changes" ]; then
-        echo "(none)"
-    else
-        total=$(printf '%s\n' "$changes" | grep -c .)
-        printf '%s\n' "$changes" | head -20
-        [ "$total" -gt 20 ] && echo "(+$((total - 20)) more)"
-    fi
 fi
 exit 0

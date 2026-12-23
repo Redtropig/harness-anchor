@@ -21,12 +21,12 @@ test('the model is offered every command under its full name, except those for t
     assert.equal(run.requests[0].text.includes(`- harness-anchor:${name}: `), !userOnly(name), name);
   }
   // They write files into the project, so the model does not start them on its own.
-  assert.deepEqual(commands.filter(userOnly), ['anchor', 'cpp-init', 'index-project']);
+  assert.deepEqual(commands.filter(userOnly), ['anchor', 'cpp-init']);
 });
 
 test('a command for the user alone runs when it is typed', async (t) => {
-  const run = await session(t, { project: newProject(t), prompts: ['/harness-anchor:index-project'] });
-  assert.ok(run.requests[0].text.includes(heading('index-project')));
+  const run = await session(t, { project: newProject(t), prompts: ['/harness-anchor:cpp-init'] });
+  assert.ok(run.requests[0].text.includes(heading('cpp-init')));
 });
 
 test('a typed full name runs our command', async (t) => {

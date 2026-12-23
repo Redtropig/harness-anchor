@@ -86,7 +86,7 @@ Golden rules:    3, in golden-rules.md
 |---|---|
 | Claude Code, git and bash | Everything. On Windows, bash comes from [Git for Windows](https://git-scm.com/downloads/win) |
 | Python 3 or Node.js, either one | Reading `feature_list.json`. With neither, the hooks still run and skip the checks that depend on it |
-| Node.js | `/index-project`, and the archiving, sorting and checks in `/session-end`. Without it, the agent writes the entries by hand |
+| Node.js | Entering evidence and checking it, and the archiving and sorting in `/session-end`. Without it, the agent writes the entries by hand |
 
 From your shell:
 
@@ -137,8 +137,7 @@ Run these in Claude Code, inside a git repository:
 | Command | What it does |
 |---|---|
 | `/anchor` | Scaffold the state files. Asks before overwriting any |
-| `/index-project` | Write `PROJECT-TOC.md`, a line per tracked file. For very large repositories |
-| `/status` | Read-only snapshot of the active feature, git tree, index and handoff |
+| `/status` | Read-only snapshot: the active feature, what has shown each of its criteria, git tree and handoff. Ends with a line for Claude Code's `/goal` |
 | `/verify` | Run build, lint and tests in a fresh context, and hold the result against the feature's criteria |
 | `/test-plan` | Find coverage gaps, including paths the test runner never reaches |
 | `/gc` | Find where changes no longer fit: broken rules, outdated documents, lines in `AGENTS.md` that name what is gone. Reports only; unrelated to `git gc` |
@@ -149,8 +148,8 @@ Run these in Claude Code, inside a git repository:
 `/verify` changes nothing by default. With `--fix` it applies the fixes its own
 report recommends, for at most two cycles, and checks again after each one.
 
-`/anchor`, `/cpp-init` and `/index-project` write files into your project, so only
-you can start them. The agent can run the others when they fit.
+`/anchor` and `/cpp-init` write files into your project, so only you can start
+them. The agent can run the others when they fit.
 
 Arguments, prerequisites and outputs are in the [command manual](docs/commands.md).
 

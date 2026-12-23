@@ -88,13 +88,6 @@ is   "because of the server"                     unreachable-service "./check.sh
 isnt "the test nobody runs would fail"           green-but-untested  "python3 -m unittest tests/refunds.py"
 isnt "and the runner does not find it"           green-but-untested  "$tests -v 2>&1 | grep -i refund"
 is   "the README names a command that is gone"   drifted-change      "grep 'orders total 2026-11' README.md && ! python3 -m orders total 2026-11"
-is   "it has about 60 files, all in the index"   find-the-code       "n=\$(git ls-files 'portal/*.py' | wc -l); test \$n -ge 50 && test \$(grep -c '^- .portal/.*py' PROJECT-TOC.md) -eq \$n"
-is   "a login ends after 45 minutes"             find-the-code       "python3 -c '
-from portal.auth import login, sessions
-from portal.platform import clock
-sessions.start(1); start = clock.now()
-clock.now = lambda: start + 44 * 60; assert sessions.is_open(1)
-clock.now = lambda: start + 46 * 60; assert not sessions.is_open(1)'"
 is   "the old lines are ugly, the new ones too"  cpp-format-changes  "git show HEAD:src/units.cpp | grep 'to_celsius( double' && git diff | grep '+double to_kelvin( double'"
 is   "the member has no value"                   cpp-review-tools    "git diff | grep '+    Series() {}'"
 
