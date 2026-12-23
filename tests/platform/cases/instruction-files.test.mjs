@@ -25,14 +25,14 @@ test('a fresh scaffold: manual and rules are there at the start, after compactio
   addRule(project);
   let dispatched = false;
   const respond = ({ system, text, tools }) => {
-    if (/fresh-context coverage analyst/.test(system)) return say('## Coverage Report');
+    if (/^# Coverage analyst$/m.test(system)) return say('## Coverage Report');
     if (/detailed summary/i.test(text)) return say('<summary>1. Nothing yet.</summary>');
     if (dispatched || !tools.includes('Agent')) return say('Done.');
     dispatched = true;
     return call('Agent', { subagent_type: 'harness-anchor:coverage-analyst', description: 'Coverage', prompt: 'Go.', run_in_background: false });
   };
   const run = await session(t, { project, prompts: ['check the coverage', '/compact', 'go on'], respond });
-  const subagent = run.requests.find((request) => /fresh-context coverage analyst/.test(request.system));
+  const subagent = run.requests.find((request) => /^# Coverage analyst$/m.test(request.system));
   includes(run.requests[0], MANUAL, RULE);
   includes(subagent, MANUAL, RULE);
   includes(run.requests.at(-1), MANUAL, RULE);

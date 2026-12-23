@@ -3,83 +3,33 @@ name: test-coverage-design
 description: Use when deciding what to test, reviewing whether a feature is adequately covered before calling it done, or when tests pass but you're unsure they exercise the real risks. Derives coverage obligations from code + spec, finds gaps (including paths outside the test runner's scope), and designs a minimal, edge-case-first test set. Dispatches the coverage-analyst subagent. Generic (language-agnostic).
 ---
 
-# Test Coverage Design
+# What the tests miss
 
-A passing test suite proves only that *the tests you wrote* pass — not that they exercise what the
-feature actually requires or where the code is actually risky. This skill is the **post-implementation**
-discipline for closing that gap: derive what *must* be tested, check it against what the suite runs, and
-design the smallest test set that covers it.
+A green suite shows that its tests pass. It does not show that they ask what the feature promises, or that they go where the code is fragile. This is for the time after the code is written. Before it, test-driven development applies, for example with superpowers.
 
-## Altitude — where this sits vs. superpowers TDD
+Two kinds of gaps matter:
 
-| Phase | Owner | What |
-|---|---|---|
-| **Pre-implementation** (spec-driven, test-first) | superpowers `test-driven-development` | Red-green-refactor; write the failing test *before* the code. Deliberately **code-blind**. |
-| **Post-implementation** (code-aware) | **this skill + `coverage-analyst`** | Read the actual code for risk; confirm the spec's obligations are met **and actually run**. |
+1. **Nothing tests it.** The spec promises something, or the code does something risky, and no test goes there: nobody tried the checksum on more than a few bytes.
+2. **Something would test it, and never runs.** A test file whose name the runner does not match, a binary with `add_executable` and no `add_test`. The suite is green, and coverage tools do not notice.
 
-Do **not** reimplement TDD's process here. Use TDD first for the spec-driven cases; use this *after* the
-code exists for the cases TDD structurally can't see (its discipline forbids looking at the
-implementation). The design techniques in `coverage-reference.md` serve **both** phases.
+## How to find them
 
-## Two failure modes this prevents
+- **From the spec:** the description and `done_criteria` in `feature_list.json`, `AGENTS.md`, design documents. Include the empty, malformed and extreme input they imply.
+- **From the code:** go through the list of risky constructs in `coverage-reference.md`. These are the cases no spec mentions.
+- **For each one:** which test covers it, and does the runner run that test? Ask the runner (`ctest -N`, `pytest --collect-only`, `python3 -m unittest -v`) instead of trusting the folder.
 
-1. **Obligation gap** — a behaviour / edge case / risky construct the feature needs is never tested
-   (e.g. nothing checks `checksum()` on large input, so a fixed-width-accumulator overflow ships).
-2. **Run-scope gap** — a test or binary that *would* exercise the risk exists but the project's runner
-   never executes it (e.g. a binary built with `add_executable` but never `add_test`-registered, so
-   `/harness-anchor:sanitize` + `/harness-anchor:verify` silently skip it and report "clean").
+Then propose the fewest tests that close the gaps, the riskiest first.
 
-These are classic confident-wrong traps, and a line-coverage tool misses them: the line can run under a
-small input yet never at the magnitude / in the scope where the bug bites.
+## Tests that do not share the author's blind spot
 
-## Method (gray-box, post-implementation)
+Whoever wrote the code, or a model like it, will overlook the same case when writing the test. So prefer tests whose answer comes from a relation and not from a number somebody worked out:
 
-1. **Black-box obligations from the spec** — `feature_list.json` description + `done_criteria`,
-   `AGENTS.md`, any `docs/superpowers/specs|plans/*`. List behaviours incl. malformed / empty /
-   boundary inputs the spec implies.
-2. **White-box / risk obligations from the code** — scan the implementation against the risk-construct
-   checklist in `coverage-reference.md`. These are the ones the spec never names but the code reveals.
-3. **Check both against the suite AND the run scope** — for each obligation, is there a test the runner
-   *actually executes* that exercises it? An unexercised obligation, or one exercised only by a binary
-   outside the runner's scope, is a gap.
-4. **Design the minimal closing set** — equivalence-partitioning + boundary-value + pairwise for fewest
-   cases, widest coverage (see `coverage-reference.md`).
+- compute it a second way and compare, for example in a wider type
+- compare with a slow and obviously correct version
+- check a property: what was written can be read back, sorting twice changes nothing
 
-## Reliability — because code AND tests are both LLM-generated
+If you cannot tell what the right answer is, ask the user. A guessed expectation turns the mistake into the standard.
 
-A different agent writing the tests decorrelates *context* bias, not *shared model priors*: the model
-that wrote `int h` may also not think to test for overflow. So prefer defenses that don't depend on the
-model's judgement:
+## In a fresh context
 
-- **Oracle-independent tests first** — metamorphic ("compute it a second, wider / independent way and
-  compare"), differential (vs. a trivially-correct reference), property / invariant. Their correctness
-  comes from the *relation*, so they catch the bug **even if the test author shares the blind spot** —
-  the reliable way to test oracle-free code like a checksum.
-- **Scan the risk checklist** — externalises known traps so you don't rely on recalling them.
-- **Escalate, never fabricate** — if a requirement is ambiguous or you can't derive an oracle, ask the
-  user. A guessed "expected value" just re-encodes the blind spot.
-
-## Dispatch the analyst (fresh context)
-
-For anything past a glance — risk constructs, large-data / numeric paths, "is this really covered before
-I mark it done" — dispatch the **`harness-anchor:coverage-analyst`** subagent (fresh context = it didn't write the
-code, so it reads adversarially). Run **`/harness-anchor:test-plan`**, or dispatch it directly with the
-Agent tool. It returns obligations + run-scope gaps + a minimal oracle-independent-first test set, persisted to
-`.harness-anchor/coverage-<ts>.md`. It is **read-only** — it recommends; you write the tests, then
-`/harness-anchor:verify` + (for C/C++) `/harness-anchor:sanitize`.
-
-## The gate
-
-**A green suite that skips the risk path is a false pass.** Before flipping `feature_list.json` to
-`pass`, the spec / code obligations must be exercised by tests the run actually executes — record the
-`coverage-<ts>.md` report as evidence. See `anti-hallucination-gates` (the "Coverage obligations"
-criterion).
-
-## Related
-
-- `anti-hallucination-gates` — the Default-FAIL evidence gate this feeds
-- superpowers `test-driven-development` — the pre-implementation, spec-driven counterpart
-- `/harness-anchor:verify` + `verification-runner` — runs the registered suite (this finds what's *missing* from it)
-- `cpp-sanitizers` — for C/C++, the run-scope caveat + `ub-failure-patterns.md` (the C/C++ risk arm)
-- `docs-lookup` — for unfamiliar test frameworks / coverage tools (don't guess)
-- `coverage-reference.md` (sibling) — design-technique catalog + risk-construct checklist
+For more than a small change, run `/harness-anchor:test-plan`. It has the subagent `harness-anchor:coverage-analyst` read the code without knowing how it came about, and writes the result to `.harness-anchor/coverage-<time>.md`. It changes nothing. You write the tests, and `/harness-anchor:verify` runs them. A gap that stays open belongs in the feature's notes, and the feature is not `pass` as long as it concerns one of its criteria.

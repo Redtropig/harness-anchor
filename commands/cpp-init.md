@@ -5,90 +5,34 @@ allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 
 # /harness-anchor:cpp-init
 
-Add the C/C++ config layer to a project already anchored via `/harness-anchor:anchor`.
-The mechanical work is `scripts/scaffold.sh --cpp` — same conflict protocol
-as `/harness-anchor:anchor`, C/C++ template map (init.sh per build system, `.clang-format`,
-`.clang-tidy`, `scripts/lint.sh`, and `scripts/sanitizer-build.sh` on CMake).
+Add the C/C++ files to a project that has been set up with `/harness-anchor:anchor`: `.clang-format`, `.clang-tidy`, `scripts/lint.sh`, an `init.sh` for CMake or Meson, and for CMake `scripts/sanitizer-build.sh`.
 
-## Steps
-
-1. **Resolve the toolchain before scaffolding config for it:**
+1. Find the tools:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" clang-format clang-tidy
    ```
 
-   Record each `FOUND` line's **`<how>` column as well as its path** — step 5
-   branches on `<how>`, so the path alone is not enough. The point is that a
-   later session never has to rediscover (and mis-conclude) the tool; whether
-   that is best served by a bare name or a recorded path depends on `<how>`.
-   A `NOT_FOUND` tool is still worth scaffolding config for (the config is
-   version-controlled; the tool may arrive later) — but say so as
-   **"searched PATH + \<listed locations\>, not found (as of \<YYYY-MM-DD\>)"**, never
-   "not installed" / "on this machine". The date is not decoration: this line lands in
-   a git-tracked file that every later session reads, and a tool installed next week
-   will not come back to correct it.
+   A `FOUND` line has the path and, in the last column, how it was found. The files are worth adding even if a tool is missing, since they belong to the project and the tool to the machine. Say then where was searched: "searched PATH and …, not found (as of 2026-12-23)".
 
-2. **Run the C/C++ scaffold:**
+2. Write the files:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --cpp
    ```
 
-   Refusals (surface the message, suggest the fix, stop):
-   - exit 4 — not anchored: run `/harness-anchor:anchor` first.
-   - exit 3 — not a C/C++ project: this command does not apply.
-   - exit 1 — the targets under `failed (not written):` could not be written:
-     relay that line and the errors printed with it.
+   The report reads like that of `/harness-anchor:anchor`, and conflicts are settled in the same way, with `--cpp` in each call. An existing `init.sh` or `.clang-tidy` holds somebody's decisions, so ask. Exit 4 means that the project has no state files yet, exit 3 that it is no C/C++ project; pass that on and stop.
 
-3. **Resolve conflicts** exactly as in `/harness-anchor:anchor` step 3 — AskUserQuestion
-   `[Overwrite / Skip / Show diff]` per conflict, `--render <file>` (with
-   `--cpp`) for the diff, then one
-   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --cpp --overwrite <f1,f2>`
-   call for the approved set. A user-customized `init.sh`, `.clang-format`,
-   or `.clang-tidy` encodes work/taste — that is exactly why they land in
-   conflicts instead of being replaced.
+3. Print the "Next:" part of the report, and any `note:`.
 
-4. **Print the script's next-steps block verbatim.** If the report carries a
-   `note:` line (make/bazel/unknown build system — no canned init.sh), relay
-   it and point at the `cpp-build-systems` skill.
-
-5. **Record the resolved tools in the generated files — portably.**
-   `scripts/lint.sh` and `AGENTS.md` are git-tracked and shared, so a bare
-   absolute path from step 1 breaks the next machine and CI. Branch on step 1's
-   `<how>` column:
-
-   - **`how=path`** — leave the bare tool name as-is. It is already portable;
-     substituting `/usr/bin/clang-tidy` would replace something that works
-     everywhere with something that works only here, and then commit it.
-   - **any other `how`** (`vs-llvm`, `vs-cmake`, `brew`, `llvm-dir`, `versioned`)
-     — PATH cannot see the tool on this machine, which is precisely what the
-     absolute path is for. Write a PATH-first lookup with the resolved path as
-     the fallback, so this machine and a PATH-having one both work:
+4. Make the lint command work here and elsewhere. `scripts/lint.sh` and `AGENTS.md` are shared, so a path from this machine must not be the only way.
+   - Found on PATH (`path`): leave the plain name.
+   - Found anywhere else: in `scripts/lint.sh`, look on PATH first and fall back to the path you found, and use the variable in the `exec` line at the end, or it changes nothing:
 
      ```bash
-     CLANG_TIDY="${CLANG_TIDY:-$(command -v clang-tidy || echo '<resolved path from step 1>')}"
+     CLANG_TIDY="${CLANG_TIDY:-$(command -v clang-tidy || echo '<path found in step 1>')}"
+     ...
+     exec "$CLANG_TIDY" -p "$CC_DIR" ...
      ```
 
-     **Adding that line is only half the edit.** `scripts/lint.sh` ends in a bare
-     `exec clang-tidy -p "$CC_DIR" …`; you must also change that invocation to
-     `exec "$CLANG_TIDY" -p "$CC_DIR" …`. A `CLANG_TIDY=` assignment nothing
-     reads leaves a file that *looks* fixed and still fails on the very machine
-     that needed the fix — check the `exec` line before you call this done.
-
-   `scripts/lint.sh` drives clang-tidy only, so a resolved `clang-format` has no
-   landing site there — record it in `AGENTS.md`'s `# Lint:` line instead (same
-   `<how>` branching), or omit it if it was `NOT_FOUND`.
-
-   Fill `AGENTS.md`'s `# Lint:` line with the command a reader should actually
-   run. If every tool was `NOT_FOUND`, write `# Lint: none resolved — searched
-   PATH + platform install locations, not found (as of <YYYY-MM-DD>); re-run
-   /harness-anchor:cpp-init after installing.` — never
-   "not installed" / "on this machine" (e.g. not "none configured — not on this machine").
-
-## Related
-
-- `cpp-build-systems` / `cpp-static-analysis` / `cpp-formatting` skills —
-  what each dropped config controls.
-- `/harness-anchor:anchor` — the generic scaffold this layers on top of.
-- `/harness-anchor:sanitize` — uses `scripts/sanitizer-build.sh` dropped here.
+   Put the lint command into `AGENTS.md`. If nothing was found, write what was searched and when, as in step 1, and not that there is no linter.

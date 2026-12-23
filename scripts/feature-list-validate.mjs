@@ -160,8 +160,7 @@ for (const f of features) {
     if (!f || f.status !== 'pass') continue;
     const evidence = f.evidence ?? {};
     const artifacts = Array.isArray(evidence.artifacts) ? evidence.artifacts.filter(a => typeof a === 'string' && a.trim()) : [];
-    // Where nothing can be run, such as for a document, a note stands in for the files
-    // (skills/anti-hallucination-gates/evidence-checklist.md).
+    // Where nothing can be run, such as for a document, a note stands in for the files.
     const notes = typeof evidence.notes === 'string' && evidence.notes.trim() !== '';
     if (artifacts.length === 0 && !notes) { bare.push(`'${f.id}'`); continue; }
     for (const artifact of artifacts) {
