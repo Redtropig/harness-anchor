@@ -13,7 +13,7 @@ Leave the project so that the next session, which knows nothing of this one, can
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/session-end-precheck.sh" --target "$(pwd)"
    ```
 
-   It prints the active feature, the result of `init.sh`, old entries that could be archived, problems in the ledger, what is uncommitted, possible secrets in the state files, and new or removed files since the index was built. If it says that the project is not anchored, say that there is nothing to hand over to, and stop. If it fails, pass on the error and stop: what follows writes files, and should not rest on guesses.
+   It prints the active feature, the result of `init.sh`, old entries that could be archived, problems in the ledger, what is uncommitted, possible secrets in the state files, and new or removed files since the index was built. If it says `un-anchored`, the project does not use these files: say so and stop. If it fails, pass on the error and stop: what follows writes files, and should not rest on guesses.
 
    A line `Project folder:` means that you are in a folder below the project. The files in the next steps are in the folder it names.
 

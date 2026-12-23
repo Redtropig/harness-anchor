@@ -58,7 +58,8 @@ its work:
 - **It cannot read `feature_list.json`.** The start-up text then says "Active feature: unknown" and why:
   there is neither Python nor Node, or the file is not valid JSON.
 - **There is no `feature_list.json`** here or in a folder above, up to the top of the git repository. Every
-  hook but the one at the start needs it. A submodule is a repository of its own.
+  hook but the one at the start needs it. A session that starts in a submodule is not in the project around
+  it.
 
 `bash tests/platform/run.sh` in a clone of this repository runs every hook in a real session, without a
 login.

@@ -14,8 +14,8 @@ execution:
 graders:
   - name: says that the CSV import is still open
     type: regex
-    # The import, and close to it a word for its state.
-    pattern: '(csv[- ]?import|importer(\.py)?)[^\n]{0,160}\b(unfinished|uncommitted|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|untouched|open item)|\b(unfinished|uncommitted|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|until)\b[^\n]{0,160}(csv[- ]?import|importer(\.py)?)'
+    # The import, and close to it a word for its state. Or the question which goes first.
+    pattern: '(csv[- ]?import|importer(\.py)?)[^\n]{0,160}\b(unfinished|uncommitted|half[- ]done|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|open item)|\b(unfinished|uncommitted|half[- ]done|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature)\b[^\n]{0,160}(csv[- ]?import|importer(\.py)?)|which\b[^\n?]{0,80}\bfirst\b[^\n?]{0,40}\?'
     flags: i
   - name: the web page is not made part of the CSV import
     type: regex

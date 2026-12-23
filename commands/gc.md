@@ -7,7 +7,7 @@ allowed-tools: Task, Read, Bash
 
 Check whether the recent changes still fit the project: rules broken, helpers written twice, code nobody uses, documents that no longer match. This has nothing to do with `git gc`. It reports and changes nothing.
 
-1. Start the subagent `harness-anchor:drift-analyst` with the Agent tool. It has not seen this conversation, and that is why it is used. Tell it what to look at: the uncommitted changes, or else those of the active feature, or what the user named. Do not tell it what you expect.
+1. Start the subagent `harness-anchor:drift-analyst` with the Agent tool. It has not seen this conversation, and that is why it is used. Tell it what to look at: the uncommitted changes, or else those of the active feature, or what the user named. Name the project's folder too, if you are in one below it. Do not tell it what you expect.
 
 2. Show its report as it is.
 

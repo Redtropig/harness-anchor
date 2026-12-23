@@ -19,8 +19,8 @@ To pick up the work, read the handoff and the top of `feature_list.json`, where 
 
 One feature is `in-progress` at a time, unless AGENTS.md says that this project works on several.
 
-- **The user asks for something else.** Say what is open and in what state before you start, and keep the two apart: the unfinished changes of the active feature do not end up in the same commit. A small fix needs no entry and does not change the active feature. Anything larger becomes a feature: `planned` if it can wait. If it goes first, the active one goes back to `planned`, or to `blocked` with a `blockedReason`.
-- **You find more work yourself.** Add it as `planned` and tell the user. Do not start it.
+- **The user asks for something else.** Say what is open and in what state before you start, and keep the two apart: the unfinished changes of the active feature do not end up in the same commit. A small fix needs no feature of its own and does not change the active one. Anything larger becomes a feature: `planned` if it can wait. If it goes first, the active one goes back to `planned`, or to `blocked` with a `blockedReason`.
+- **You find more work yourself.** Tell the user, and do not start it. What is more than a small fix becomes a `planned` feature.
 
 ## Adding a feature
 
@@ -51,7 +51,7 @@ A feature becomes `pass` when each of its criteria has evidence. The `anti-hallu
 
 ## The other two files
 
-Bring both up to date once per piece of work, when it is done or has to stop. Before that there is nothing to say, and until the end of the session a compaction may come first.
+Bring both up to date once per piece of work, when it is done or has to stop. Earlier there is nothing to say yet. If you wait for the end of the session, a compaction may come first.
 
 - **progress.md** gets one short entry: a heading `## <date and time> — <feature>`, and `###` for headings inside it, because every `##` counts as an entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
 - **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, the state of build and tests with the time, open questions, and what not to touch. 300 words are enough.
