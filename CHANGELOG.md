@@ -4,6 +4,78 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+Evidence is tied to the code. Until now it was a list of files and a commit, written by the
+model that wanted the feature done, for the feature as a whole. A log could be missing, a
+commit invented, and a test run older than the last change, and nobody would have noticed
+before `/session-end`. Now the script that runs a check enters what has happened, for the
+criteria it shows, with a fingerprint of the code it was made with.
+
+**Updating.** State files from earlier versions go on working, and evidence written by hand
+stays valid. The new parts need Node, like the archiving before them. Three things to know:
+
+- After an edit, clang-tidy is no longer run by this plugin. Anthropic's plugin does that
+  better: `/plugin install clangd-lsp@claude-plugins-official`.
+- If you have a `PROJECT-TOC.md`, delete it, and take it out of `init.sh` and `AGENTS.md`. Nothing
+  brings it up to date any more.
+- `scripts/evidence.mjs` runs the command it is given. If you tell Claude Code not to ask for
+  that script any more, you allow every command that goes through it.
+
+### Added
+
+- **`scripts/evidence.mjs`.** `run --criterion 1 -- npm test` runs a check, saves its output,
+  and enters the command, exit code, time, commit and fingerprint for the first criterion of
+  the active feature. `note` does the same for what somebody has seen, and `add` for checks a
+  reviewer has run. `pass` marks the feature if every criterion has evidence made with the
+  code as it is now, and otherwise says what is missing. The
+  [command manual](docs/commands.md#evidence) has the details.
+- **The agent hears at once if a feature is marked `pass` without that:** which criterion has
+  no evidence, or what has changed since it was checked. The hook looks at what the edit has
+  done to `feature_list.json` and not at what was wrong before. It also says so if the file
+  does not parse any more, has a status that does not exist, or if a criterion was changed
+  after it had been checked.
+- **`scope_paths`,** optional, for a feature that lives in one place. An edit elsewhere is
+  pointed out, once per session and file. `/status` and `/session-end` say if the files there
+  are no longer the ones that were checked.
+- **A line for `/goal`** at the end of `/status`: Claude Code then works until a second model
+  finds that the feature has passed.
+- **`scripts/instructions-check.mjs`** finds files, npm scripts, make targets and imports that
+  `AGENTS.md` or `CLAUDE.md` names and that are not there, and the commit that removed them.
+  `/gc` and `/session-end` use it.
+- **Rules have a date and a model.** `/gc` names the ones that are older than half a year,
+  because a newer model may do without them.
+- An eval with a feature that can be finished, `finish-a-feature`.
+
+### Changed
+
+- **A feature passes with the code as it is, committed or not.** The first of the five rules
+  asked for the commit of the evidence. An agent that commits only when asked then did the
+  work, checked it, and left the feature open.
+- **`/verify`** enters the checks of its report into the ledger if you agree, each for the
+  criteria it shows. Its subagent writes them only into its logs.
+- **The handoff keeps apart what was checked and what is only said.** The next session cannot
+  ask, and takes both for true.
+- `/status` and `/session-end` show what there is for each criterion of the active feature.
+- `/verify` and the `feature-state-keeper` skill recommend `/test-plan` where a mistake would
+  be expensive.
+- `tests/run.sh` runs the unit tests and hook contracts several at a time. On Windows, CI takes
+  half as long.
+
+### Removed
+
+- **`/index-project`,** with the file index it wrote. In v0.19.0 it was left in doubt. Tried
+  again in a project of 630 files, the smallest current model found a piece of code no sooner
+  with the index than without: 18.2 steps against 16.5, four runs each, all right, at the
+  same cost.
+- **clang-tidy after each edit.** The hook ran it on the whole file every time, gave up after 5
+  seconds, and left out what did not compile. `clangd-lsp` passes on what clangd finds new,
+  compiler errors included.
+
+### Fixed
+
+- **A log that is not in this checkout** made an old feature look doubtful. Sessions went
+  looking for it, although git ignores the folder with the logs. The ledger now has the
+  command, its result and the commit.
+
 ## [0.19.0] - 2026-12-23
 
 A release that mostly takes away. Every request of a session carried 13,475 characters from
