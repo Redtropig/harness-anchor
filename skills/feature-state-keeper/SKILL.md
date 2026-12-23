@@ -47,17 +47,17 @@ One feature is `in-progress` at a time, unless AGENTS.md says that this project 
 
 ## Finishing one
 
-A feature becomes `pass` when each of its criteria has evidence, made with the code as it is now. The `anti-hallucination-gates` skill says what counts. This enters it and marks the feature:
+A feature becomes `pass` when each of its criteria has evidence, made with the code as it is now. So enter it last: the next change outdates it. The `anti-hallucination-gates` skill says what counts. This enters it and marks the feature:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1 -- npm test
-node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" note --criterion 2 "opened it in Preview and Acrobat: 3 pages"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1,2 -- npm test
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" note --criterion 3 "opened it in Preview and Acrobat: 3 pages"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
 ```
 
 If one criterion has no evidence, the feature stays `in-progress`, and you say which one and what would settle it.
 
-If one criterion waits for somebody else, such as a comparison that only the user can make, the feature is `blocked`, with the reason, and the next one can start.
+If one criterion waits for somebody else, such as a comparison that only the user can make, the feature is `blocked`, with the reason, and the next one can start. Its evidence can wait as well.
 
 Most features that are called done and are not have a green suite that never asks for what was promised. Where a mistake would be expensive, tell the user that `/harness-anchor:test-plan` looks for that.
 

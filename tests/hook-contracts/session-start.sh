@@ -81,7 +81,7 @@ hasnt "nothing about a compaction"             "ompacted"
 version=$(sed -nE 's/.*"version": "([0-9.]+)".*/\1/p' "$PLUGIN_ROOT/.claude-plugin/plugin.json")
 has   "the version, to be able to ask for it"  "harness-anchor v$version"
 all_rules "at the start"
-has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1 -- "
+has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1,2 -- "
 # The same PATH without the folders that have Node, and with links to what else is in them.
 mkdir "$T/tools"; nodeless="$T/tools"; IFS=: read -ra folders <<< "$PATH"
 for d in "${folders[@]}"; do [ -e "$d/node" ] || [ -e "$d/node.exe" ] || nodeless="$nodeless:$d"; done

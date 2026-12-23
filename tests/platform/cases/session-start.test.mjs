@@ -73,7 +73,7 @@ test('after a compaction the state and the rules are there, once', async (t) => 
 });
 
 test('the commands of the first rule run as the model is given them', async (t) => {
-  const command = ({ text }) => text.match(/`(node "[^"]+") run --criterion 1 -- <command>`/)?.[1];
+  const command = ({ text }) => text.match(/`(node "[^"]+") run --criterion 1,2 -- <command>`/)?.[1];
   const respond = plays(
     (request) => call('Bash', { command: `${command(request)} run --criterion 1 -- echo paid`, description: 'Check it' }),
     (request) => call('Bash', { command: `${command(request)} pass`, description: 'Mark it' }),

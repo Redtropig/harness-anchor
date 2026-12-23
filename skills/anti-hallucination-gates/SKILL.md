@@ -44,10 +44,10 @@ This is about things one can look for. "That approach will not work" is a judgem
 
 ## In feature_list.json
 
-Evidence belongs to a criterion, by its number in `done_criteria`. The script enters it, and marks the feature:
+Evidence belongs to a criterion, by its number in `done_criteria`. The script enters it, and marks the feature. Do this last, when the feature is finished, because the next change outdates it:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1 --criterion 2 -- npm test
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1,2 -- npm test
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" note --criterion 3 "opened docs/export.md in the browser: both tables are there"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
 ```
