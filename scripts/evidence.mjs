@@ -39,8 +39,8 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
-    appendFileSync, closeSync, constants as mode, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmdirSync, rmSync,
-    statSync, writeFileSync, writeSync,
+    appendFileSync, closeSync, constants as mode, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, open, openSync, readFileSync,
+    rmdirSync, rmSync, statSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -168,31 +168,45 @@ function shellFor(command) {
 }
 
 /**
+ * A pipe in `folder`, or null where there is none to be had. What Node itself gives a program
+ * is a socket, and on Linux a script that writes to /dev/stderr fails if that is a socket.
+ */
+async function makePipe(folder) {
+    const path = join(folder, 'pipe');
+    if (process.platform === 'win32' || spawnSync('mkfifo', [path]).status !== 0) return null;
+    // Each end waits for the other to be opened, so one of them is opened in the background.
+    const reading = new Promise((done, fail) => { open(path, 'r', (error, end) => (error ? fail(error) : done(end))); });
+    const into = openSync(path, 'w');
+    return { path, into, out: createReadStream(null, { fd: await reading }) };
+}
+
+/**
  * Runs `command`, shows what it prints as it comes in, and writes it to `path`. That is not in
  * the project, or a search through the project would find what it has just found.
  * → its exit code, and whether somebody has stopped it.
  */
 async function execute(command, path) {
     const file = openSync(path, 'w');
+    const pipe = await makePipe(dirname(path));
     const [program, args, options] = shellFor(command);
-    const child = spawn(program, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stopped = false, last = 10;
+    const child = spawn(program, args, { ...options, stdio: ['ignore', pipe?.into ?? 'pipe', pipe?.into ?? 'pipe'] });
+    if (pipe) closeSync(pipe.into);
+    let stopped = false, over = false, last = 10;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopped = true; child.kill(signal); });
     process.stdout.on('error', () => {});   // whoever reads this may have seen enough
-    const take = (chunk) => { writeSync(file, chunk); process.stdout.write(chunk); last = chunk.at(-1); };
-    child.stdout.on('data', take);
-    child.stderr.on('data', take);
+    const take = (chunk) => { if (!over) { writeSync(file, chunk); process.stdout.write(chunk); last = chunk.at(-1); } };
+    const streams = pipe ? [pipe.out] : [child.stdout, child.stderr];
+    const ended = Promise.all(streams.map((stream) => new Promise((done) => { stream.on('data', take).on('close', done); })));
     const exit = await new Promise((done) => {
-        let timer = null;
-        const ended = (code, signal) => { clearTimeout(timer); done(code ?? 128 + (constants.signals[signal] ?? 0)); };
         child.on('error', (error) => { take(Buffer.from(`${error.message}\n`)); done(127); });
-        child.on('close', ended);
-        // A server that the command has left running keeps the pipe open. It is not waited for.
-        child.on('exit', (...how) => { timer = setTimeout(ended, 1000, ...how); });
+        child.on('exit', (code, signal) => done(code ?? 128 + (constants.signals[signal] ?? 0)));
     });
-    child.stdout.destroy();
-    child.stderr.destroy();
+    // A server that the command has left running keeps the pipe open. It is not waited for.
+    const late = await Promise.race([ended, new Promise((done) => { setTimeout(done, 1000, 'late').unref(); })]) === 'late';
     if (last !== 10) take(Buffer.from('\n'));
+    over = true;
+    for (const stream of streams) stream.destroy();
+    if (late && pipe) { const end = openSync(pipe.path, 'w'); writeSync(end, '\n'); closeSync(end); }   // or the last read would go on for as long
     closeSync(file);
     return { exit, stopped };
 }
