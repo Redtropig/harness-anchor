@@ -57,6 +57,21 @@ o3=$(mkev auto | bash "$HOOK" 2>/dev/null || true)
 assert_contains "min stale" "$o3"
 
 echo ""
+echo "=== dirty counts the user's files, not the plugin's own ==="
+# The marker this hook just wrote is untracked here, as in any project that does
+# not ignore .harness-anchor/. It must not read as work the user left uncommitted.
+mkdir -p svc other/.harness-anchor; cp feature_list.json svc/; echo x > app.py
+git add feature_list.json session-handoff.md tr.jsonl app.py svc; git commit -qm init
+mkev auto | bash "$HOOK" >/dev/null 2>&1 || true
+grep -q '^dirty=0$' "$META" && ok "clean tree -> dirty=0" || bad "clean tree counted as $(grep '^dirty=' "$META")"
+# In a repo with several projects, an edit outside this one is still the user's
+# work, and another project's runtime files still are not.
+echo y >> app.py; echo 1 > other/.harness-anchor/pulse-s2.tsv
+printf '{"session_id":"s-pc","transcript_path":"","cwd":"%s/svc","trigger":"auto"}' "$TMPDIR" | bash "$HOOK" >/dev/null 2>&1 || true
+SUBMETA="$TMPDIR/svc/.harness-anchor/last-compact.meta"
+grep -q '^dirty=1$' "$SUBMETA" && ok "subdirectory project, one edit elsewhere -> dirty=1" || bad "subdirectory project counted $(grep '^dirty=' "$SUBMETA")"
+
+echo ""
 echo "=== unanchored cwd -> silent, no meta ==="
 UN=$(mktemp -d)
 o4=$(printf '{"session_id":"s-un","transcript_path":"","cwd":"%s","trigger":"auto"}' "$UN" | bash "$HOOK" 2>/dev/null || true)
