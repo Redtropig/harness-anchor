@@ -3,7 +3,7 @@ description: Show current project status — active feature, feature counts, git
 allowed-tools: Bash, Read
 ---
 
-# /status
+# /harness-anchor:status
 
 Read-only project status overview. The report body is produced by a script —
 `scripts/status-report.sh` is the **single source of truth** for its sections
@@ -22,24 +22,24 @@ Git working tree / TOC freshness / Session handoff head / Harness health).
    sections are the contract (tests pin them).
 
 3. **Append at most ONE suggestion line** when the report warrants it:
-   - `Project not anchored…` → suggest `/anchor`
-   - a state-budget entry carries `OVER` → point at `/session-end` (archival)
-   - TOC freshness is `absent` or `stale` → mention `/index-project`
+   - `Project not anchored…` → suggest `/harness-anchor:anchor`
+   - a state-budget entry carries `OVER` → point at `/harness-anchor:session-end` (archival)
+   - TOC freshness is `absent` or `stale` → mention `/harness-anchor:index-project`
 
    One line, only when applicable — the report already carries its facts.
 
 ## If the script fails
 
-Report the script's error output verbatim first. Because /status is read-only,
+Report the script's error output verbatim first. Because /harness-anchor:status is read-only,
 you MAY then degrade to a minimal manual snapshot (head of `feature_list.json`,
 `git status --porcelain`) — say explicitly that this is the degraded path.
 This is the only thin-wrapper command with a manual fallback; the others
-(/anchor, /cpp-init, /session-end) write state and must not be hand-replayed.
+(anchor, cpp-init, session-end) write state and must not be hand-replayed.
 
-## Boundary with /session-end
+## Boundary with /harness-anchor:session-end
 
-- `/status` is **read-only**. It never writes `feature_list.json`,
+- `/harness-anchor:status` is **read-only**. It never writes `feature_list.json`,
   `progress.md`, or `session-handoff.md`.
-- `/session-end` **writes** handoff + progress + offers commit. Use it at the
+- `/harness-anchor:session-end` **writes** handoff + progress + offers commit. Use it at the
   end of a session.
-- Use `/status` anytime you want a quick "where am I?" snapshot.
+- Use `/harness-anchor:status` anytime you want a quick "where am I?" snapshot.

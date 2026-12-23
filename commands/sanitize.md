@@ -3,14 +3,14 @@ description: Build a C/C++ project under runtime sanitizers (ASan+UBSan by defau
 allowed-tools: Read, Write, Bash, AskUserQuestion
 ---
 
-# /sanitize
+# /harness-anchor:sanitize
 
 Build the project under runtime sanitizers, run its tests, and report findings in a
 fixed structure — so the result is parseable and honest about what was actually run.
 
 **Why a command, not a hook:** a sanitizer build+test cycle takes minutes, far beyond
 the ≤5s warn-only hook budget (CLAUDE.md invariants #4 and #7). PostToolUse may *suggest*
-`/sanitize` after a C/C++ source change, but it must never run sanitizers inline.
+`/harness-anchor:sanitize` after a C/C++ source change, but it must never run sanitizers inline.
 
 ## Steps
 
@@ -20,15 +20,15 @@ the ≤5s warn-only hook budget (CLAUDE.md invariants #4 and #7). PostToolUse ma
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh
    ```
 
-   Parse the JSON. If `is_cpp_project` is `false`, refuse — `/sanitize` is C/C++ only.
+   Parse the JSON. If `is_cpp_project` is `false`, refuse — `/harness-anchor:sanitize` is C/C++ only.
    Record `build_system` (cmake / meson / make / bazel).
 
 2. **Locate (or materialize) the sanitizer build script:**
-   - If `scripts/sanitizer-build.sh` already exists (dropped by `/cpp-init`), use it.
+   - If `scripts/sanitizer-build.sh` already exists (dropped by `/harness-anchor:cpp-init`), use it.
    - Else if `build_system == cmake`, AskUserQuestion to materialize it from
      `${CLAUDE_PLUGIN_ROOT}/templates/cpp/sanitizer-build.sh.tpl` → `scripts/sanitizer-build.sh`,
      then `chmod +x`. **Never overwrite a non-empty existing file without asking** (same
-     overwrite policy as `/anchor` and `/cpp-init`).
+     overwrite policy as `/harness-anchor:anchor` and `/harness-anchor:cpp-init`).
    - Else (meson / make / bazel): there is no canned script — use the build-system recipe
      from the `cpp-sanitizers` skill, or ask the user for the exact command.
 
@@ -104,5 +104,5 @@ the ≤5s warn-only hook budget (CLAUDE.md invariants #4 and #7). PostToolUse ma
 
 - `cpp-sanitizers` skill — what each sanitizer catches, how to read output, suppressions.
 - `templates/cpp/sanitizer-build.sh.tpl` — the ASan+UBSan CMake script this reuses.
-- `/verify` — the general build/type-check/test/lint gate; `/sanitize` is the runtime-instrumented deepening.
+- `/harness-anchor:verify` — the general build/type-check/test/lint gate; `/harness-anchor:sanitize` is the runtime-instrumented deepening.
 - `agents/verification-runner.md` — the report shape this mirrors.

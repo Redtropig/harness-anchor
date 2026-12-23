@@ -60,4 +60,4 @@ For C/C++, the runtime-UB arm of this checklist is `cpp-sanitizers/ub-failure-pa
 overflow, misaligned access, null deref, shift / float-cast overflow, …). Treat it as the C/C++
 extension of the table above. Remember the **run-scope caveat**: a sanitizer build only catches UB on
 paths its tests actually execute — a binary built but not `add_test`-registered is silently skipped.
-Cross-check with `/test-plan` before trusting an "ASan+UBSan clean."
+Cross-check with `/harness-anchor:test-plan` before trusting an "ASan+UBSan clean."

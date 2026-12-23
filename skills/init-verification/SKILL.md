@@ -19,7 +19,7 @@ Before writing any code, **prove the environment is healthy**. Anthropic's Nov 2
 ## Procedure
 
 1. **Locate `init.sh`** in project root.
-   - Missing → tell the user to run `/anchor` to scaffold one. Do not proceed.
+   - Missing → tell the user to run `/harness-anchor:anchor` to scaffold one. Do not proceed.
 
 2. **Run it.**
 
@@ -40,7 +40,7 @@ Before writing any code, **prove the environment is healthy**. Anthropic's Nov 2
 4. **On failure**: list the specific missing files/tools, propose fixes one at a time:
 
    - Missing tool (e.g. `cmake not found`) → suggest install command appropriate to platform (`brew install cmake` on macOS)
-   - Missing state file (e.g. `feature_list.json missing`) → suggest `/anchor`
+   - Missing state file (e.g. `feature_list.json missing`) → suggest `/harness-anchor:anchor`
    - Missing build artifact (e.g. `compile_commands.json missing`) → suggest correct configure command
 
 5. **After fix**: re-run `init.sh`. Repeat until exit 0. Then continue work.
@@ -92,7 +92,7 @@ The user edits init.sh to add project-specific checks:
 - Dependency presence (`node --version`, `python --version`)
 - Service availability (db ping, external API reachability) — only if needed at agent-start
 
-Keep `init.sh` **fast** — under 30 seconds. Heavyweight checks (full test suite) belong in `/verify`, not init.
+Keep `init.sh` **fast** — under 30 seconds. Heavyweight checks (full test suite) belong in `/harness-anchor:verify`, not init.
 
 ## Calibrated reporting
 
@@ -113,7 +113,7 @@ When it fails, list the specific failed step, not "init failed" alone.
 
 ## Worktree setup (superpowers:using-git-worktrees)
 
-When `superpowers:using-git-worktrees` sets up an isolated workspace, its Step 2 (Project Setup) **is `init.sh`** — run it as the baseline instead of re-deriving ad-hoc `npm install` / `cargo build`; its Step 3 (Verify Clean Baseline) is the project's test command / `/verify` (the heavier pass `init.sh` deliberately defers). The git-tracked state trio travels with the branch checkout, so a worktree is **already anchored** — don't re-run `/anchor`. But `.harness-anchor/` is gitignored, so a fresh worktree starts with **no** prior verify/coverage/drift evidence: that is expected, **not** un-anchored — it is recreated on demand when a sensor first writes to it.
+When `superpowers:using-git-worktrees` sets up an isolated workspace, its Step 2 (Project Setup) **is `init.sh`** — run it as the baseline instead of re-deriving ad-hoc `npm install` / `cargo build`; its Step 3 (Verify Clean Baseline) is the project's test command / `/harness-anchor:verify` (the heavier pass `init.sh` deliberately defers). The git-tracked state trio travels with the branch checkout, so a worktree is **already anchored** — don't re-run `/harness-anchor:anchor`. But `.harness-anchor/` is gitignored, so a fresh worktree starts with **no** prior verify/coverage/drift evidence: that is expected, **not** un-anchored — it is recreated on demand when a sensor first writes to it.
 
 ## Looking up toolchain errors
 
@@ -123,6 +123,6 @@ Typical entry query: paste the exact error string in quotes + the tool name.
 
 ## Related
 
-- `/anchor` — scaffolds the initial `init.sh`
-- `/verify` — heavier-weight full verification (different scope)
+- `/harness-anchor:anchor` — scaffolds the initial `init.sh`
+- `/harness-anchor:verify` — heavier-weight full verification (different scope)
 - `feature-state-keeper` — `init.sh` failure is captured in `session-handoff.md` "Risks"

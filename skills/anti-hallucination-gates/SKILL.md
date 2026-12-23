@@ -85,9 +85,9 @@ Adapted from [Anthropic's Code with Claude 2026 reference impl](https://github.c
 | **Compile / build passes** | Build log path + exit code 0, or compiler stdout/stderr captured |
 | **Type-check passes** | `tsc --noEmit` (or equivalent) output |
 | **Tests pass** | Test runner output showing N passed, **0 failed**, **0 errored** |
-| **Coverage obligations** *(non-trivial / risk-bearing features)* | The spec/code obligations are exercised by tests the run actually executes — for features with real logic or risk constructs, a `/test-plan` report (`.harness-anchor/coverage-<ts>.md`) with no open gaps. A green suite that skips the risk path is a false pass. |
+| **Coverage obligations** *(non-trivial / risk-bearing features)* | The spec/code obligations are exercised by tests the run actually executes — for features with real logic or risk constructs, a `/harness-anchor:test-plan` report (`.harness-anchor/coverage-<ts>.md`) with no open gaps. A green suite that skips the risk path is a false pass. |
 | **Static analysis** | Lint report file, OR explicit "no warnings" line in output |
-| **Test integrity** *(when tests changed in the same diff)* | The claim names why each test change happened (new coverage vs adjusted expectation) — `/verify` reports this as `### Integrity`; a weakened assertion that makes failing behavior "pass" is a red flag |
+| **Test integrity** *(when tests changed in the same diff)* | The claim names why each test change happened (new coverage vs adjusted expectation) — `/harness-anchor:verify` reports this as `### Integrity`; a weakened assertion that makes failing behavior "pass" is a red flag |
 | **Deliverable committed & reproducible** *(when claiming "done / shipped / committed")* | Full `git status` reviewed (the whole tree, not just state files) **and** the committed `HEAD` builds — not only the dirty working tree. A feature marked `pass` whose source isn't committed is not delivered: HEAD won't reproduce the evidence. |
 | **Manual smoke** | Concrete steps + observed result (only if the above can't cover) |
 
@@ -154,7 +154,7 @@ Before saying ANY of {"done", "fixed", "ready", "complete", "passing", "working"
 ```
 - [ ] I ran the build/compile, observed exit code 0
 - [ ] I ran the test suite, observed N passed / 0 failed
-- [ ] the passing tests exercise the spec's edge cases / risk paths — not just the happy path (run `/test-plan` if unsure)
+- [ ] the passing tests exercise the spec's edge cases / risk paths — not just the happy path (run `/harness-anchor:test-plan` if unsure)
 - [ ] if tests changed alongside source: I explained each test change (new coverage vs adjusted expectation)
 - [ ] I have a file path for each piece of evidence
 - [ ] if I claimed something is **absent** (not installed, no such function, nothing found): I stated the scope I searched and the date — `searched <scope>, not found (as of <date>)`
@@ -180,8 +180,8 @@ Bluffing the command and not actually running it is the anti-pattern this skill 
 
 ## Related
 
-- `verification-before-completion` (superpowers) — the same Iron Law (no completion claim without fresh evidence). This skill is its harness-anchor counterpart and **superset**: it adds the on-disk evidence record (`feature_list.json`) and the `/verify` subagent. One verification run satisfies both gates — capture the evidence once, don't re-verify.
+- `verification-before-completion` (superpowers) — the same Iron Law (no completion claim without fresh evidence). This skill is its harness-anchor counterpart and **superset**: it adds the on-disk evidence record (`feature_list.json`) and the `/harness-anchor:verify` subagent. One verification run satisfies both gates — capture the evidence once, don't re-verify.
 - `feature-state-keeper` — actual writes to feature_list.json
-- `test-coverage-design` / `/test-plan` — derive the coverage obligations this gate checks (are the right things tested, and actually run?)
+- `test-coverage-design` / `/harness-anchor:test-plan` — derive the coverage obligations this gate checks (are the right things tested, and actually run?)
 - `self-correction-loop` — what to do when evidence shows failure
-- `/verify` command — full automated verification pass via `verification-runner` subagent
+- `/harness-anchor:verify` command — full automated verification pass via `verification-runner` subagent

@@ -3,7 +3,7 @@ description: (Re)build PROJECT-TOC.md — one-line index of every git-tracked so
 allowed-tools: Bash, Read, Write
 ---
 
-# /index-project
+# /harness-anchor:index-project
 
 Rebuild the project's PROJECT-TOC.md index by scanning git-tracked files and extracting a one-line summary per file.
 
@@ -32,7 +32,7 @@ Rebuild the project's PROJECT-TOC.md index by scanning git-tracked files and ext
 
 ## When PROJECT-TOC.md doesn't exist yet
 
-If the file is missing, the script bootstraps it from `templates/PROJECT-TOC.md.tpl`. The user can run `/anchor` first for a cleaner scaffold; `/index-project` will work either way.
+If the file is missing, the script bootstraps it from `templates/PROJECT-TOC.md.tpl`. The user can run `/harness-anchor:anchor` first for a cleaner scaffold; `/harness-anchor:index-project` will work either way.
 
 ## Performance
 
@@ -40,5 +40,5 @@ For a 10k-file repo, expect ~2-3 seconds. If it exceeds 10 seconds, the script w
 
 ## When NOT to run
 
-- Mid-feature, when you've only changed 1-2 files (the SessionStart hook will surface the stale-TOC warning; you can ignore it for short sessions and regenerate at `/session-end`).
+- Mid-feature, when you've only changed 1-2 files (the SessionStart hook will surface the stale-TOC warning; you can ignore it for short sessions and regenerate at `/harness-anchor:session-end`).
 - In CI (use a dedicated CI workflow if needed).

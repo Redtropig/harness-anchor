@@ -88,7 +88,7 @@ met and really run.
 
 ### Coverage verdict
 - COVERED — every obligation is exercised by a test inside the verified run scope
-- GAPS — <list>. Recommend: <write tests / register the binary with the runner / then /verify + /sanitize>
+- GAPS — <list>. Recommend: <write tests / register the binary with the runner / then the verify and sanitize commands>
 
 ### Uncertainties (need user input)
 - <ambiguous or under-specified requirement> — cannot derive an oracle; recommend confirming with the user
@@ -99,7 +99,8 @@ met and really run.
 - **NEVER write code or tests.** Tools are `Read, Bash, Grep, Glob`. Recommend; the calling agent writes.
 - **NEVER flip feature_list.json status.** You produce evidence, not a verdict of "done".
 - **No heavy builds.** Run-scope analysis is static (read build files) + `ctest -N` only if a build dir
-  already exists. A full build / sanitizer run is `/verify` and `/sanitize`'s job, not yours.
+  already exists. A full build / sanitizer run belongs to `/harness-anchor:verify` and
+  `/harness-anchor:sanitize`, not to you.
 - **Persist the report** to `.harness-anchor/coverage-<ts>.md` — no claim without an on-disk artifact path.
 - **Escalate, don't fabricate.** When you can't derive an oracle or the spec is ambiguous, list it
   under Uncertainties and recommend asking the user. Never invent a "looks right" expected value —
@@ -121,4 +122,4 @@ with the test runner"* over a confident "well covered." A green suite that skips
 
 **Do not invoke other subagents from this one.** If a build is broken in a way that blocks static
 analysis, report what you observed and recommend the calling agent dispatch `cpp-build-doctor` (or run
-`/verify`) separately.
+`/harness-anchor:verify`) separately.

@@ -16,7 +16,7 @@ description: Use when locating files or understanding structure. Consults PROJEC
 
 ## Reading flow
 
-1. **Check `PROJECT-TOC.md` exists.** If missing, the project is un-indexed. Suggest `/index-project` and fall back to Glob for the current question.
+1. **Check `PROJECT-TOC.md` exists.** If missing, the project is un-indexed. Suggest `/harness-anchor:index-project` and fall back to Glob for the current question.
 
 2. **Check freshness.** The TOC header contains:
 
@@ -30,7 +30,7 @@ description: Use when locating files or understanding structure. Consults PROJEC
    - `git diff --name-only <SHA> HEAD` returns files
    - `git status --porcelain` shows working-tree changes (untracked files count — the TOC doesn't cover them)
 
-   Note: the SessionStart hook already computes `toc_stale: true/false` and injects it. If stale, prefer `/index-project` before deep navigation; for one-off questions, fall back to Glob.
+   Note: the SessionStart hook already computes `toc_stale: true/false` and injects it. If stale, prefer `/harness-anchor:index-project` before deep navigation; for one-off questions, fall back to Glob.
 
 3. **Forest before trees.** Read the **`## Directory map`** first (one line per directory, with file + subdir counts) to find the right subtree, then grep/scan the **`## Files`** entries under that path. On a large repo the SessionStart hook injects only the directory map (or just its top levels), so the per-file leaves are read on demand.
 
@@ -50,13 +50,13 @@ When you make significant structural changes (new directories, renames, large re
 node ${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs --target .
 ```
 
-Or simply tell the user to run `/index-project`. Don't try to maintain the TOC by hand-editing — it's auto-generated.
+Or simply tell the user to run `/harness-anchor:index-project`. Don't try to maintain the TOC by hand-editing — it's auto-generated.
 
 ## TOC format expectations
 
 ```markdown
 <!-- generated-at-commit: abc123 -->
-<!-- DO NOT EDIT BY HAND — run /index-project or scripts/index-builder.mjs -->
+<!-- DO NOT EDIT BY HAND — run /harness-anchor:index-project or scripts/index-builder.mjs -->
 
 # PROJECT TOC
 

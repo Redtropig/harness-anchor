@@ -11,7 +11,7 @@ description: Use in C/C++ projects for clang-format. Changed-lines-only; never r
 
 - `clang-format` reachable — see "Is clang-format actually here?" below before concluding
   it's missing; only then `brew install clang-format` / `apt install clang-format`.
-- `.clang-format` config at project root (use `templates/cpp/.clang-format.tpl` if not present — `/cpp-init` drops it for you)
+- `.clang-format` config at project root (use `templates/cpp/.clang-format.tpl` if not present — `/harness-anchor:cpp-init` drops it for you)
 
 ## Format changed lines only (preferred)
 
@@ -82,7 +82,7 @@ Project teams should agree on `BasedOnStyle` (LLVM / Google / Mozilla / WebKit) 
 
 ## Hook integration
 
-The harness-anchor `Stop` hook (Phase 3+) is currently advisory; it doesn't auto-format. Format manually with `git clang-format` before `/session-end` to keep the diff clean.
+The harness-anchor `Stop` hook (Phase 3+) is currently advisory; it doesn't auto-format. Format manually with `git clang-format` before `/harness-anchor:session-end` to keep the diff clean.
 
 ## Sanity check after format
 

@@ -88,7 +88,7 @@ clang-tidy -p .build \
   path/to/changed_file.cpp
 ```
 
-Or use the project wrapper `scripts/lint.sh` (dropped by `/cpp-init`), which locates the
+Or use the project wrapper `scripts/lint.sh` (dropped by `/harness-anchor:cpp-init`), which locates the
 compilation database (root / `.build/` / `build/` / `builddir/`, same search order as the
 PostToolUse hook) and injects the sysroot automatically on macOS. The hook applies the
 same fix and suppresses its diagnostics entirely when the TU still fails to parse.
@@ -177,8 +177,8 @@ Typical entry query: `clang-tidy <check-name>` or `cppcheck <id>`.
 
 ## Templates
 
-- `.clang-tidy` baseline config: `templates/cpp/.clang-tidy.tpl` (copied by `/cpp-init`)
-- `scripts/lint.sh` sysroot-aware clang-tidy wrapper: `templates/cpp/lint.sh.tpl` (copied by `/cpp-init`)
+- `.clang-tidy` baseline config: `templates/cpp/.clang-tidy.tpl` (copied by `/harness-anchor:cpp-init`)
+- `scripts/lint.sh` sysroot-aware clang-tidy wrapper: `templates/cpp/lint.sh.tpl` (copied by `/harness-anchor:cpp-init`)
 - See `tool-comparison.md` for clang-tidy vs cppcheck vs IWYU side-by-side decisions.
 
 ## Windows notes

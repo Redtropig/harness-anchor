@@ -19,7 +19,7 @@ Capture when the signal is **recurring**, not a one-off:
 
 - The **same** mistake or bad pattern appears a **second** time.
 - A code-review comment is really a *convention* ("we always do X here"), not a one-time nit.
-- `/gc` (the `drift-analyst`) flags drift that should have been a rule.
+- `/harness-anchor:gc` (the `drift-analyst`) flags drift that should have been a rule.
 
 One-off edge cases and personal style stay personal — capture what *recurs*, or what *any* contributor
 would hit. (The archive's lesson: **3 rules, not 30**.)
@@ -40,9 +40,10 @@ A **rough stub written now beats a polished rule written later**:
 
 - **Quote, don't summarize.** An origin pasted at the moment of failure cannot be misremembered;
   a session-end reconstruction can. This is the anti-bias mechanism, not a convenience.
-- A `manual review` Check lands in `/gc`'s [MANUAL] tier — mechanically harmless until graduated.
-- Polishing (Check upgrades, tighter wording) is idempotent — `/gc` adjudication and
-  `/session-end`'s flywheel do it later; a lost lesson cannot be recovered.
+- A `manual review` Check lands in the [MANUAL] tier of `/harness-anchor:gc` — mechanically harmless
+  until graduated.
+- Polishing (Check upgrades, tighter wording) is idempotent — `/harness-anchor:gc` adjudication and
+  `/harness-anchor:session-end`'s flywheel do it later; a lost lesson cannot be recovered.
 
 ## Route the signal to its right home (don't dump everything here)
 
@@ -73,13 +74,14 @@ Append a rule to `golden-rules.md`:
 - **Make it checkable.** Start with "manual review"; graduate the Check to a grep one-liner or a lint
   rule **only** when the rule is violated often enough to be worth it (invest by frequency × impact —
   not every rule needs a tool).
-- **The mechanical convention** (what makes a Check runnable by `/gc`): one backtick-quoted command in
+- **The mechanical convention** (what makes a Check runnable by `/harness-anchor:gc`): one backtick-quoted command in
   the Check line → `golden-rules-check.sh` executes it (5s cap); its output is candidate-violation
   evidence, empty output = clean. Keep "manual review" in the line to stay human-judged — that takes
   precedence even when the line contains backticked prose.
-- **Keep IDs unique** (`GR-1`, `GR-2`, …) so `/gc` and `/status` can reference and count them.
+- **Keep IDs unique** (`GR-1`, `GR-2`, …) so `/harness-anchor:gc` and `/harness-anchor:status` can
+  reference and count them.
 - **`[user]` protects a rule.** Put `[user]` in the `Why / origin` line of a rule the human
-  authored or explicitly endorsed — `/session-end`'s consolidation offer must never merge,
+  authored or explicitly endorsed — `/harness-anchor:session-end`'s consolidation offer must never merge,
   reword, or prune it.
 
 ## The flywheel
@@ -88,13 +90,13 @@ Append a rule to `golden-rules.md`:
 review comment / recurring failure / drift
         │  capture (this skill)
         ▼
-   golden-rules.md ──► /gc (drift-analyst) scans every change ──► surfaced before it ships
+   golden-rules.md ──► /harness-anchor:gc scans every change ──► surfaced before it ships
         ▲                                                            │
-        └──────────── prune / refine when a rule misfires ◄─────────┘
+        └──────────── prune / refine when a rule misfires ◄──────────┘
 ```
 
 `golden-rules.md` is **startup-loaded** (AGENTS.md points to it) — a feed-forward Guide — *and* the
-checklist `/gc` enforces as a Sensor. Closing that loop is the point: human taste, captured once,
+checklist `/harness-anchor:gc` enforces as a Sensor. Closing that loop is the point: human taste, captured once,
 applied to every future change.
 
 ## Prune — entropy applies to the rules too
@@ -111,8 +113,8 @@ trusts is worse than none. Review it when it stops matching how the project actu
 
 ## Related
 
-- `/gc` + `drift-analyst` — scans changed code against these rules (the Sensor half).
+- `/harness-anchor:gc` + `drift-analyst` — scans changed code against these rules (the Sensor half).
 - `anti-hallucination-gates` — a recurring "claimed done without evidence" is itself a capturable rule.
 - `self-correction-loop` — a recurring fix pattern is a candidate rule.
 - `docs-lookup` — when unsure how to phrase a Check command for an unfamiliar tool.
-- `/session-end` — its flywheel reflection is the **safety net** for anything missed; the preferred capture moment is the turn the signal appears (see "When to write").
+- `/harness-anchor:session-end` — its flywheel reflection is the **safety net** for anything missed; the preferred capture moment is the turn the signal appears (see "When to write").

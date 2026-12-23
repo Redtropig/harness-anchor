@@ -28,7 +28,7 @@ When `superpowers` is also active, **two record systems coexist by altitude — 
 1. Superpowers' plan-doc checkboxes and TodoWrite drive **step-level** execution. Do **not** mirror individual steps into `feature_list.json` or `progress.md`.
 2. When a superpowers plan/feature finishes (final review passes), **reflect it back once**: flip that feature's `status` in `feature_list.json` with the evidence object. That single write is the durable record it's done.
 3. `feature_list.json` answers "what features exist / which is active / is it done"; the plan-doc + TodoWrite answer "what are the steps to build the active one." If they disagree, **`feature_list.json` (with evidence) wins.**
-4. **Parallel / subagent dispatch is a shared-state writer too.** When work is fanned out with `superpowers:dispatching-parallel-agents` or `subagent-driven-development`, the dispatched workers treat this trio — above all `feature_list.json` — as **shared state** (the dispatching skill's own rule: don't fan out over shared resources). Workers must **not each write** the trio; the coordinating **parent reconciles once** after they return — the same reflect-back-once write as item 2. Because workers are single-level, they also don't run the subagent-backed gates (`/verify` · `/test-plan` · `/gc`) — the **parent** runs those after the workers integrate, then flips the one ledger entry. Parallel work is normally *within one feature* (independent sub-tasks), so it is exactly the plan/Todo case above.
+4. **Parallel / subagent dispatch is a shared-state writer too.** When work is fanned out with `superpowers:dispatching-parallel-agents` or `subagent-driven-development`, the dispatched workers treat this trio — above all `feature_list.json` — as **shared state** (the dispatching skill's own rule: don't fan out over shared resources). Workers must **not each write** the trio; the coordinating **parent reconciles once** after they return — the same reflect-back-once write as item 2. Because workers are single-level, they also don't run the subagent-backed gates (`/harness-anchor:verify` · `/harness-anchor:test-plan` · `/harness-anchor:gc`) — the **parent** runs those after the workers integrate, then flips the one ledger entry. Parallel work is normally *within one feature* (independent sub-tasks), so it is exactly the plan/Todo case above.
 
 ## When to use
 
@@ -47,7 +47,7 @@ progress.md          →  recent history (only if needed for deep context)
 
 Most sessions only need handoff + feature_list. Skip progress.md unless you genuinely need the longer view.
 
-**Cold history (archives).** Once `/session-end`'s budget step has archived, older content
+**Cold history (archives).** Once `/harness-anchor:session-end`'s budget step has archived, older content
 lives in `progress-archive.md` and `feature_archive.json` (moved verbatim by
 `state-archive.mjs`; hot windows: newest 20 progress sections; live features + the 10 most
 recently completed `pass` entries). History questions → **grep the archives**; never load
@@ -86,7 +86,7 @@ conversations can cite it. Omit the field when no exclusion is worth naming.
 
 ## Feature id uniqueness
 
-`id` is the **lookup/mutation key** — `/verify` flips *the* feature to `pass` and attaches evidence
+`id` is the **lookup/mutation key** — `/harness-anchor:verify` flips *the* feature to `pass` and attaches evidence
 by id, and the hooks find the active feature by it. Two features sharing an id make those updates
 ambiguous (wrong entry, or both). The JSON Schema **cannot** catch this (draft-07 has no per-field
 uniqueness), so it is on you to keep ids unique.
@@ -105,7 +105,7 @@ long id list for a clash is unreliable and splits your attention from composing 
 3. Then write the entry with the unique id.
 
 Backstops if one slips through: the **post-tool-use hook** warns the moment a duplicate is written,
-and **`/session-end`** runs `feature-list-validate.mjs` before committing. Both are warn-only — they
+and **`/harness-anchor:session-end`** runs `feature-list-validate.mjs` before committing. Both are warn-only — they
 catch, they don't fix. Resolve a flagged duplicate by renaming the newer entry, as above.
 
 ## Default-FAIL evidence contract
@@ -147,13 +147,13 @@ This is the calibrated-uncertainty pattern. Bluffing breaks user trust.
 
 ## Updating progress.md
 
-At every `/session-end` — and at mid-session milestones (a status flip, a verified chunk):
+At every `/harness-anchor:session-end` — and at mid-session milestones (a status flip, a verified chunk):
 prepending a short entry **now** beats reconstructing the session at its end from a compacted
 context. The template header carries HH:MM, so several entries per session are fine:
 
 1. Compose a concise new section (5-10 lines max) in the template format
 2. **Prepend** it (most recent first). Prefer the tool — `node ${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs progress.md <entry-file>` — which inserts after the header **without loading the whole file** (cheap on a long history). Fallback: Read + prepend + Write.
-3. Never delete past entries (append-only). The `/session-end` budget step may *move* the
+3. Never delete past entries (append-only). The `/harness-anchor:session-end` budget step may *move* the
    oldest sections to `progress-archive.md` — verbatim relocation by `state-archive.mjs`,
    never deletion.
 
@@ -183,10 +183,10 @@ Aim for ≤ 300 words. The next session should be able to resume from this alone
 
 If the schema file is present, an external validator (e.g. `ajv-cli`) can verify. The agent need not run it — write valid JSON the first time by following the shape above.
 
-## Ordering — actionable-first (applied by /session-end)
+## Ordering — actionable-first (applied by /harness-anchor:session-end)
 
 Features are kept **actionable-first** (in-progress → blocked → planned → pass) by
-`scripts/feature-list-sort.mjs`, run at `/session-end`. Don't hand-reorder the array — let the
+`scripts/feature-list-sort.mjs`, run at `/harness-anchor:session-end`. Don't hand-reorder the array — let the
 tool do it deterministically (it only reorders; ids, evidence, and unknown fields are preserved).
 This keeps what you most need at the top, so reading the **head** of a long `feature_list.json` suffices.
 
@@ -199,9 +199,9 @@ Typical entry query: `json schema <construct>` (e.g. `json schema if then else`)
 ## Related
 
 - For evidence-gathering procedure → `anti-hallucination-gates` skill
-- For end-of-session ritual → `/session-end` command
+- For end-of-session ritual → `/harness-anchor:session-end` command
 - For project index → `project-indexing` skill
-- For quick read-only overview → `/status` command
+- For quick read-only overview → `/harness-anchor:status` command
 
 ## Committing as features advance
 

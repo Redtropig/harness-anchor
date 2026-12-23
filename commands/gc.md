@@ -3,14 +3,14 @@ description: On-demand code-drift / entropy scan (garbage collection) via a fres
 allowed-tools: Task, Read, Bash
 ---
 
-# /gc
+# /harness-anchor:gc
 
 Scan recent work for **drift / entropy / AI slop** — code that compiles and passes tests but has rotted
 away from the project's conventions: duplicated helpers, dead code, inconsistent error handling, stale
 docs, golden-rule violations. This is the **garbage-collection** sensor (Concept ⑥) — *not* `git gc`.
 
-Like `/verify` and `/test-plan`, it uses a **fresh-context** subagent so the scan isn't biased by the
-agent that wrote the code. It is **report-only** — it never refactors in bulk.
+Like `/harness-anchor:verify` and `/harness-anchor:test-plan`, it uses a **fresh-context** subagent so
+the scan isn't biased by the agent that wrote the code. It is **report-only** — it never refactors in bulk.
 
 ## Steps
 
@@ -35,7 +35,7 @@ agent that wrote the code. It is **report-only** — it never refactors in bulk.
    - **Fix specific findings within the current feature's scope** — transparently (show each change),
      highest-severity first. Do NOT bulk-refactor or wander outside the active feature (that's a
      scope-jump — confirm first).
-   - **Capture a recurring finding as a golden rule** via the `capturing-golden-rules` skill, so `/gc`
+   - **Capture a recurring finding as a golden rule** via the `capturing-golden-rules` skill, so `/harness-anchor:gc`
      catches it automatically next time.
    - **Leave as-is** and note it in `session-handoff.md` (e.g. deliberate debt to pay later).
 
@@ -44,7 +44,7 @@ agent that wrote the code. It is **report-only** — it never refactors in bulk.
 
 ## When to invoke
 
-- After a batch of generated code, before `/session-end` (the disciplined-refactoring rhythm).
+- After a batch of generated code, before `/harness-anchor:session-end` (the disciplined-refactoring rhythm).
 - Before merging, to catch slop the test suite can't see.
 - When `golden-rules.md` has grown and you want to confirm recent changes honor it.
 
@@ -52,11 +52,12 @@ agent that wrote the code. It is **report-only** — it never refactors in bulk.
 
 - Before any code is written (nothing to scan).
 - Inside a subagent (subagents are single-level).
-- As a substitute for `/verify` (build/test/lint) or `/test-plan` (coverage) — different sensors.
+- As a substitute for `/harness-anchor:verify` (build/test/lint) or `/harness-anchor:test-plan`
+  (coverage) — different sensors.
 
 ## Related
 
 - `drift-analyst` agent — what this command dispatches.
 - `capturing-golden-rules` skill — turn a finding into a durable rule.
-- `/verify`, `/test-plan` — the other two read-only sensors; pair them.
-- `/session-end` — run `/gc` before wrapping up.
+- `/harness-anchor:verify`, `/harness-anchor:test-plan` — the other two read-only sensors; pair them.
+- `/harness-anchor:session-end` — run `/harness-anchor:gc` before wrapping up.

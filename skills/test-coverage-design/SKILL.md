@@ -27,7 +27,7 @@ implementation). The design techniques in `coverage-reference.md` serve **both**
    (e.g. nothing checks `checksum()` on large input, so a fixed-width-accumulator overflow ships).
 2. **Run-scope gap** — a test or binary that *would* exercise the risk exists but the project's runner
    never executes it (e.g. a binary built with `add_executable` but never `add_test`-registered, so
-   `/sanitize` + `/verify` silently skip it and report "clean").
+   `/harness-anchor:sanitize` + `/harness-anchor:verify` silently skip it and report "clean").
 
 These are classic confident-wrong traps, and a line-coverage tool misses them: the line can run under a
 small input yet never at the magnitude / in the scope where the bug bites.
@@ -63,10 +63,10 @@ model's judgement:
 
 For anything past a glance — risk constructs, large-data / numeric paths, "is this really covered before
 I mark it done" — dispatch the **`coverage-analyst`** subagent (fresh context = it didn't write the
-code, so it reads adversarially). Run **`/test-plan`**, or dispatch it directly via the `Task` tool. It
-returns obligations + run-scope gaps + a minimal oracle-independent-first test set, persisted to
+code, so it reads adversarially). Run **`/harness-anchor:test-plan`**, or dispatch it directly via the
+`Task` tool. It returns obligations + run-scope gaps + a minimal oracle-independent-first test set, persisted to
 `.harness-anchor/coverage-<ts>.md`. It is **read-only** — it recommends; you write the tests, then
-`/verify` + (for C/C++) `/sanitize`.
+`/harness-anchor:verify` + (for C/C++) `/harness-anchor:sanitize`.
 
 ## The gate
 
@@ -79,7 +79,7 @@ criterion).
 
 - `anti-hallucination-gates` — the Default-FAIL evidence gate this feeds
 - superpowers `test-driven-development` — the pre-implementation, spec-driven counterpart
-- `/verify` + `verification-runner` — runs the registered suite (this finds what's *missing* from it)
+- `/harness-anchor:verify` + `verification-runner` — runs the registered suite (this finds what's *missing* from it)
 - `cpp-sanitizers` — for C/C++, the run-scope caveat + `ub-failure-patterns.md` (the C/C++ risk arm)
 - `docs-lookup` — for unfamiliar test frameworks / coverage tools (don't guess)
 - `coverage-reference.md` (sibling) — design-technique catalog + risk-construct checklist

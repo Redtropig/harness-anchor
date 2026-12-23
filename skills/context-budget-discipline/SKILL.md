@@ -41,16 +41,16 @@ When context usage > 70% of model window, mid-session compaction can help. But p
 
 > "Compaction preserves continuity, but doesn't give the agent a clean slate. Context anxiety can still persist."
 
-**Flush before you compress.** Before compaction/reset — or when the PostToolUse watermark fires (T1 "Context is filling" = flush now; T2 "Context is heavily filled" = wrap up via /session-end + fresh session) — write chat-only durable memory to disk first: golden-rule stubs
+**Flush before you compress.** Before compaction/reset — or when the PostToolUse watermark fires (T1 "Context is filling" = flush now; T2 "Context is heavily filled" = wrap up via /harness-anchor:session-end + fresh session) — write chat-only durable memory to disk first: golden-rule stubs
 (`capturing-golden-rules`), feature status, a milestone `progress.md` entry. After a compaction,
 do NOT backfill memory from the summary: reconstruct from on-disk evidence (git diff, test
 output, progress.md) and state uncertainty where evidence is missing.
 
-If compaction isn't enough → use `/session-end` to write a rich handoff, then suggest the user start a **fresh context** (context reset > compaction for long runs).
+If compaction isn't enough → use `/harness-anchor:session-end` to write a rich handoff, then suggest the user start a **fresh context** (context reset > compaction for long runs).
 
 ### ISOLATE — child work doesn't bleed up
 
-Subagents (`/verify`, `cpp-build-doctor`, etc.) run in **fresh context**. They:
+Subagents (`/harness-anchor:verify`, `cpp-build-doctor`, etc.) run in **fresh context**. They:
 - Don't inherit conversational baggage
 - Return a fixed-structure result (diagnosis / evidence / recommendation)
 - Don't dump their working notes into your context
@@ -68,7 +68,7 @@ If you delegate a noisy task, ask for a SUMMARY back, not a transcript.
 ## State-file budgets
 
 Hot state files carry fixed budgets. The SessionStart banner warns (warn-only) when one is
-exceeded; `/session-end` offers deterministic archival via `state-archive.mjs`.
+exceeded; `/harness-anchor:session-end` offers deterministic archival via `state-archive.mjs`.
 
 | File | Hot window | Sentinel |
 |---|---|---|
@@ -92,7 +92,7 @@ Archives (`progress-archive.md`, `feature_archive.json`) are grep-only — never
 
 When budget pressure rises:
 
-1. **Stop and write handoff.** Run `/session-end` if features are in flight.
+1. **Stop and write handoff.** Run `/harness-anchor:session-end` if features are in flight.
 2. **Hard-truncate reads.** Prefer `head -50`, `grep -A 5`, line range in Read tool — over reading whole files.
 3. **Drop tool definitions.** If you have many MCP tools loaded and none are relevant to current work, that's overhead — but you can't control this from inside the session.
 4. **Consider context reset.** A fresh session with rich handoff often outperforms continuing a stale one.
