@@ -1,63 +1,33 @@
-# Coverage Reference — design techniques + risk-construct checklist
+# Where code is fragile
 
-Heavy reference for `test-coverage-design`. Two parts: **(A)** how to design the fewest tests for the
-widest coverage, **(B)** what risky constructs to scan code for and the oracle-independent test that
-catches each. Part B's final section is **C/C++ only**.
+Go through this list for the code in question. Each row is something no spec mentions and a green
+suite can hide.
 
-## A. Test-design techniques (fewest cases, widest coverage)
-
-| Technique | Use it to | One-liner |
+| In the code | What can go wrong | A test that shows it |
 |---|---|---|
-| **Equivalence partitioning (EP)** | collapse an input domain | group inputs that should behave the same; test one representative per class |
-| **Boundary-value analysis (BVA)** | find off-by-one / limit bugs | test at, just below, just above each boundary (incl. 0, empty, max, the overflow threshold) |
-| **Decision tables** | combinations of conditions | enumerate condition→action rules; one case per rule |
-| **State-transition** | stateful behaviour | cover legal transitions + a few illegal ones (full / empty, init / teardown) |
-| **Pairwise / combinatorial** | many parameters | cover all *pairs* of values, not all combinations — most interaction bugs need only a pair |
-| **Property-based** | "for all inputs, P holds" | assert an invariant over generated inputs (e.g. round-trip `parse(format(x)) == x`) |
-| **Metamorphic** | no cheap oracle | assert a *relation* between runs (below) — needs no known-correct answer |
-| **Differential** | a reference exists | run the unit + a trivially-correct / independent impl on the same input; compare |
+| A sum, counter or hash of fixed width | It overflows with many or large values | The same in a wider type, and compare. Values just below and above the limit |
+| Indexes, `%`, ring buffers, slices | One too many or too few; what was full wraps around | 0, 1, capacity - 1, capacity, capacity + 1. Fill, empty, fill again |
+| Something opened or allocated by hand | It leaks, or is freed twice, when copied, moved, or left by an error | Copy, move, assign to itself, fail halfway |
+| Parsing input | Trailing rubbish or half a value is accepted | Empty, cut off, too long, a wrong character at the end. It has to be refused |
+| Data shared between threads | Lost updates. A condition that held when it was checked, and no longer when it was used | Many threads, many rounds, and check that the condition really held |
+| The empty case, the largest case, a failing disk or network | It crashes, or gives a wrong answer without a word | Each of them, with the failure forced |
+| Floating point, conversion to a smaller type | Rounding, values out of range, NaN | Values at the edge of the range. Compare with exact arithmetic |
+| Negative numbers, time zones, months, text outside ASCII | They were not thought of | One of each that the program can meet |
+| A new implementation behind an old interface | Something callers relied on is gone: the order of equal items, what a second call does, a type | Record what the old one does before the change, and compare. Or test the property itself |
+| Waiting, retrying, following references | It never ends, if the references form a circle or the condition already holds | A circle, a reference to itself, a condition that is already true. It has to return within a time limit, with an error if necessary |
 
-**Minimal-set recipe:** partition (EP) → add boundaries (BVA) → tame multi-param explosion (pairwise) →
-prioritise by risk. Stop when every obligation has one exercising case.
+## C and C++
 
-## Oracle-independent testing (the reliability core)
+Undefined behaviour often passes its tests. Look for signed overflow, shifts by the width of the type or
+more, a reference or iterator into a container that has grown since, memory used after it was freed,
+members nobody initialises, casts between unrelated pointer types. `/harness-anchor:sanitize` finds
+these, but only on paths that a test takes.
 
-When you can't cheaply know the *right* answer (checksums, encoders, solvers, numeric kernels) — and
-when the test author may share the implementer's blind spot — don't assert a hand-computed value. Assert
-a **relation** instead:
+## When there is no known right answer
 
-- **Metamorphic** — re-derive the result a second way that *should* agree: compute in a wider type and
-  compare (catches overflow without knowing the sum); reorder / concatenate inputs and assert the
-  defined invariant; scale inputs and assert the defined effect.
-- **Differential** — compare against a slow, obviously-correct reference implementation.
-- **Property / invariant** — round-trip equality, monotonicity, idempotence, conservation.
+- **A relation:** the same thing computed in another way, in another order, or in parts, has to agree.
+- **A reference:** a slow and obviously correct version gets the same input.
+- **A property:** what was written can be read back; sorting twice changes nothing; the parts add up.
 
-These hold (or break) regardless of whether anyone "thought of" the specific bug — which is exactly why
-they survive correlated LLM blind spots.
-
-## B. Risk-construct checklist (scan code against every class)
-
-Generic — each row: the construct → the failure it hides → the test that catches it.
-
-| Construct | Failure it hides | Test that catches it |
-|---|---|---|
-| **Fixed-width accumulator / counter** (sum, hash, running total in `int`/`int32`) | overflow / wraparound on large or many inputs | metamorphic: same computation in a wider type, compare; BVA at the overflow threshold |
-| **Index / modulo / ring arithmetic** (`% n`, `head`/`tail`, slicing) | off-by-one, wrap past capacity, out-of-bounds | BVA at 0 / 1 / capacity-1 / capacity / capacity+1; fill→drain→refill cycle |
-| **Raw owning pointer / manual resource** (owns `new`/`malloc`/fd/lock, no RAII) | leak, double-free, use-after-free on copy / move / throw | exercise copy + move + self-assign + early-return / throw paths |
-| **Unchecked input / parse** (`from_chars`, `atoi`, split, decode) | trailing garbage / partial input silently accepted | malformed, empty, partial, oversized tokens; assert reject + count |
-| **Shared mutable state across threads** | data race, torn read, lost update; **check-then-act on a composite predicate** (e.g. waiting on `count==0 && inflight==0` across a non-atomic window → premature wake) | concurrent producer / consumer under stress, many iterations; for the composite-predicate case assert the waited-on condition actually held at wake (no TOCTOU window) |
-| **Empty / boundary / error paths** (0 items, max size, alloc / IO failure) | crash or wrong result on the unhappy path | explicit empty, single, max, and failure-injection cases |
-| **Floating point / narrowing casts** (`double`→`int`) | precision loss, range overflow, NaN / Inf | boundary + out-of-range inputs; relation vs. a wider type |
-| **Behavioural-contract substitution** (swap a container / algorithm / impl behind a stable API or signature) | a previously-guaranteed *observable* property silently regresses — ordering / FIFO / stability / insertion-order tiebreak, idempotency, a documented no-op-on-X, or a public signature / return type the old call sites relied on | **characterization** (record the OLD behaviour as the oracle *before* the swap, assert the new impl still matches) or **metamorphic** (assert the invariant directly: equal-key inputs keep insertion order; re-applying the op changes nothing; the op on an already-satisfied precondition is a no-op) |
-| **Liveness / termination under adversarial structure** (graphs, dependencies, retries, recursion) | hang / deadlock / infinite loop on a cycle, self-edge, or already-satisfied precondition — the happy path terminates, so the suite never sees it | feed the adversarial input (a cycle `A↔B`, a self-edge, an already-complete upstream) and assert **bounded termination or an explicit diagnostic** (a deadline / error-return oracle), never a hang; prefer an API that *diagnoses* (returns an error) over one that only relies on a timeout |
-
-Keep this list **living**: when a new confident-wrong class surfaces, add a row + its oracle-independent
-test.
-
-## B — C/C++ only: sanitizer-class risks
-
-For C/C++, the runtime-UB arm of this checklist is `cpp-sanitizers/ub-failure-patterns.md` (signed
-overflow, misaligned access, null deref, shift / float-cast overflow, …). Treat it as the C/C++
-extension of the table above. Remember the **run-scope caveat**: a sanitizer build only catches UB on
-paths its tests actually execute — a binary built but not `add_test`-registered is silently skipped.
-Cross-check with `/harness-anchor:test-plan` before trusting an "ASan+UBSan clean."
+Such tests hold no number that somebody worked out, so they also catch the mistake that the author of
+the code and the author of the test have in common.

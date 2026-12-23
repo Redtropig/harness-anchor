@@ -39,7 +39,7 @@ try {
         exit(1);
     }
 
-    const data = JSON.parse(raw); // throws on invalid JSON → caught below
+    const data = JSON.parse(raw.replace(/^\uFEFF/, '')); // throws on invalid JSON → caught below
 
     if (!data || !Array.isArray(data.features) || data.features.length < 2) {
         // Nothing to reorder — leave the file byte-for-byte untouched.

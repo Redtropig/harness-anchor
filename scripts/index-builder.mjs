@@ -21,8 +21,9 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, statSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
-import { resolve, join, basename } from 'node:path';
+import { join, basename, relative, sep } from 'node:path';
 import { argv, exit } from 'node:process';
+import { projectDir } from './lib/project.mjs';
 
 // ---- args ----
 /**
@@ -50,7 +51,7 @@ for (let i = 2; i < argv.length; i++) {
         exit(0);
     }
 }
-const TARGET = resolve(args.target || process.cwd());
+const TARGET = projectDir(args.target || process.cwd());   // any folder of the project will do
 const OUTPUT = join(TARGET, args.output || 'PROJECT-TOC.md');
 
 // ---- helpers ----
@@ -135,8 +136,7 @@ function readDecisionsSection(existingPath) {
 /**
  * Build the `## Directory map` body from the (already path-sorted) entries.
  * One line per directory — every ancestor, not just leaf dirs — with its direct-file
- * count and direct-subdir count. Deterministic (no LLM): the "forest" view that lets
- * the SessionStart hook inject just the shallow/top-level dirs for any repo size.
+ * count and direct-subdir count. It says where to look in a list of many files.
  */
 function buildDirectoryMap(entries) {
     const directFiles = new Map();   // dir -> # files directly in it
@@ -249,7 +249,7 @@ ${entries.map(e => `- \`${e.rel}\` — ${e.summary}`).join('\n')}
 ${decisionsSection}`;
 
     writeFileSync(OUTPUT, header);
-    console.log(`PROJECT-TOC.md regenerated: ${entries.length} files indexed, ${skipped} skipped. Anchor commit: ${head}`);
+    console.log(`${relative(process.cwd(), OUTPUT).split(sep).join('/')} regenerated: ${entries.length} files indexed, ${skipped} skipped. Anchor commit: ${head}`);
     clearErrorLog();  // success → remove stale error log
 } catch (err) {
     console.error('FATAL:', err.message);

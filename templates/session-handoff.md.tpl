@@ -1,36 +1,21 @@
-# Session Handoff
+# Session handoff
 
-> What the next session needs to know right now. `/harness-anchor:session-end` overwrites it
-> every time (budget: ≤ 300 words / ~4KB — this file never grows). For history, see `progress.md`.
+<!-- Where things stand, for somebody who knows nothing about the last session.
+/harness-anchor:session-end rewrites it. 300 words are enough. -->
 
-**Last updated**: YYYY-MM-DD HH:MM
-**Last session**: N (see progress.md entry N)
-**Active feature**: <feature-id from feature_list.json>
+**Updated**:
+**Active feature**:
 
 ## Next action
 
-<!-- The ONE concrete thing the next session should do first. The start-up banner shows it. -->
+<!-- The one concrete thing to do first. The next session is shown this paragraph. -->
 
-## In flight
+## Half done
 
-<!-- 2-5 bullet points: what was just being worked on -->
+## Build and tests
 
-## Tests / build state
-
-<!-- pass | fail | not-run, with timestamps -->
-
-- Last build:
-- Last tests:
-- Last lint:
+<!-- Passed, failed or not run, and when -->
 
 ## Open questions
 
-<!-- What the user still has to decide -->
-
-## Risks / things to NOT touch
-
-<!-- Anything that's intentionally fragile or being worked around -->
-
-## Files modified this session
-
-<!-- For quick scan; full diff is in git log -->
+## Do not touch

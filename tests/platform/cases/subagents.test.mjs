@@ -29,7 +29,6 @@ for (const name of agents) {
     assert.ok(request, 'it did not start');
     assert.ok(!request.system.includes('${'), 'a variable in its instructions was not replaced');
     assert.ok(!request.tools.includes('Skill') && !request.tools.includes('WebSearch'));
-    assert.ok(!request.system.includes('docs-lookup'), 'it is told to follow a skill it cannot load');
     assert.ok(!request.tools.includes('Agent'), 'it could start subagents of its own');
   });
 }

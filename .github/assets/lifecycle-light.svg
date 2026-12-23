@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="976" height="364" viewBox="-8 -10 976 364" role="img" aria-labelledby="t d">
   <!-- lifecycle-dark.svg is this file with the other palette: only the :root line differs. Edit both. -->
   <title id="t">Where harness-anchor speaks up during a session</title>
-  <desc id="d">Five moments in one session. SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add context for the agent. PreCompact tells the compaction summary what to keep. Stop shows a message to the user. Skills and commands write state files that are tracked in git, and the next SessionStart reads them back.</desc>
+  <desc id="d">Four moments in one session. SessionStart, PostToolUse and PostToolUseFailure give the agent context. PreCompact tells the compaction summary what to keep. Stop shows a message to the user. Skills and commands write state files that are tracked in git, and the next SessionStart reads them back.</desc>
   <style>
     :root { --canvas: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --card: #ffffff; --bar: #f6f8fa; --rail: #afb8c1; --agent: #0969da; --agentbg: #ddf4ff; --you: #9a5b00; --youbg: #fff1d6; --accent: #c77700; }
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 13px; fill: var(--muted); }
@@ -23,79 +23,67 @@
     .dot { fill: var(--accent); }
   </style>
   <rect class="canvas" x="-8" y="-10" width="976" height="364" rx="10"/>
-  <path class="rail" d="M96 42H884"/>
+  <path class="rail" d="M120 42H884"/>
   <path class="rail" d="M878 36l7 6-7 6" stroke-linejoin="round" stroke-linecap="round"/>
 
-  <text class="when" x="96" y="22">Session starts</text>
-  <circle class="dot" cx="96" cy="42" r="6"/>
-  <rect class="card" x="8.5" y="62.5" width="175" height="152" rx="8"/>
+  <text class="when" x="120" y="22">Session starts</text>
+  <circle class="dot" cx="120" cy="42" r="6"/>
+  <rect class="card" x="8.5" y="62.5" width="223" height="152" rx="8"/>
   <text class="hook mono" x="22" y="88">SessionStart</text>
-  <text x="22" y="110">State banner, working</text>
-  <text x="22" y="128">rules and file index,</text>
-  <text x="22" y="146">capped at</text>
-  <text x="22" y="164">9,500 characters</text>
+  <text x="22" y="110">The active feature, the next</text>
+  <text x="22" y="128">action and how old it is, and</text>
+  <text x="22" y="146">five short rules. One line in a</text>
+  <text x="22" y="164">project that does not use it</text>
   <rect class="pill-agent" x="22" y="182" width="76" height="22" rx="11"/>
   <text class="tag agent" x="60" y="197">→ agent</text>
 
-  <text class="when" x="288" y="22">You send a prompt</text>
-  <circle class="dot" cx="288" cy="42" r="6"/>
-  <rect class="card" x="200.5" y="62.5" width="175" height="152" rx="8"/>
-  <text class="hook mono" x="214" y="88">UserPromptSubmit</text>
-  <text x="214" y="110">Flags wording that</text>
-  <text x="214" y="128">widens the scope</text>
-  <text x="214" y="146">while a feature is</text>
-  <text x="214" y="164">in progress</text>
-  <rect class="pill-agent" x="214" y="182" width="76" height="22" rx="11"/>
-  <text class="tag agent" x="252" y="197">→ agent</text>
+  <text class="when" x="360" y="22">After an edit or a failed call</text>
+  <circle class="dot" cx="360" cy="42" r="6"/>
+  <rect class="card" x="248.5" y="62.5" width="223" height="152" rx="8"/>
+  <text class="hook mono" x="262" y="88">PostToolUse, …Failure</text>
+  <text x="262" y="110">Two features with one id,</text>
+  <text x="262" y="128">changed evidence, clang-tidy</text>
+  <text x="262" y="146">findings. The same call, failed</text>
+  <text x="262" y="164">for the third time</text>
+  <rect class="pill-agent" x="262" y="182" width="76" height="22" rx="11"/>
+  <text class="tag agent" x="300" y="197">→ agent</text>
 
-  <text class="when" x="480" y="22">After each tool call</text>
-  <circle class="dot" cx="480" cy="42" r="6"/>
-  <rect class="card" x="392.5" y="62.5" width="175" height="152" rx="8"/>
-  <text class="hook mono" x="406" y="88">PostToolUse</text>
-  <text x="406" y="110">Repeated and failing</text>
-  <text x="406" y="128">calls, a filling</text>
-  <text x="406" y="146">context, new modules,</text>
-  <text x="406" y="164">clang-tidy findings</text>
-  <rect class="pill-agent" x="406" y="182" width="76" height="22" rx="11"/>
-  <text class="tag agent" x="444" y="197">→ agent</text>
+  <text class="when" x="600" y="22">Before compaction</text>
+  <circle class="dot" cx="600" cy="42" r="6"/>
+  <rect class="card" x="488.5" y="62.5" width="223" height="152" rx="8"/>
+  <text class="hook mono" x="502" y="88">PreCompact</text>
+  <text x="502" y="110">Says what the summary should</text>
+  <text x="502" y="128">keep: the active feature, how</text>
+  <text x="502" y="146">far its criteria are met, and</text>
+  <text x="502" y="164">decisions not yet in a file</text>
+  <rect class="pill-agent" x="502" y="182" width="92" height="22" rx="11"/>
+  <text class="tag agent" x="548" y="197">→ summary</text>
 
-  <text class="when" x="672" y="22">Before compaction</text>
-  <circle class="dot" cx="672" cy="42" r="6"/>
-  <rect class="card" x="584.5" y="62.5" width="175" height="152" rx="8"/>
-  <text class="hook mono" x="598" y="88">PreCompact</text>
-  <text x="598" y="110">Says what to keep:</text>
-  <text x="598" y="128">the active feature, its</text>
-  <text x="598" y="146">criteria, and decisions</text>
-  <text x="598" y="164">not yet in a file</text>
-  <rect class="pill-agent" x="598" y="182" width="92" height="22" rx="11"/>
-  <text class="tag agent" x="644" y="197">→ summary</text>
+  <text class="when" x="840" y="22">Agent stops</text>
+  <circle class="dot" cx="840" cy="42" r="6"/>
+  <rect class="card" x="728.5" y="62.5" width="223" height="152" rx="8"/>
+  <text class="hook mono" x="742" y="88">Stop</text>
+  <text x="742" y="110">Once per session, if the</text>
+  <text x="742" y="128">handoff is three or more</text>
+  <text x="742" y="146">commits behind</text>
+  <rect class="pill-you" x="742" y="182" width="62" height="22" rx="11"/>
+  <text class="tag you" x="773" y="197">→ you</text>
 
-  <text class="when" x="864" y="22">Agent stops</text>
-  <circle class="dot" cx="864" cy="42" r="6"/>
-  <rect class="card" x="776.5" y="62.5" width="175" height="152" rx="8"/>
-  <text class="hook mono" x="790" y="88">Stop</text>
-  <text x="790" y="110">Once per session, if</text>
-  <text x="790" y="128">the handoff is three</text>
-  <text x="790" y="146">or more commits</text>
-  <text x="790" y="164">behind</text>
-  <rect class="pill-you" x="790" y="182" width="62" height="22" rx="11"/>
-  <text class="tag you" x="821" y="197">→ you</text>
-
-  <path class="flow" d="M96 282v-60M90 229l6-7 6 7"/>
-  <text x="112" y="256">read back at session start</text>
-  <path class="flow" d="M480 222v60M474 275l6 7 6-7"/>
-  <text x="496" y="256">written by skills and commands as the work happens</text>
+  <path class="flow" d="M120 282v-60M114 229l6-7 6 7"/>
+  <text x="136" y="256">read back at session start</text>
+  <path class="flow" d="M600 222v60M594 275l6 7 6-7"/>
+  <text x="616" y="256">written by skills and commands as the work happens</text>
 
   <rect class="bar" x="8.5" y="288.5" width="943" height="47" rx="8"/>
   <text class="label" x="24" y="316.5">State files, tracked in git</text>
   <rect class="card" x="212.5" y="298.5" width="148" height="27" rx="6"/>
   <text class="file mono" x="286.5" y="316.5">feature_list.json</text>
-  <rect class="card" x="372.5" y="298.5" width="104" height="27" rx="6"/>
-  <text class="file mono" x="424.5" y="316.5">progress.md</text>
-  <rect class="card" x="488.5" y="298.5" width="156" height="27" rx="6"/>
-  <text class="file mono" x="566.5" y="316.5">session-handoff.md</text>
+  <rect class="card" x="372.5" y="298.5" width="156" height="27" rx="6"/>
+  <text class="file mono" x="450.5" y="316.5">session-handoff.md</text>
+  <rect class="card" x="540.5" y="298.5" width="104" height="27" rx="6"/>
+  <text class="file mono" x="592.5" y="316.5">progress.md</text>
   <rect class="card" x="656.5" y="298.5" width="134" height="27" rx="6"/>
   <text class="file mono" x="723.5" y="316.5">golden-rules.md</text>
-  <rect class="card" x="802.5" y="298.5" width="126" height="27" rx="6"/>
-  <text class="file mono" x="865.5" y="316.5">PROJECT-TOC.md</text>
+  <rect class="card" x="802.5" y="298.5" width="92" height="27" rx="6"/>
+  <text class="file mono" x="848.5" y="316.5">AGENTS.md</text>
 </svg>

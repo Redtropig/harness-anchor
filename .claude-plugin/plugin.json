@@ -1,7 +1,7 @@
 {
   "name": "harness-anchor",
-  "description": "Warn-only, zero-dependency runtime harness layer for Claude Code (companion to superpowers): persistent state, scope control (prompt + action side), Default-FAIL verification & coverage gates, entropy governance (golden-rules + drift detection), and first-class C/C++ engineering (CMake/Meson/Make/Bazel + clang-tidy + sanitizers).",
-  "version": "0.18.2",
+  "description": "Warn-only Claude Code plugin that keeps feature state, scope and handoffs on disk so they survive compaction, and asks for evidence before work is called done. Also covers C/C++ builds, clang-tidy and sanitizers. Plain bash hooks, no MCP server. Companion to superpowers.",
+  "version": "0.19.0",
   "author": {
     "name": "redtropig"
   },

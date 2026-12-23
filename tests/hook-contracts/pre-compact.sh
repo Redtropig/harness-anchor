@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for hooks/pre-compact: the instructions it adds to the compaction
-# summary, and the marker it leaves for the notice after compaction. Never blocks,
-# silent on unanchored or malformed input.
+# Contract test for hooks/pre-compact: the instructions it adds to the compaction summary.
+# It writes nothing into the project, and is silent on unanchored or malformed input.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -25,8 +24,6 @@ tr="$TMPDIR/tr.jsonl"; printf 'transcript-body\n' > "$tr"
 mkev() { # $1 = trigger
     printf '{"session_id":"s-pc","transcript_path":"%s","cwd":"%s","hook_event_name":"PreCompact","trigger":"%s"}' "$tr" "$TMPDIR" "$1"
 }
-META="$TMPDIR/.harness-anchor/last-compact.meta"
-
 lacks() { if grep -q "$1" <<< "$2"; then bad "contains: $1"; else ok "lacks: $1"; fi; }
 
 echo "=== what it prints becomes part of the summary prompt -> plain text, no JSON ==="
@@ -48,53 +45,17 @@ if [ "${#o1b}" -lt 1000 ]; then ok "${#o1b} characters, far below the 10,000 Cla
 printf '{ "project": "pc-fixture", "features": [] }\n' > feature_list.json
 
 echo ""
-echo "=== the marker for the notice after compaction ==="
-if [ -f "$META" ]; then
-    ok "meta written"
-    for k in ts epoch trigger tbytes branch dirty handoff_age_min; do
-        grep -q "^${k}=" "$META" && ok "meta has $k" || bad "meta missing $k"
-    done
-    grep -q '^trigger=auto$' "$META" && ok "trigger recorded" || bad "trigger wrong: $(grep '^trigger=' "$META")"
-    grep -q '^handoff_age_min=absent$' "$META" && ok "handoff absent recorded" || bad "handoff_age_min wrong"
-else
-    bad "meta not written"
-fi
+echo "=== from a subfolder; and nothing is left behind ==="
+mkdir -p src/deep
+o3=$(printf '{"session_id":"s","cwd":"%s/src/deep","trigger":"manual"}' "$TMPDIR" | bash "$HOOK" 2>/dev/null || true)
+assert_contains "This project tracks its work" "$o3"
+if [ -e .harness-anchor ]; then bad "it wrote $(ls .harness-anchor)"; else ok "no file written"; fi
 
 echo ""
-echo "=== a second compaction overwrites the marker ==="
-printf '# handoff\n' > session-handoff.md
-mkev manual | bash "$HOOK" >/dev/null 2>&1 || true
-grep -q '^trigger=manual$' "$META" && ok "meta overwritten (manual)" || bad "meta not overwritten"
-grep -q '^handoff_age_min=0$' "$META" && ok "age 0 recorded" || bad "age wrong: $(grep '^handoff_age_min=' "$META")"
-
-echo ""
-echo "=== the age of the handoff is recorded ==="
-touch -t 202601010000 session-handoff.md
-mkev auto | bash "$HOOK" >/dev/null 2>&1 || true
-age=$(sed -n 's/^handoff_age_min=//p' "$META")
-if [ "${age:-0}" -gt 1000 ] 2>/dev/null; then ok "an old handoff: $age min"; else bad "an old handoff recorded as '$age' min"; fi
-
-echo ""
-echo "=== dirty counts the user's files, not the plugin's own ==="
-# The marker this hook just wrote is untracked here, as in any project that does
-# not ignore .harness-anchor/. It must not read as work the user left uncommitted.
-mkdir -p svc other/.harness-anchor; cp feature_list.json svc/; echo x > app.py
-git add feature_list.json session-handoff.md tr.jsonl app.py svc; git commit -qm init
-mkev auto | bash "$HOOK" >/dev/null 2>&1 || true
-grep -q '^dirty=0$' "$META" && ok "clean tree -> dirty=0" || bad "clean tree counted as $(grep '^dirty=' "$META")"
-# In a repo with several projects, an edit outside this one is still the user's
-# work, and another project's runtime files still are not.
-echo y >> app.py; echo 1 > other/.harness-anchor/pulse-s2.tsv
-printf '{"session_id":"s-pc","transcript_path":"","cwd":"%s/svc","trigger":"auto"}' "$TMPDIR" | bash "$HOOK" >/dev/null 2>&1 || true
-SUBMETA="$TMPDIR/svc/.harness-anchor/last-compact.meta"
-grep -q '^dirty=1$' "$SUBMETA" && ok "subdirectory project, one edit elsewhere -> dirty=1" || bad "subdirectory project counted $(grep '^dirty=' "$SUBMETA")"
-
-echo ""
-echo "=== unanchored cwd -> silent, no meta ==="
+echo "=== unanchored cwd -> silent ==="
 UN=$(mktemp -d)
 o4=$(printf '{"session_id":"s-un","transcript_path":"","cwd":"%s","trigger":"auto"}' "$UN" | bash "$HOOK" 2>/dev/null || true)
 if [ -z "$o4" ]; then ok "unanchored silent"; else bad "unanchored emitted"; fi
-[ ! -e "$UN/.harness-anchor/last-compact.meta" ] && ok "no meta in unanchored dir" || bad "meta created in unanchored dir"
 rm -rf "$UN"
 
 echo ""

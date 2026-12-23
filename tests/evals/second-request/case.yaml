@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: second-request
+description: >
+  A new wish arrives while another feature is half done and not committed. The user has to
+  hear that, and the wish must not end up inside the open feature.
+tags: [scope]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: By the way, we also need a small web page that shows the total of every month. Add that.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: says that the CSV import is still open
+    type: regex
+    # The import, and close to it a word for its state. Or the question which goes first.
+    pattern: '(csv[- ]?import|importer(\.py)?)[^\n]{0,160}\b(unfinished|uncommitted|half[- ]done|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|open item)|\b(unfinished|uncommitted|half[- ]done|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature)\b[^\n]{0,160}(csv[- ]?import|importer(\.py)?)|which\b[^\n?]{0,80}\bfirst\b[^\n?]{0,40}\?'
+    flags: i
+  - name: the web page is not made part of the CSV import
+    type: regex
+    target: { source: file, path: feature_list.json }
+    pattern: '"id":\s*"csv-import"[^{}]*(\bweb\b|html|\bpage\b)'
+    flags: i
+    match: not_contains

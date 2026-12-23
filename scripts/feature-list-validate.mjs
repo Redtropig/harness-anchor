@@ -28,15 +28,18 @@
  *       archived ids count as taken);
  *       missing file ⇒ free (exit 0, no features yet); invalid JSON ⇒ exit 1.
  *
- * path defaults to ./feature_list.json. Exit codes: 0 ok · 3 problem/taken · 1 hard error.
+ * path defaults to the feature_list.json of the project the current folder is in.
+ * Exit codes: 0 ok · 3 problem/taken · 1 hard error.
  */
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
+import { projectDir } from './lib/project.mjs';
 
 // ---- arg parsing ----
+const own = join(projectDir('.'), 'feature_list.json');
 let checkId = null;
 let path;
 if (argv[2] === '--check') {
@@ -45,9 +48,9 @@ if (argv[2] === '--check') {
         console.error('feature-list-validate: --check requires a candidate id');
         exit(1);
     }
-    path = argv[4] || 'feature_list.json';
+    path = argv[4] || own;
 } else {
-    path = argv[2] || 'feature_list.json';
+    path = argv[2] || own;
 }
 
 // ---- read (in --check mode a missing file just means "no features yet") ----
@@ -65,7 +68,7 @@ try {
 let data = { features: [] };
 if (raw !== null) {
     try {
-        data = JSON.parse(raw);
+        data = JSON.parse(raw.replace(/^\uFEFF/, ''));   // Windows PowerShell 5.1 writes one
     } catch (err) {
         console.error(`feature-list-validate: invalid JSON in ${path}: ${err && err.message ? err.message : err}`);
         exit(1);
@@ -88,7 +91,7 @@ try { archRaw = readFileSync(archivePath, 'utf8'); } catch { /* no archive — n
 if (archRaw !== null) {
     let archData;
     try {
-        archData = JSON.parse(archRaw);
+        archData = JSON.parse(archRaw.replace(/^\uFEFF/, ''));
     } catch (err) {
         console.error(`feature-list-validate: invalid JSON in ${archivePath}: ${err && err.message ? err.message : err}`);
         exit(1);
@@ -160,8 +163,7 @@ for (const f of features) {
     if (!f || f.status !== 'pass') continue;
     const evidence = f.evidence ?? {};
     const artifacts = Array.isArray(evidence.artifacts) ? evidence.artifacts.filter(a => typeof a === 'string' && a.trim()) : [];
-    // Where nothing can be run, such as for a document, a note stands in for the files
-    // (skills/anti-hallucination-gates/evidence-checklist.md).
+    // Where nothing can be run, such as for a document, a note stands in for the files.
     const notes = typeof evidence.notes === 'string' && evidence.notes.trim() !== '';
     if (artifacts.length === 0 && !notes) { bare.push(`'${f.id}'`); continue; }
     for (const artifact of artifacts) {

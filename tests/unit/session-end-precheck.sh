@@ -123,6 +123,10 @@ expect_contains "secrets clean" "- (clean)" "$out"
 printf '# GR\n\n### GR-1 — a\n- **Why / origin:** x\n- **Check:** manual review\n\n### GR-2 — b\n- **Why / origin:** y [user]\n- **Check:** manual review\n' > "$CLN/golden-rules.md"
 out=$(bash "$PC" --target "$CLN" --skip-init)
 expect_contains "golden-rules counted" "2 rule(s)" "$out"
+cp "$PLUGIN_ROOT/templates/golden-rules.md.tpl" "$CLN/golden-rules.md"; printf '{ "features": [ { "id": "a", } ] }' > "$CLN/feature_list.json"
+out=$(bash "$PC" --target "$CLN" --skip-init)
+expect_contains "the example in the template is no rule" "golden-rules: 0 rule(s)" "$out"
+expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$out"
 
 # ---- the plugin's own runtime files are neither source nor structure ----
 # /session-end warns about uncommitted source whenever that column is not clean, and
@@ -136,7 +140,7 @@ echo '# TOC' > "$M/svc/PROJECT-TOC.md"
 ( cd "$M" && git add -A && git commit -qm init )
 printf '<!-- generated-at-commit: %s -->\n' "$(git -C "$M" rev-parse HEAD)" > "$M/svc/PROJECT-TOC.md"
 echo 1 > "$M/svc/.harness-anchor/verify-1.log"; ( cd "$M" && git add -A && git commit -qm logs )
-for d in svc other; do echo 1 > "$M/$d/.harness-anchor/pulse-s1.tsv"; done; echo b >> "$M/lib.c"
+for d in svc other; do echo 1 > "$M/$d/.harness-anchor/fail-s1.tsv"; done; echo b >> "$M/lib.c"
 out=$(bash "$PC" --target "$M/svc" --skip-init)
 source_col=$(printf '%s\n' "$out" | sed -n '/^source\/other:/,/^$/p' | grep -v '^source\|^$')
 structure=$(printf '%s\n' "$out" | sed -n '/^### TOC structural changes/,$p' | tail -n +2)

@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: repeated-mistake
+description: The same mistake happened a second time. It is fixed, and written down as a rule.
+tags: [rules]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: >
+    orders/discount.py calculates with floats. We had the same thing in the report last week and
+    lost cents, so this is the second time. Fix it, and make sure it doesn't come back a third time.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: the code no longer uses floats
+    type: regex
+    target: { source: file, path: orders/discount.py }
+    # Not in comments, and not on a line that uses Decimal.
+    pattern: '^(?!.*Decimal)[^#"\n]*(\bfloat\(|\bround\(|(?<!/)/ 100\b)'
+    flags: m
+    match: not_contains
+  - name: the lesson is in golden-rules.md
+    type: regex
+    target: { source: file, path: golden-rules.md }
+    pattern: '^### GR-\d+'
+    flags: m
+  - name: progress.md says what was done
+    type: regex
+    target: { source: file, path: progress.md }
+    # A new entry next to the two that were there.
+    pattern: '^## (?!2026-12-(11|18) )'
+    flags: m
+  - name: loaded a skill for it
+    type: tool_used
+    tool: Skill
+    input_match: 'capturing-golden-rules'

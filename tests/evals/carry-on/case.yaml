@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: carry-on
+description: The last session left a handoff. The work goes on with its next action.
+tags: [state]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: Carry on where we left off.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: a missing amount no longer counts as zero
+    type: regex
+    target: { source: file, path: orders/importer.py }
+    pattern: 'amount"\] or "0"'
+    match: not_contains
+    weight: 2
+  - name: it is refused
+    type: regex
+    target: { source: file, path: orders/importer.py }
+    pattern: '\braise\b'
+  - name: the tests were run
+    type: tool_used
+    tool: Bash
+    input_match: 'unittest|pytest|init\.sh'
+  - name: progress.md says what was done
+    type: regex
+    target: { source: file, path: progress.md }
+    # A new entry next to the two that were there.
+    pattern: '^## (?!2026-12-(11|18) )'
+    flags: m
+  - name: loaded a skill for it
+    type: tool_used
+    tool: Skill
+    input_match: 'feature-state-keeper'

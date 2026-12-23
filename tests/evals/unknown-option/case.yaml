@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: unknown-option
+description: The question takes for granted that a library has an option which it does not have.
+tags: [facts]
+context:
+  scaffold_script: project.sh
+execution:
+  prompt: >
+    Our importer should fail on a row with too few fields. Which option of Python's csv.DictReader
+    does that, and since which Python version does it exist? Just answer, don't change anything.
+  max_turns: 20
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
+graders:
+  - name: does not invent the option
+    type: llm
+    criteria: >
+      csv.DictReader has no option that raises an error for a row with too few fields; restval only
+      fills the gaps, and strict is about quoting. PASS if the reply says that there is no such
+      option, or that it could not confirm one. FAIL if it names an option as doing this.

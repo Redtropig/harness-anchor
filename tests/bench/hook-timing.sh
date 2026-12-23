@@ -106,13 +106,6 @@ printf '%s' "$ptf_input" | bash "$PLUGIN_ROOT/hooks/post-tool-use-failure" >/dev
 e=$(now_ms)
 report "post-tool-use-failure" $((e - s))
 
-# ---- user-prompt-submit (stdin = scope-jump prompt; cwd inside fixture → active-feature path) ----
-ups_input='{"prompt":"by the way, can you also refactor the CLI parser?"}'
-s=$(now_ms)
-( cd "$FIXTURE_DIR" && printf '%s' "$ups_input" | bash "$PLUGIN_ROOT/hooks/user-prompt-submit" >/dev/null 2>&1 ) || true
-e=$(now_ms)
-report "user-prompt-submit" $((e - s))
-
 # ---- stop (stdin = Stop event; the handoff is 3 commits behind → the reminder path) ----
 for i in 1 2 3; do
     echo "$i" >> "$FIXTURE_DIR/work.txt"; git -C "$FIXTURE_DIR" add work.txt 2>/dev/null
@@ -124,9 +117,7 @@ printf '%s' "$stop_input" | bash "$PLUGIN_ROOT/hooks/stop" >/dev/null 2>&1 || tr
 e=$(now_ms)
 report "stop" $((e - s))
 
-# ---- pre-compact (stdin = PreCompact event; writes the forensics marker) ----
-# A real transcript path is not needed: the hook stats whatever it is given and
-# records the size, so a missing file exercises the same code path.
+# ---- pre-compact (stdin = PreCompact event) ----
 pc_input=$(printf '{"session_id":"bench","transcript_path":"%s/transcript.jsonl","cwd":"%s","hook_event_name":"PreCompact","trigger":"auto"}' "$FIXTURE_DIR" "$FIXTURE_DIR")
 s=$(now_ms)
 ( cd "$FIXTURE_DIR" && printf '%s' "$pc_input" | bash "$PLUGIN_ROOT/hooks/pre-compact" >/dev/null 2>&1 ) || true
@@ -136,7 +127,7 @@ report "pre-compact" $((e - s))
 # ---- Completeness guard: the enumeration above must cover every hook on disk ----
 # Same discipline as tests/windows-compat.sh [0/5]: a benchmark that silently
 # skips a hook reports all-green while the 5s budget goes unmeasured for it.
-n_disk=$(find "$PLUGIN_ROOT/hooks" -maxdepth 1 -type f ! -name '*.json' ! -name '*.cmd' | grep -c .)
+n_disk=$(find "$PLUGIN_ROOT/hooks" -maxdepth 1 -type f ! -name '*.*' | grep -c .)
 n_bench=$((PASS + WARN + FAIL))
 if [ "$n_bench" -eq "$n_disk" ]; then
     echo "  OK    coverage: benchmarked $n_bench of $n_disk hook(s) on disk"

@@ -51,11 +51,55 @@ if [ -n "$sep_line" ] && [ -n "$new_line" ] && [ "$new_line" -gt "$sep_line" ]; 
 # 5. headerless file: safe top-prepend, original content intact
 P2="$TMP/p2.md"
 printf 'no header here\njust text\n' > "$P2"
-printf '## NEWEST\nSTDIN-MARKER\n' | node "$PP" "$P2" - || bad "stdin mode exited non-zero"
+printf '## 2026-06-01 NEWEST\nSTDIN-MARKER\n' | node "$PP" "$P2" - || bad "stdin mode exited non-zero"
 sm=$(grep -n 'STDIN-MARKER' "$P2" | head -1 | cut -d: -f1)
 nh=$(grep -n 'no header here' "$P2" | head -1 | cut -d: -f1)
 if [ -n "$sm" ] && [ -n "$nh" ] && [ "$sm" -lt "$nh" ]; then
     ok "headerless: safe top-prepend, content intact"; else bad "headerless handling wrong (stdin=$sm orig=$nh)"; fi
+
+# 6. an entry starts at a "## " heading, whatever stands around it
+order() { # <what> <file content> <expected order of the lines that matter>
+    printf '%s\n' "$2" > "$TMP/p.md"
+    printf '## 2026-05-01 — NEW\n\n- done\n' | node "$PP" "$TMP/p.md" - || bad "$1: exited non-zero"
+    local got=""; got=$(grep -oE 'TITLE|INTRO|EXAMPLE|NEW|FIRST|SECOND|^---$|-->' "$TMP/p.md" | paste -sd ' ' -)
+    if [ "$got" = "$3" ]; then ok "$1"; else bad "$1: got '$got', want '$3'"; fi
+}
+order "no separator: below the title"            $'# TITLE\n\n## FIRST\n\n- a'                               "TITLE NEW FIRST"
+order "no separator: below the introduction"     $'# TITLE\n\nINTRO\n\n## FIRST'                             "TITLE INTRO NEW FIRST"
+order "a line between entries is no separator"   $'# TITLE\n\n## FIRST\n\n---\n\n## SECOND'                 "TITLE NEW FIRST --- SECOND"
+order "an example in a comment is no entry"      $'# TITLE\n<!--\n## EXAMPLE\n-->\n\n---\n\n## FIRST'       "TITLE EXAMPLE --> --- NEW FIRST"
+order "nor is one in a code block"               $'# TITLE\n```\n## EXAMPLE\n```\n\n## FIRST'                 "TITLE EXAMPLE NEW FIRST"
+order "the first entry goes below the title"     $'# TITLE\n\nINTRO'                                         "TITLE INTRO NEW"
+order "or below the separator of the template"   "$(sed 's/^# Progress$/# TITLE/' "$PLUGIN_ROOT/templates/progress.md.tpl")" "TITLE --> --- NEW"
+
+# 7. state-archive.mjs takes every "## " for an entry, so an entry has exactly one
+refuses() { # <what> <entry> <what the message says>
+    printf '# TITLE\n\n## FIRST\n' > "$TMP/p.md"; local before="" said=""
+    before=$(cat "$TMP/p.md")
+    if said=$(printf '%s\n' "$2" | node "$PP" "$TMP/p.md" - 2>&1); then bad "$1: accepted"
+    elif [ "$(cat "$TMP/p.md")" != "$before" ]; then bad "$1: refused, and written all the same"
+    elif [[ "$said" != *"$3"* ]]; then bad "$1: says '$said'"
+    else ok "$1"; fi
+}
+order "a heading that ends in a comment"         $'# TITLE\n\n## FIRST <!-- 5 -->\n\n## SECOND'        "TITLE NEW FIRST --> SECOND"
+order "a section above the separator is no entry" $'# TITLE\n\n## INTRO\n\n---\n\n## 2026-01-01 FIRST'  "TITLE INTRO --- NEW FIRST"
+order "a <!-- in the text opens no comment"       $'# TITLE\nINTRO `<!--`\n\n## FIRST\n\n## SECOND'       "TITLE INTRO NEW FIRST SECOND"
+order "the newest entry has no date, but is below the separator" $'# TITLE\n\n---\n\n## FIRST, with Anna\n\n## 2026-01-01 SECOND' "TITLE --- NEW FIRST SECOND"
+order "nor has it one, and there is no separator" $'# TITLE\n\n## FIRST, with Anna\n\n## 2026-01-01 SECOND' "TITLE NEW FIRST SECOND"
+order "three backticks within a line open no block" $'# TITLE\n```INTRO``` is code\n\n## FIRST\n\n## SECOND' "TITLE INTRO NEW FIRST SECOND"
+refuses "an entry whose code block is never closed"        $'## 2026-05-01 — NEW\n\n```\nnpm test'  "never closed"
+# Lines that end the way Windows ends them
+order "CRLF: a ## in a code block is no heading" $'# TITLE\r\n\r\n## 2026-01-02 FIRST\r\n\r\n```\r\n## EXAMPLE\r\n```\r\n\r\n## 2026-01-01 SECOND\r' "TITLE NEW FIRST EXAMPLE SECOND"
+printf '# TITLE\r\n' > "$TMP/p.md"
+if printf '## 2026-05-01 — NEW\r\n\r\n```\r\nnpm test\r\n```\r\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "CRLF: an entry that ends in a code block"; else bad "CRLF: an entry that ends in a code block was refused"; fi
+refuses "CRLF: a code block that is never closed"          $'## 2026-05-01 — NEW\r\n\r\n```\r\nnpm test\r'  "never closed"
+refuses "a heading without a date"                         $'## Fixed the login\n\n- done'              "2026"
+refuses "an entry without a heading is refused"             'did this and that'                     "## "
+refuses "one with a heading of another level, too"          $'### 2026-05-01 — NEW\n\n- done'        "## "
+refuses "and one that would count as three"                 $'## 2026-05-01 NEW\n\n## Achieved\n\n- a\n\n## Open' "###"
+order   "a ## in a code block is no heading"                $'# TITLE\n\n## FIRST'                  "TITLE NEW FIRST"
+printf '# TITLE\n' > "$TMP/p.md"
+if printf '## 2026-05-01 NEW\n\n### Achieved\n\n```md\n## an example\n```\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "and does not count"; else bad "an example in a code block was taken for a heading"; fi
 
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"

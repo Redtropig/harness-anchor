@@ -1,162 +1,104 @@
 #!/usr/bin/env bash
-# Contract test for hooks/post-tool-use.
-#
-# Sets up a temp project with a feature_list.json containing a 'pass' feature,
-# then invokes post-tool-use with a synthetic Edit event on a source file.
-# Expects: hook stdout is valid JSON containing a 'Note:' regression warning.
-
+# Contract test for hooks/post-tool-use: what it says about the ledger and about evidence,
+# and that it is silent about ordinary work.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-# JSON validity via the shared engine chain (python3→python→py→node); rc=2 = no
-# engine → honest SKIP, not a false FAIL on engine-less machines. (v0.13.0)
 # shellcheck disable=SC1091
-. "$PLUGIN_ROOT/scripts/lib/portable.sh" 2>/dev/null || true
+. "$PLUGIN_ROOT/scripts/lib/portable.sh"
 
-TMPDIR=$(mktemp -d)
-trap 'rm -rf "$TMPDIR"' EXIT
+PASS=0; FAIL=0
+ok()  { echo "  OK   $*"; PASS=$((PASS+1)); }
+bad() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
 
-cd "$TMPDIR" || exit 1
-mkdir -p src
-
-# Build a fixture project anchored with feature_list.json marking one feature pass.
-cat > feature_list.json <<'EOF'
-{
-  "project": "fixture",
-  "features": [
-    {
-      "id": "feat-a",
-      "name": "Feature A",
-      "description": "passed feature",
-      "status": "pass",
-      "done_criteria": ["build", "tests"],
-      "evidence": {
-        "timestamp": "2026-01-01T00:00:00Z",
-        "commit": "abc123",
-        "artifacts": [".build/build.log"]
-      }
-    }
-  ]
+P=$(mktemp -d); trap 'rm -rf "$P"' EXIT
+mkdir -p "$P/src" "$P/docs"
+git -C "$P" init -q
+ledger() { # <id of the second feature>
+    cat > "$P/feature_list.json" <<JSON
+{ "project": "shop", "features": [
+  { "id": "cart", "name": "Cart", "description": "d", "status": "pass", "done_criteria": ["c"],
+    "evidence": { "timestamp": "2026-01-01T00:00:00Z", "commit": "abc1234", "artifacts": ["docs/cart.md:12-40", "test.log"] } },
+  { "id": "$1", "name": "Checkout", "description": "d", "status": "in-progress", "done_criteria": ["c"] }
+] }
+JSON
 }
-EOF
+ledger checkout
+git -C "$P" add -A; git -C "$P" -c user.name=t -c user.email=t@example.com commit -qm start
 
-echo 'int main(){return 0;}' > src/main.cpp
-
-# Simulate Claude Code's PostToolUse stdin payload.
-input_json=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/src/main.cpp"}}' "$TMPDIR")
-
-# Run the hook.
-output=$(printf '%s' "$input_json" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-
-PASS=0
-FAIL=0
-
-assert_contains() {
-    if grep -q "$1" <<< "$2"; then
-        echo "  OK   contains: $1"
-        PASS=$((PASS+1))
-    else
-        echo "  FAIL missing: $1 (in: $(printf '%s' "$2" | head -c 200))"
-        FAIL=$((FAIL+1))
-    fi
+says() { # <tool> <path in the project>
+    printf '{"session_id":"s","cwd":"%s","tool_name":"%s","tool_input":{"file_path":"%s/%s"},"tool_response":{}}' "$P" "$1" "$P" "$2" \
+        | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null
+}
+silent() { # <label> <tool> <path>
+    local out; out=$(says "$2" "$3")
+    if [ -z "$out" ]; then ok "silent: $1"; else bad "should be silent: $1 — got $(head -c 200 <<< "$out")"; fi
+}
+expect() { # <label> <tool> <path> <text>...
+    local out label="$1" missing="" t; out=$(says "$2" "$3"); shift 3
+    printf '%s' "$out" | ha_json_valid
+    case $? in 1) missing=" valid-JSON" ;; esac
+    for t in '"hookEventName": "PostToolUse"' "$@"; do grep -qF "$t" <<< "$out" || missing="$missing '$t'"; done
+    if [ -z "$missing" ]; then ok "$label"; else bad "$label: missing$missing in: $(head -c 300 <<< "$out")"; fi
 }
 
-assert_json_valid() {
-    printf '%s' "$1" | ha_json_valid
-    case $? in
-        0) echo "  OK   valid JSON"; PASS=$((PASS+1)) ;;
-        2) echo "  SKIP json-validity (no JSON engine on this machine)" ;;
-        *) echo "  FAIL invalid JSON output: $(printf '%s' "$1" | head -c 200)"; FAIL=$((FAIL+1)) ;;
-    esac
+echo "=== ordinary work: nothing to say ==="
+echo x > "$P/src/pay.py"; silent "a new module while a feature is open" Write src/pay.py
+echo y > "$P/src/pay.py"; silent "a change to a source file after another feature has passed" Edit src/pay.py
+echo z > "$P/docs/cart.md.bak"; silent "a file whose name only resembles a piece of evidence" Write docs/cart.md.bak
+silent "a ledger in good order" Edit feature_list.json
+{ says Edit src/pay.py; says Edit src/pay.py; says Edit src/pay.py; says Edit src/pay.py; } > "$P/out"
+if [ -s "$P/out" ]; then bad "the same edit four times is no business of this hook: $(head -c 200 "$P/out")"; else ok "silent: the same edit, several times"; fi
+if [ -e "$P/.harness-anchor" ]; then bad "it leaves files behind: $(ls "$P/.harness-anchor")"; else ok "it writes nothing into the project"; fi
+
+echo "=== something is wrong with the file ==="
+expect "a file that is evidence for a passed feature" Edit docs/cart.md "docs/cart.md" "'cart'" "evidence"
+ledger cart
+expect "two features with one id" Write feature_list.json "'cart'" "id"
+printf '{ "project": "shop", "features": [' > "$P/feature_list.json"
+silent "a ledger that does not parse (nothing can be said about ids)" Write feature_list.json
+
+# One entry in a bad shape is no reason to keep quiet about the others.
+odd_shapes() { # <prefix of the labels>
+    local broken="" path="" full=""
+    for broken in '"see the log"' '["docs/b.md"]' '{ "artifacts": "docs/b.md" }' '{ "artifacts": [7, null] }'; do
+        cat > "$P/feature_list.json" <<JSON
+{ "features": [ "a note", { "id": "odd", "status": "pass", "evidence": $broken },
+  { "id": "cart", "status": "pass", "evidence": { "artifacts": ["docs/cart.md"] } }, { "id": "cart", "status": "planned" } ] }
+JSON
+        expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" "more than one"
+        expect "$1an entry with the evidence $broken: so is the others' evidence" Edit docs/cart.md "'cart'" "evidence"
+    done
+    # On Windows a full path is written C:/..., and that is how Python and Node see the project.
+    full="$P"; ! command -v cygpath >/dev/null 2>&1 || full=$(cygpath -m "$P")
+    for path in './docs/cart.md' "$full/docs/cart.md:3" 'docs//cart.md' 'docs\\cart.md'; do
+        printf '{ "features": [ { "id": "cart", "status": "pass", "evidence": { "artifacts": ["%s"] } } ] }' "$path" > "$P/feature_list.json"
+        expect "$1evidence written as ${path/#"$full"/<project>}" Edit docs/cart.md "'cart'" "evidence"
+    done
+    printf '{ "features": [ { "id": "cart", "status": "pass", "evidence": { "artifacts": "docs/cart.md" } } ] }' > "$P/feature_list.json"
+    expect "$1a single file instead of a list" Edit docs/cart.md "'cart'" "evidence"
 }
+odd_shapes ""
 
-echo "=== post-tool-use contract test ==="
-echo "Output (truncated):"
-echo "${output:0:300}"
-echo "---"
-
-if [ -z "$output" ]; then
-    echo "  FAIL no output emitted; expected warning for pass-feature edit"
-    FAIL=$((FAIL+1))
-else
-    assert_json_valid "$output"
-    assert_contains "hookSpecificOutput" "$output"
-    assert_contains "PostToolUse" "$output"
-    assert_contains "feat-a" "$output"
-    assert_contains "/harness-anchor:sanitize" "$output"
+echo "=== with Node instead of Python, and with neither ==="
+SHIM=$(mktemp -d); trap 'rm -rf "$P" "$SHIM"' EXIT
+for t in python3 python py; do printf '#!/bin/sh\nexit 127\n' > "$SHIM/$t"; chmod +x "$SHIM/$t"; done
+ledger cart
+if command -v node >/dev/null 2>&1; then
+    PATH="$SHIM:$PATH" expect "node: two features with one id" Write feature_list.json "'cart'" "id"
+    ledger checkout
+    PATH="$SHIM:$PATH" expect "node: a file that is evidence" Edit docs/cart.md "'cart'" "evidence"
+    PATH="$SHIM:$PATH" silent "node: a file whose name only resembles one" Write docs/cart.md.bak
+    PATH="$SHIM:$PATH" odd_shapes "node: "
+    ledger checkout
 fi
+printf '#!/bin/sh\nexit 127\n' > "$SHIM/node"; chmod +x "$SHIM/node"
+PATH="$SHIM:$PATH" silent "no engine: the checks are skipped" Write feature_list.json
 
-# Negative test: editing a file in NON-anchored dir should produce no output.
-TMPDIR2=$(mktemp -d)
-trap 'rm -rf "$TMPDIR" "$TMPDIR2"' EXIT
-cd "$TMPDIR2" || exit 1
-input_json2=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/foo.txt"}}' "$TMPDIR2")
-output2=$(printf '%s' "$input_json2" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
+echo "=== outside an anchored project ==="
+rm "$P/feature_list.json"; silent "no ledger, nothing to say" Edit src/pay.py
 
 echo ""
-echo "=== negative test (no anchor) ==="
-if [ -z "$output2" ]; then
-    echo "  OK   silent for non-anchored project"
-    PASS=$((PASS+1))
-else
-    echo "  FAIL expected silent, got: $(printf '%s' "$output2" | head -c 100)"
-    FAIL=$((FAIL+1))
-fi
-
-# Duplicate feature-id test: editing feature_list.json with a colliding id must warn.
-# Pins the post-tool-use hook (L3) to agree with feature-list-validate.mjs (L2).
-TMPDIR3=$(mktemp -d)
-trap 'rm -rf "$TMPDIR" "$TMPDIR2" "$TMPDIR3"' EXIT
-cat > "$TMPDIR3/feature_list.json" <<'EOF'
-{
-  "project": "fixture",
-  "features": [
-    { "id": "parser", "name": "P1", "description": "d", "status": "planned", "done_criteria": ["x"] },
-    { "id": "parser", "name": "P2", "description": "d", "status": "in-progress", "done_criteria": ["x"] }
-  ]
-}
-EOF
-input_json3=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/feature_list.json"}}' "$TMPDIR3")
-output3=$(printf '%s' "$input_json3" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-
-echo ""
-echo "=== duplicate feature-id test ==="
-if [ -z "$output3" ]; then
-    echo "  FAIL no output emitted; expected duplicate-id warning"
-    FAIL=$((FAIL+1))
-else
-    assert_json_valid "$output3"
-    assert_contains "Duplicate feature id" "$output3"
-    assert_contains "parser" "$output3"
-fi
-
-# Negative: a UNIQUE-id ledger edit must stay silent (no false dup warning).
-cat > "$TMPDIR3/feature_list.json" <<'EOF'
-{
-  "project": "fixture",
-  "features": [
-    { "id": "parser", "name": "P1", "description": "d", "status": "in-progress", "done_criteria": ["x"] },
-    { "id": "engine", "name": "E", "description": "d", "status": "planned", "done_criteria": ["x"] }
-  ]
-}
-EOF
-output4=$(printf '%s' "$input_json3" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null || true)
-if grep -q "Duplicate feature id" <<< "$output4"; then
-    echo "  FAIL unique ledger wrongly flagged as duplicate"
-    FAIL=$((FAIL+1))
-else
-    echo "  OK   unique-id ledger edit is silent (no false dup warning)"
-    PASS=$((PASS+1))
-fi
-
-echo ""
-echo "==================================="
 echo " Pass: $PASS    Fail: $FAIL"
-if [ "$FAIL" -eq 0 ]; then
-    echo " STATUS: PASSED"
-    exit 0
-else
-    echo " STATUS: FAILED"
-    exit 1
-fi
+if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

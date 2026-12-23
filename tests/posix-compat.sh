@@ -66,7 +66,7 @@ echo ""
 # is killed, and pipefail turns the match into a miss: 34 of 2,400 times on a busy
 # machine, for 9 KB of text. A here-string has no other side.
 echo "[5/5] No pipe into grep -q..."
-into_quiet_grep=$(cd "$PLUGIN_ROOT" && grep -rnE '[|] *grep +(-[A-Za-z]+ +)*-[A-Za-z]*q' hooks scripts tests templates --exclude='*.md' --exclude='*.mjs' --exclude='*.json')
+into_quiet_grep=$(cd "$PLUGIN_ROOT" && grep -rnE '(^|[^|])[|] *grep +(-[A-Za-z]+ +)*-[A-Za-z]*q' hooks scripts tests templates --exclude='*.md' --exclude='*.mjs' --exclude='*.json')
 if [ -n "$into_quiet_grep" ]; then
     fail "use grep -q PATTERN <<< \"\$text\" instead:"; printf '%s\n' "$into_quiet_grep" | cut -c1-160
 else

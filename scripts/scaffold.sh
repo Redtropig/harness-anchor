@@ -16,22 +16,25 @@
 # CLAUDE.md only where Claude Code would otherwise never read AGENTS.md.
 #
 # Usage:
-#   scaffold.sh [--target <dir>]                     generic scaffold
+#   scaffold.sh [--target <dir>] [--nested]          generic scaffold
 #   scaffold.sh [--target <dir>] --cpp               C/C++ layer (needs anchor)
 #   scaffold.sh [--target <dir>] [--cpp] --overwrite f1,f2   write ONLY these
 #   scaffold.sh [--target <dir>] [--cpp] --render <target>   print rendered tpl
 #
 # Exit: 0 facts reported · 1 a target could not be rendered or written (listed
 #       under "failed") · 2 usage error · 3 --cpp on non-C/C++ project ·
-#       4 --cpp on un-anchored project (no feature_list.json).
+#       4 --cpp on un-anchored project (no feature_list.json) · 5 the folder belongs to a
+#       project that is set up already, and --nested was not given.
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TPL_DIR="$PLUGIN_ROOT/templates"
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/lib/portable.sh" || exit 1
 
-TARGET="."; CPP=0; OVERWRITE=""; RENDER=""
+TARGET="."; CPP=0; NESTED=0; OVERWRITE=""; RENDER=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --target)
@@ -39,6 +42,7 @@ while [ $# -gt 0 ]; do
             [ $# -gt 0 ] && [ -d "${1:-}" ] || { echo "scaffold: --target requires an existing directory" >&2; exit 2; }
             TARGET="$1" ;;
         --cpp) CPP=1 ;;
+        --nested) NESTED=1 ;;
         --overwrite)
             shift
             [ $# -gt 0 ] && [ -n "${1:-}" ] || { echo "scaffold: --overwrite requires a comma-separated file list" >&2; exit 2; }
@@ -55,18 +59,26 @@ if [ -n "$OVERWRITE" ] && [ -n "$RENDER" ]; then
     echo "scaffold: --overwrite and --render are mutually exclusive" >&2; exit 2
 fi
 
+# ---- Which folder ----
+# A session can start in any folder of a project. The C/C++ files go next to the build file,
+# which need not be at the top. State files of its own for a folder of a project would hide
+# those of the project from every session that starts there, so that takes a decision.
+given=$(cd "$TARGET" && pwd)
+project=$(ha_project_dir "$TARGET")
+if [ "$CPP" -eq 1 ]; then
+    TARGET=$(ha_build_dir "$given")
+elif [ "$project" != "$given" ] && [ "$NESTED" -eq 0 ]; then
+    echo "scaffold: this folder belongs to a project that is set up already: $project. To give it state files of its own, add --nested" >&2
+    exit 5
+fi
+
 # ---- Substitution facts ----
 PROJECT_NAME=$(basename "$(cd "$TARGET" && pwd)")
 NAME_ESC=$(printf '%s' "$PROJECT_NAME" | sed 's/[&/\]/\\&/g')
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 IS_GIT=0
-SHA="uninitialized"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     IS_GIT=1
-    # --verify matters before the first commit: plain `rev-parse HEAD` then prints
-    # the literal "HEAD" and fails, so `|| echo` inside the $() yields two lines,
-    # and a newline in an s/// replacement makes every render below fail.
-    SHA=$(git -C "$TARGET" rev-parse --verify --quiet HEAD 2>/dev/null) || SHA="uninitialized"
 fi
 
 # Does git ignore everything the plugin keeps in .harness-anchor/? Asked of git, as
@@ -76,7 +88,7 @@ fi
 # git would report those as not ignored whatever the rules say.
 runtime_ignored() {
     local name=""
-    for name in pulse-x.tsv verify-x.log drift-x.md jest-x.json last-compact.meta; do
+    for name in fail-x.tsv stop-x verify-x.log drift-x.md jest-x.json; do
         git -C "$TARGET" check-ignore --no-index -q ".harness-anchor/$name" 2>/dev/null || return 1
     done
 }
@@ -97,8 +109,7 @@ render_tpl() { # $1 = template path, $2 = mode (subst|verbatim|append), $3 = tar
         esac
     else
         sed -e "s/PROJECT_NAME_PLACEHOLDER/${NAME_ESC}/g" \
-            -e "s/2026-05-28T00:00:00Z/${NOW}/g" \
-            -e "s/PLACEHOLDER_COMMIT_SHA/${SHA}/g" "$1"
+            -e "s/2026-05-28T00:00:00Z/${NOW}/g" "$1"
     fi
 }
 
@@ -135,9 +146,7 @@ feature_list.json.tpl|feature_list.json|subst
 feature_list.schema.json|feature_list.schema.json|verbatim
 init.sh.tpl|init.sh|subst
 progress.md.tpl|progress.md|subst
-session-handoff.md.tpl|session-handoff.md|subst
-PROJECT-TOC.md.tpl|PROJECT-TOC.md|subst
-context-budget.md.tpl|context-budget.md|subst"
+session-handoff.md.tpl|session-handoff.md|subst"
     if [ "$IS_GIT" -eq 1 ] && ! runtime_ignored; then
         if [ -L "$TARGET/.gitignore" ]; then
             # Git does not read a symlinked .gitignore, so a rule there would do
@@ -184,7 +193,7 @@ context-budget.md.tpl|context-budget.md|subst"
     fi
 else
     MODE_NAME="cpp"
-    [ -f "$TARGET/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /harness-anchor:anchor first)" >&2; exit 4; }
+    [ -f "$project/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /harness-anchor:anchor first)" >&2; exit 4; }
     # cpp-detect emits pretty-printed OR compact JSON depending on its engine
     # path — strip whitespace before matching so both forms parse identically.
     detect=$(bash "$SCRIPT_DIR/cpp-detect.sh" --target "$TARGET" 2>/dev/null | tr -d ' \n\t' || true)
@@ -282,6 +291,7 @@ $MAP
 EOF
 
 echo "## Scaffold report — $PROJECT_NAME ($MODE_NAME)"
+[ "$TARGET" -ef "$given" ] || echo "folder: $TARGET"
 if [ "$IS_GIT" -eq 1 ]; then echo "git repo: yes"; else echo "git repo: not-git"; fi
 echo "written: ${written:-(none)}"
 if [ -n "$OVERWRITE" ]; then
@@ -300,19 +310,18 @@ echo ""
 echo "Next:"
 if [ "$CPP" -eq 0 ]; then
     cat <<'NEXT'
-  1. Edit AGENTS.md "Project Context" and "Verification Commands" sections.
-  2. Replace the example entry in feature_list.json with a real first feature.
-  3. Run `bash init.sh` to verify it executes.
-  4. (Optional) Run /harness-anchor:index-project to generate PROJECT-TOC.md from your sources.
-  5. (Optional, C/C++ only) Run /harness-anchor:cpp-init to add clang-format/.clang-tidy.
-  6. Leave golden-rules.md empty for now — add your first rule when a pattern recurs.
+  1. Fill in AGENTS.md: the commands, and a sentence or two about the project.
+  2. Replace the example in feature_list.json with your first feature.
+  3. Add the tools your project needs to init.sh, and run it: bash init.sh
+  4. C/C++: /harness-anchor:cpp-init adds .clang-format, .clang-tidy and a lint script.
+  5. A very large repository: /harness-anchor:index-project writes an index of its files.
 NEXT
 else
     cat <<'NEXT'
   1. Run `bash init.sh` — should succeed if your project is well-configured.
   2. Review .clang-tidy and disable any checks too noisy for this codebase.
   3. Run `bash scripts/lint.sh` for a sysroot-correct clang-tidy pass.
-  4. Run `clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h')` to preview.
+  4. Run `git ls-files -z '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format --dry-run -Werror` to preview.
   5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /harness-anchor:sanitize.
 NEXT
 fi

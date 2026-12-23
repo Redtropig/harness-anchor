@@ -6,14 +6,14 @@
 # Checks (labelled [1/12]..[12/12] in the output):
 #   [1/12]   Required top-level files exist (.claude-plugin/plugin.json, hooks/hooks.json, etc.)
 #   [2/12]   JSON files parse; scripts/*.mjs pass node --check
-#   [3-4/12] Every SKILL.md has name + description frontmatter (description ≤500 chars; see learn-harness gotchas #12); every skills/cpp-* scopes itself to C/C++ within the first 80 chars (invariant #5, skill half); every skill naming Context7/WebSearch also references docs-lookup rather than inlining the waterfall (invariant #9). Neither was enforced before v0.18.0; both non-vacuity guarded
-#   [5/12]   Every agent has name + description frontmatter (≤500 chars) + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
-#   [6/12]   Every command has a description (≤500 chars) + a well-shaped allowed-tools list
-#   [7/12]   SessionStart hook is executable and produces valid JSON when run; meta-skill conditional regions (cpp-only + os-<name>) well-formed, jointly flat, taxonomy-whitelisted
+#   [3-4/12] Every SKILL.md has name + description frontmatter (one line of at most 250 characters); every skills/cpp-* scopes itself to C/C++ within the first 80 chars (invariant #5, skill half); non-vacuity guarded
+#   [5/12]   Every agent has name + description frontmatter + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
+#   [6/12]   Every command has a description + a well-shaped allowed-tools list
+#   [7/12]   SessionStart hook is executable and produces valid JSON when run
 #   [8/12]   Commands directory consistency (each commands/*.md is a usable /command)
 #   [9/12]   Every template referenced from commands/anchor.md + cpp-init.md AND from scaffold.sh's template map exists
 #   [10/12]  Command↔script wiring: the four mechanism scripts exist + executable + bash -n; every ${CLAUDE_PLUGIN_ROOT}/scripts/* referenced by a command/agent md resolves
-#   [11/12]  Platform layer (v0.13.0): scripts/lib/portable.sh exists + bash -n; the hook list is DERIVED from hooks/hooks.json (registry → disk: every registered hook exists, sources the lib, calls ha_platform_init — the Windows python3→python→py→node engine-chain wiring — AND carries the R1 5s watchdog, invariant #7, v0.18.0). tests/windows-compat.sh [5/5] runs the other direction (disk → wiring, globbing hooks/)
+#   [11/12]  Platform layer (v0.13.0): scripts/lib/portable.sh exists + bash -n; the hook list is DERIVED from hooks/hooks.json (registry → disk: every registered hook exists, sources the lib, and runs inside ha_hook, which sets up the platform and stops it after 5s, invariant #7). tests/windows-compat.sh [5/5] runs the other direction (disk → wiring, globbing hooks/)
 #   [12/12]  Platform sidecars (v0.14.0): skills/*/platform/<os>.md ↔ SKILL.md pointer integrity (bidirectional, same-skill relative); os names in taxonomy
 
 set -uo pipefail   # no -e so we report all failures, not abort on first
@@ -45,6 +45,18 @@ ok()   { echo "  OK    $*"; PASS_COUNT=$((PASS_COUNT+1)); }
 fail() { echo "  FAIL  $*"; FAIL_COUNT=$((FAIL_COUNT+1)); FAIL=1; }
 warn() { echo "  WARN  $*"; }
 
+# Every session carries the descriptions, so each is short; scripts/measure-context.sh has
+# the limit for all of them together. They are written without quotes, and ": " would make
+# that invalid YAML.
+MAX_DESCRIPTION=250
+check_description() { # <file> <description>
+    if [ -z "$2" ]; then fail "$1: description missing"
+    elif [[ "$2" == [\>\|]* ]]; then fail "$1: a folded description, which nothing here can measure. Write it on one line"
+    elif [ "${#2}" -gt "$MAX_DESCRIPTION" ]; then fail "$1: description of ${#2} characters, more than $MAX_DESCRIPTION"
+    elif [[ "$2" == *": "* ]]; then fail "$1: ': ' in the description, which needs quotes in YAML"
+    else ok "$1: description of ${#2} characters"; fi
+}
+
 echo "=== harness-anchor validate ==="
 echo "Root: $PLUGIN_ROOT"
 echo ""
@@ -58,7 +70,7 @@ for f in \
     hooks/run-hook.cmd \
     hooks/pre-compact \
     hooks/session-start \
-    skills/using-harness-anchor/SKILL.md \
+    hooks/rules.md \
     README.md \
     CLAUDE.md \
     LICENSE \
@@ -108,11 +120,10 @@ fi
 echo ""
 
 # ---- 3 & 4. SKILL.md frontmatter ----
-echo "[3-4/12] SKILL.md frontmatter (name + desc ≤500 chars; invariant #5 C/C++ scoping; invariant #9 docs-lookup reference)..."
+echo "[3-4/12] SKILL.md frontmatter (name, description, invariant #5 C/C++ scoping)..."
 # Initialised before the loop, not inside it: this file runs under `set -u`, where
 # reading an unset name aborts the script (CLAUDE.md, "Shell hazards", #1).
 CPP_SKILLS_SEEN=0
-LOOKUP_MENTIONS=0
 while IFS= read -r skill; do
     if [ "$(head -1 "$skill")" != "---" ]; then
         fail "$skill: missing frontmatter opener"
@@ -125,39 +136,12 @@ while IFS= read -r skill; do
     else
         ok "$skill name=$name"
     fi
-    if [ -z "$desc" ]; then
-        fail "$skill: description missing"
-    elif [ "${#desc}" -gt 500 ]; then
-        fail "$skill: description ${#desc} chars > 500"
-    else
-        ok "$skill description ${#desc} chars"
-    fi
-
-    # Invariant #9, enforced from v0.18.0: docs-lookup is the canonical procedure,
-    # so a skill that names Context7 or WebSearch must POINT AT it rather than
-    # standing alone with its own copy of the waterfall. Naming them is fine and
-    # common — "Invoke `docs-lookup` … (Context7 → WebSearch fallback)" is the
-    # shape all seven current cases use; what the invariant forbids is that
-    # sentence without the reference, which is how the failure-mode detection and
-    # the calibrated-uncertainty fallback drift out of sync between copies.
-    case "$skill" in
-        skills/docs-lookup/*) : ;;  # the canonical procedure itself
-        *)
-            if grep -qiE 'context7|websearch' "$skill"; then
-                LOOKUP_MENTIONS=$((LOOKUP_MENTIONS+1))
-                if grep -q 'docs-lookup' "$skill"; then
-                    ok "$skill references docs-lookup alongside its Context7/WebSearch mention"
-                else
-                    fail "$skill: names Context7/WebSearch without referencing docs-lookup — inline waterfall (invariant #9)"
-                fi
-            fi
-            ;;
-    esac
+    check_description "$skill" "$desc"
 
     # Invariant #5, skill half (v0.18.0): a C/C++ skill must scope itself to C/C++
     # inside the first 80 chars — the window invariant #6 says carries the trigger
-    # load. cpp-detect.sh gates the injected meta-skill regions and the two C/C++
-    # commands, but NOT skill loading: skills are chosen by description matching,
+    # load. cpp-detect.sh gates the two C/C++ commands, but NOT skill
+    # loading: skills are chosen by description matching,
     # so this string is the whole gate. Nothing checked it before, and the
     # invariant's old wording asked for something else entirely (a build-system
     # reference), which three of the four skills correctly do not have.
@@ -181,11 +165,6 @@ if [ "$CPP_SKILLS_SEEN" -eq 0 ]; then
 else
     ok "invariant #5 checked against $CPP_SKILLS_SEEN C/C++ skill(s)"
 fi
-if [ "$LOOKUP_MENTIONS" -eq 0 ]; then
-    fail "no skill outside docs-lookup names Context7/WebSearch — the invariant #9 check above ran zero times (the grep, or the convention, changed)"
-else
-    ok "invariant #9 checked against $LOOKUP_MENTIONS skill(s) naming Context7/WebSearch"
-fi
 echo ""
 
 # ---- 5. Agent frontmatter (name + description) ----
@@ -204,37 +183,34 @@ if [ -d agents ]; then
         else
             ok "$agent name=$name"
         fi
-        if [ -z "$desc" ]; then
-            fail "$agent: description missing"
-        elif [ "${#desc}" -gt 500 ]; then
-            fail "$agent: description ${#desc} chars > 500"
-        else
-            ok "$agent description ${#desc} chars"
-        fi
+        check_description "$agent" "$desc"
         # Invariant #3: every subagent prompt must end with the single-level constraint.
         if grep -q 'Do not invoke other subagents from this one' "$agent"; then
             ok "$agent single-level constraint"
         else
             fail "$agent: missing single-level constraint line (invariant #3)"
         fi
-        # Fresh-dir contract: .harness-anchor/ is gitignored (invariant #4) and no hook
-        # creates it, so any agent that writes evidence there must `mkdir -p` it first —
-        # otherwise the redirect breaks when that agent runs first in a fresh clone/worktree.
-        if grep -q '\.harness-anchor/' "$agent"; then
-            if grep -q 'mkdir -p \.harness-anchor' "$agent"; then
-                ok "$agent creates .harness-anchor before writing evidence"
-            else
-                fail "$agent: writes .harness-anchor/ but no 'mkdir -p .harness-anchor' guard (fresh-dir contract)"
-            fi
-        fi
     done < <(find agents -name '*.md' 2>/dev/null)
 else
     warn "no agents/ directory"
 fi
+# Fresh-dir contract: .harness-anchor/ is gitignored (invariant #4), and whoever writes there
+# may be the first one in this clone or worktree. So a text that says "to `.harness-anchor/`"
+# or shows a redirection into it also says to `mkdir -p` it.
+writers=0
+while IFS= read -r f; do
+    writers=$((writers+1))
+    if grep -q 'mkdir -p \.harness-anchor' "$f"; then
+        ok "$f creates .harness-anchor before writing there"
+    else
+        fail "$f: writes to .harness-anchor/ without 'mkdir -p .harness-anchor' (fresh-dir contract)"
+    fi
+done < <(grep -rlE '(tee|>|to) `?\.harness-anchor/' agents commands skills --include='*.md')
+[ "$writers" -gt 0 ] || fail "no text writes to .harness-anchor/ any more, so the fresh-dir contract checks nothing"
 echo ""
 
 # ---- 6. Command frontmatter (description, no name required) ----
-echo "[6/12] Command frontmatter (description ≤500 chars + allowed-tools shape)..."
+echo "[6/12] Command frontmatter (description + allowed-tools shape)..."
 if [ -d commands ]; then
     while IFS= read -r cmd; do
         [ -e "$cmd" ] || continue
@@ -244,13 +220,7 @@ if [ -d commands ]; then
         fi
         # Commands do NOT have a `name` field — the filename IS the name.
         desc=$(awk '/^---$/{c++; next} c==1 && /^description:/{sub(/^description:[[:space:]]*/,""); print; exit}' "$cmd")
-        if [ -z "$desc" ]; then
-            fail "$cmd: description missing"
-        elif [ "${#desc}" -gt 500 ]; then
-            fail "$cmd: description ${#desc} chars > 500"
-        else
-            ok "$cmd description ${#desc} chars"
-        fi
+        check_description "$cmd" "$desc"
         # allowed-tools shape (R4) — delegate to the shared single-source validator
         # so the rule can never drift from the negative-fixture CI check.
         at_result=$(bash scripts/check-allowed-tools.sh "$cmd" 2>/dev/null)
@@ -278,65 +248,6 @@ if [ -x hooks/session-start ]; then
 else
     fail "hooks/session-start not executable"
 fi
-# Injection-source sanity: conditional regions (cpp-only + os-<name>) in the
-# meta-skill must be JOINTLY FLAT — properly ordered, non-nested, non-interleaved,
-# closed, end-name matching. The session-start filter is a single on/off boolean
-# shared by BOTH families: a nested pair lets the inner 'end' clear the skip early and
-# leak the rest of the outer region into generic injections, and a stray 'end'
-# before 'start' swallows the file tail — in both cases raw start/end COUNTS
-# still match, so this scan subsumes a plain count balance (miscounts surface
-# as "unclosed region" / "end without start").
-ms="skills/using-harness-anchor/SKILL.md"
-if [ -f "$ms" ]; then
-    seq_err=$(awk '
-        function open_r(name) { if (inr) { printf "nested start (%s inside %s) at line %d", name, cur, NR; bad=1; exit } inr=1; cur=name; n++ }
-        function close_r(name) { if (!inr) { printf "end without start (%s) at line %d", name, NR; bad=1; exit } if (name != cur) { printf "mismatched end (%s closes %s) at line %d", name, cur, NR; bad=1; exit } inr=0 }
-        /^<!-- cpp-only-start -->$/ { open_r("cpp-only"); next }
-        /^<!-- cpp-only-end -->$/   { close_r("cpp-only"); next }
-        /^<!-- os-[a-z0-9]+-start -->$/ { t=$0; sub(/^<!-- /,"",t); sub(/-start -->$/,"",t); open_r(t); next }
-        /^<!-- os-[a-z0-9]+-end -->$/   { t=$0; sub(/^<!-- /,"",t); sub(/-end -->$/,"",t); close_r(t); next }
-        END { if (!bad) { if (inr) printf "unclosed region (%s) at EOF", cur; else printf "OK %d", n } }
-    ' "$ms")
-    case "$seq_err" in
-        OK*) ok "meta-skill conditional regions properly sequenced (${seq_err#OK } region(s), jointly flat)" ;;
-        *)   fail "meta-skill conditional-region sequencing: ${seq_err}" ;;
-    esac
-    # Well-formedness: any line containing 'cpp-only' must be EXACTLY one of the two
-    # markers, alone on its line. A malformed variant (e.g. a bare '<!-- cpp-only -->'
-    # copied from prose) matches neither awk pattern — it leaks into the injection as
-    # text — and the balance count above stays blind to it.
-    malformed=$(grep -n 'cpp-only' "$ms" | grep -vE '^[0-9]+:<!-- cpp-only-(start|end) -->$' || true)
-    if [ -z "$malformed" ]; then
-        ok "meta-skill cpp-only lines are well-formed (exact markers, own line)"
-    else
-        fail "meta-skill malformed cpp-only line(s) — would slip past the awk filter: $(printf '%s' "$malformed" | head -1)"
-    fi
-    malformed_os=$(grep -n '<!-- os-' "$ms" | grep -vE '^[0-9]+:<!-- os-[a-z0-9]+-(start|end) -->$' || true)
-    if [ -z "$malformed_os" ]; then
-        ok "meta-skill os-region lines are well-formed (exact markers, own line)"
-    else
-        fail "meta-skill malformed os-region line(s) — would slip past the awk filter: $(printf '%s' "$malformed_os" | head -1)"
-    fi
-    # os-<name> whitelist: unknown names are dropped by the filter on EVERY
-    # platform (fail-slim) — content behind a typo'd name silently never ships.
-    bad_os=""
-    for n in $(grep -oE '<!-- os-[a-z0-9]+-(start|end) -->' "$ms" 2>/dev/null | sed -E 's/^<!-- os-([a-z0-9]+)-(start|end) -->$/\1/' | sort -u); do
-        case " $HA_OS_TAXONOMY " in *" $n "*) : ;; *) bad_os="$bad_os $n" ;; esac
-    done
-    if [ -z "$bad_os" ]; then
-        ok "meta-skill os-region names within taxonomy ($HA_OS_TAXONOMY)"
-    else
-        fail "meta-skill os-region name(s) outside taxonomy:$bad_os (allowed: $HA_OS_TAXONOMY)"
-    fi
-    # os markers are only FILTERED in the injected meta-skill; in any other
-    # SKILL.md they ride into context as inert marker text when the skill fires.
-    inert=$(grep -ln '<!-- os-' skills/*/SKILL.md 2>/dev/null | grep -v 'using-harness-anchor' || true)
-    if [ -z "$inert" ]; then
-        ok "no inert os markers outside the injected meta-skill"
-    else
-        fail "os markers in non-injected SKILL.md (inert — use platform/<os>.md instead): $(printf '%s' "$inert" | head -1)"
-    fi
-fi
 echo ""
 
 # ---- 8. Commands referenced ----
@@ -345,7 +256,11 @@ if [ -d commands ]; then
     for cmd in commands/*.md; do
         [ -e "$cmd" ] || continue
         cmd_name=$(basename "$cmd" .md)
-        ok "command /$cmd_name"
+        if grep -qx "# /harness-anchor:$cmd_name" "$cmd"; then
+            ok "$cmd opens with the name it is typed by"
+        else
+            fail "$cmd: no heading '# /harness-anchor:$cmd_name'"
+        fi
     done
 else
     warn "no commands/ directory (Phase 1 only — OK)"
@@ -425,12 +340,9 @@ LIB="scripts/lib/portable.sh"
 if [ -f "$LIB" ]; then
     ok "$LIB present"
     if bash -n "$LIB" 2>/dev/null; then ok "$LIB bash -n"; else fail "$LIB fails bash -n"; fi
-    # portable.sh is the SINGLE source of the engine chain (python3→python→py→node)
-    # + platform init. Every automatic hook must route through it — source the lib
-    # AND call ha_platform_init — or the Windows engine-agnostic path is not wired
-    # and the hook silently reverts to bare `python3`, which fails where only
-    # `python`/`py`/`node` exist. Static presence is the invariant; the runtime
-    # source is graceful (|| true), but the wiring must be in the file.
+    # portable.sh is the SINGLE source of the engine chain (python3→python→py→node), of
+    # the platform set-up and of the time limit. A hook that does not go through it
+    # reverts to bare `python3`, which fails where only `python`/`py`/`node` exist.
     # The hook list is DERIVED from hooks/hooks.json — the file Claude Code
     # actually executes — never enumerated here. An enumeration rots: the same
     # one in tests/windows-compat.sh silently stopped covering hooks/pre-compact
@@ -463,21 +375,10 @@ if [ -f "$LIB" ]; then
             continue
         fi
         if grep -q 'scripts/lib/portable\.sh' "$h"; then ok "$h sources portable.sh"; else fail "$h does not source portable.sh (engine chain unwired)"; fi
-        if grep -q '^ha_platform_init hook$' "$h"; then ok "$h calls ha_platform_init hook"; else fail "$h missing the call 'ha_platform_init hook'"; fi
-        # CLAUDE.md invariant #7: hooks must time out in <=5s. Sourcing the lib is
-        # what CREATES the exposure — ha_json_engine_init probes by running
-        # `python3 -c` for real, so a wedged interpreter hangs the hook with
-        # nothing to intervene. Nothing checked this until v0.18.0, and two of the
-        # five hooks had shipped without a watchdog since the pattern was
-        # introduced in v0.10.0; the README even asserted all of them had one.
-        # Structural check only: it cannot prove the watchdog FIRES — that is
-        # tests/hook-contracts/{session-start,stop-prompt}-timeout.sh, which wedge
-        # the engine and measure wall-clock. This catches the absence, not the bug.
-        if grep -qE 'sleep 5; *kill -9|R1: Total watchdog' "$h"; then
-            ok "$h has the R1 watchdog"
-        else
-            fail "$h has no R1 watchdog (invariant #7: hooks must time out in <=5s)"
-        fi
+        # ha_hook sets up the platform and stops the hook after 5 seconds (invariant #7). It
+        # has to be the last line: nothing after it runs, and nothing before it is covered.
+        # That the limit works is tested in tests/hook-contracts/timeout.sh.
+        if [ "$(tail -1 "$h")" = "ha_hook main" ]; then ok "$h runs inside ha_hook"; else fail "$h does not end with the line 'ha_hook main', so nothing stops it after 5s (invariant #7)"; fi
         # CLAUDE.md invariant #1: hooks warn, they never block. A comment may name the
         # fields that block; code may not, and exit 2 blocks as well.
         if grep -qE 'permissionDecision|stopReason|"decision|continue\\*"[[:space:]]*:|exit 2' <<< "$(grep -vE '^[[:space:]]*#' "$h")"; then

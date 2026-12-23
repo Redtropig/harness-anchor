@@ -31,7 +31,7 @@ fail() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
 # tests/README.md and CI both call out in their own comments.
 HOOKS=""
 for _h in hooks/*; do
-    case "$_h" in *.json|*.cmd) continue ;; esac
+    case "$_h" in *.*) continue ;; esac
     [ -f "$_h" ] || continue
     HOOKS="$HOOKS $_h"
 done
@@ -53,7 +53,7 @@ echo "[1/5] No bare python3 INVOCATION in hooks..."
 #
 # Comment lines are dropped the same way [2/5] does it. Until v0.18.0 the intent
 # above was stated but not implemented: a COMMENT containing the invocation shape
-# tripped the check. It fired on hooks/stop and hooks/user-prompt-submit for
+# tripped the check. It fired on hooks/stop and another hook for
 # comments explaining that ha_json_engine_init probes by running `python3 -c` —
 # i.e. it punished documenting the very hazard this file exists to police. An
 # executable line is never comment-leading, so dropping those loses no coverage;
@@ -80,12 +80,8 @@ else
 fi
 
 echo "[3/5] eol=lf attributes + clean index..."
-# Beyond the hooks: the shared lib, and the meta-skill — awk-consumed by
-# hooks/session-start for the conditional-region filter and the injection length
-# count, so its marker anchors and byte counts must not shift with a CRLF
-# checkout (.gitattributes says exactly this). Nothing else in the repo verifies
-# that pin; it was added in v0.14.0 and this check never learned about it.
-for h in $HOOKS scripts/lib/portable.sh skills/using-harness-anchor/SKILL.md; do
+# Beyond the hooks: the shared lib, and the rules that hooks/session-start prints.
+for h in $HOOKS scripts/lib/portable.sh hooks/rules.md; do
     attr=$(git check-attr eol -- "$h" 2>/dev/null | sed 's/.*: eol: //')
     if [ "$attr" = "lf" ]; then ok "eol=lf: $h"; else fail "missing eol=lf attribute: $h (got '$attr')"; fi
 done
@@ -112,7 +108,7 @@ if grep -qF 'C:\Program Files' "$RH"; then fail "hard-coded 'C:\\Program Files' 
 echo "[5/5] Hooks source the lib + platform init..."
 for h in $HOOKS; do
     grep -q 'scripts/lib/portable\.sh' "$h" && ok "sources lib: $h" || fail "does not source portable.sh: $h"
-    grep -q 'ha_platform_init' "$h" && ok "platform init: $h" || fail "missing ha_platform_init: $h"
+    grep -qx 'ha_hook main' "$h" && ok "platform init (ha_hook): $h" || fail "does not run inside ha_hook: $h"
 done
 
 echo ""; echo " Pass: $PASS  Fail: $FAIL"

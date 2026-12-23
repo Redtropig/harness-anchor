@@ -53,8 +53,8 @@ fi
 # anchor it records, so counting the TOC would make "fresh" unreachable in the
 # canonical tracked-TOC workflow (permanent false-stale). Only real drift counts.
 # .harness-anchor/ is excluded on the same grounds, at any depth: index-builder.mjs
-# never indexes it, and a hook writes there on the first tool call, so a project
-# that does not ignore the directory would read stale from then on.
+# never indexes it, and hooks and reports are written there, so a project that does
+# not ignore the directory would read stale from then on.
 NOT_INDEXED=(':(exclude)PROJECT-TOC.md' ':(exclude,glob)**/.harness-anchor/**')
 # Looking for renames would need the old contents, which a partial clone lacks.
 if ! committed=$(cd "$PROJECT_DIR" && git diff --name-only --no-renames "$anchor_commit" HEAD -- . "${NOT_INDEXED[@]}" 2>/dev/null) ||

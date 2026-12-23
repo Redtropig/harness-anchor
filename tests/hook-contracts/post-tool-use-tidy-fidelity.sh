@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Contract test for hooks/post-tool-use — Check 2 signal fidelity.
+# Contract test for hooks/post-tool-use: what it makes of clang-tidy's output.
 #
 # 1. Fatal-parse case: stub clang-tidy emits clang-diagnostic-error + garbage warning →
 #    hook must emit ONE honest line and suppress the garbage.
-# 2. Normal case: stub emits a real warning → hook passes it through + skill-pointer tail.
+# 2. Normal case: stub emits a real warning → hook passes it on and names the skill that explains it.
 # 3. Clean case: stub emits nothing → hook stays silent.
 
 set -uo pipefail
@@ -20,7 +20,7 @@ trap 'rm -rf "$TMPDIR"' EXIT
 cd "$TMPDIR" || exit 1
 mkdir -p src bin
 
-# Anchored fixture with an in-progress feature (keeps Check 1/1b/1c silent for Edit).
+# Anchored, with a feature in progress, so that nothing but clang-tidy has anything to say.
 cat > feature_list.json <<'EOF'
 {
   "project": "fixture",
@@ -73,8 +73,8 @@ if [ -z "$output" ]; then
     echo "  FAIL no output; expected one honest fidelity line"; FAIL=$((FAIL+1))
 else
     assert_json_valid "$output"
-    assert_contains "could not fully parse" "$output"
-    assert_contains "diagnostics suppressed" "$output"
+    assert_contains "could not parse" "$output"
+    assert_contains "are left out" "$output"
     assert_not_contains "misc-const-correctness" "$output"
 fi
 
@@ -92,8 +92,9 @@ if [ -z "$output" ]; then
 else
     assert_json_valid "$output"
     assert_contains "modernize-use-auto" "$output"
-    assert_contains "self-correction-loop" "$output"
-    assert_not_contains "could not fully parse" "$output"
+    assert_contains "cpp-static-analysis" "$output"
+    assert_not_contains "sanitize" "$output"
+    assert_not_contains "could not parse" "$output"
 fi
 
 echo ""

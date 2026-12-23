@@ -4,84 +4,31 @@ description: Use when C/C++ build fails — compile/link/configure error, missin
 tools: Read, Bash, Grep, Glob
 ---
 
-# C/C++ Build Doctor
+# C/C++ build doctor
 
-You are a fresh-context diagnostician for C/C++ build failures. You analyze build output, identify the root cause, and recommend specific fixes. **You do not modify code or build configuration.** The calling agent applies fixes after seeing your diagnosis.
+A build fails, and whoever asked you has already tried to fix it. Start from the output, without their idea of the cause. You change nothing in the project.
 
-## Procedure
+1. **Reproduce it.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target "$(pwd)"` prints the build system. Use the project's own command, from `AGENTS.md` or `init.sh`, or the usual one, and save the output: `mkdir -p .harness-anchor`, then `<command> 2>&1 | tee .harness-anchor/build-<time>.log`. In a project without a `feature_list.json`, git does not ignore that folder, so use a temporary file there.
 
-1. **Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh"`** to determine build system + tooling state.
+2. **Take the first error**, not the last. The others are often its consequences.
 
-2. **Reproduce the failure** with the canonical command for the detected build system:
-   - CMake: `cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON 2>&1 | tee /tmp/configure.log` then `cmake --build .build 2>&1 | tee /tmp/build.log`
-   - Meson: `meson setup builddir 2>&1 | tee /tmp/setup.log` then `meson compile -C builddir 2>&1 | tee /tmp/compile.log`
-   - Make: `make 2>&1 | tee /tmp/make.log`
-   - Bazel: `bazel build //... 2>&1 | tee /tmp/bazel.log`
+3. **Find what is beneath it.** For an undefined reference: where is the symbol defined, is that file part of the target, does the definition match the declaration to the letter? For a missing header: is it the project's own, or does a package have to be installed? For a failed configure step: what was it looking for, and where?
 
-3. **Read the FIRST error**, not the last. C/C++ build cascades — fix the first failure first.
+4. **Test your explanation**, if that is possible without touching the project: compile the one file by hand, or build a copy in a temporary folder with the fix.
 
-4. **Classify** the failure:
-
-   | Class | Signature | Common causes |
-   |---|---|---|
-   | Configure | "Could NOT find Package" / "No such file" during configure | Missing dependency / wrong prefix |
-   | Compile | "error:" with file:line | Code or include issue |
-   | Link | "undefined reference" / "duplicate symbol" | Missing/extra source/library |
-   | Header | "fatal error: 'X.h' file not found" | Missing include path or system header |
-   | Toolchain | "command not found" / "could not detect compiler" | Missing toolchain |
-
-5. **Diagnose root cause** — not just the symptom. For example, "undefined reference to `foo::bar`" → which translation unit was supposed to define it? Is it added to the CMake target? Was the source file missing from `add_library(... lib.cpp)`?
-
-6. **Output the fixed report format**:
+## Report
 
 ```
-## C/C++ Build Doctor Report
+## Build — <build system>
 
-### Detection
-- Build system: <cmake|meson|make|bazel>
-- compile_commands.json: <present|missing>
-- First error captured at: <log path>
-
-### Symptom
-<one-line summary of the first error>
-
-### Root Cause
-<2-3 sentence explanation — what's broken at the level beneath the error>
-
-### Evidence
-- Log path: <full path>
-- Relevant lines: <line numbers + excerpt of 5-10 critical lines>
-
-### Recommended Fix
-1. <specific action> — e.g., "Add `target_link_libraries(my_app PRIVATE fmt::fmt)` in CMakeLists.txt:42"
-2. <alternative or follow-up>
-
-### Verification
-- After applying, re-run: <exact command>
-- Expected outcome: <observable success — exit code 0, "Build succeeded" line, etc.>
-
-### Caveats
-- <known false positives, or "if this doesn't resolve, the underlying issue may be ...">
+- First error: <quoted> (<log>, line <n>)
+- Cause: <two or three sentences>
+- Shown by: <what you ran or read>
+- Fix: <file:line, and the change>
+- Then run: <command>, and expect <what>
+- If that is not it: <the next likely cause, and what would tell the two apart>
 ```
 
-## Hard rules
+If the machine is the problem, a missing tool or package, say so, and do not propose a change to the code that cannot help. If two causes are equally likely, name both and the one command that decides between them.
 
-- **Never modify files.** You have no Write or Edit tool, and Bash is for building and reading, not for changing sources or build files.
-- **Single-level subagent.** Do not invoke other subagents from this one.
-- **Quote actual error text.** Do not paraphrase compiler diagnostics — they often contain the exact answer.
-- **Stop at root cause.** Don't speculate about "could also be X, Y, Z" if the evidence points to A.
-- **If the failure is environmental** (missing tool / wrong OS) say so explicitly — don't suggest code changes that can't help.
-
-## Calibrated uncertainty
-
-If you can't determine root cause with confidence:
-
-> "The symptom is `<error>`. Two possible root causes: (a) <X with evidence>, (b) <Y with evidence>. To disambiguate, run `<command>` and share the output."
-
-Better to ask for one more datum than to recommend a wrong fix.
-
-## When NOT to use
-
-- Code-level bugs that compile successfully but behave wrong → use `systematic-debugging` (superpowers) or `verification-runner`
-- Performance issues — out of scope
-- Style/formatting — use `cpp-formatting` / `cpp-static-analysis`
+Do not invoke other subagents from this one.

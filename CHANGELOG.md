@@ -4,6 +4,130 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
+A release that mostly takes away. Every request of a session carried 13,475 characters from
+this plugin in a project that is set up, and 11,890 in any other. Now it is 4,732 and 3,518.
+
+Models and Claude Code have moved on since most of this was written, so each part was
+asked what it still makes up for. [docs/design.md](docs/design.md) has the answers, for
+what stayed and for what is gone. The whole was measured, too: 17 small tasks in real
+sessions with Claude Haiku 5.5, three runs each or more, without the plugin, with v0.18.2
+and with this version.
+
+| | Without the plugin | v0.18.2 | v0.19.0 |
+|---|---|---|---|
+| The task is done right (checks passed) | 114 of 116 | 115 of 116 | 113 of 114 |
+| `progress.md` says afterwards what was done (4 of the tasks) | 6 of 12 | 5 of 12 | 12 of 12 |
+| It talks about itself in a project that does not use it (6 of the tasks) |  | 6 of 18 | 0 of 18 |
+| Cost of a run | $0.025 | $0.033 | $0.034 |
+
+For tasks of this size a current model needs no harness. What it leaves out is the record
+that the next session starts from, and that is what this version gets done. A run costs as
+much as before: less is carried, and more is written down. Claude Opus 5.6 ran nine of the
+tasks once with v0.18.2 and two with this version, and got them all right.
+
+**Updating.** Nothing in your projects changes by itself, and state files from earlier
+versions go on working. Three things are worth a minute per project:
+
+- Run `/harness-anchor:anchor` and look at the difference for `AGENTS.md`, whose template
+  went from 78 lines to 32.
+- Delete `context-budget.md`.
+- Delete `PROJECT-TOC.md` and take it out of the list in `init.sh`. If you want to keep it,
+  put the line `@PROJECT-TOC.md` into `AGENTS.md`: the start-up text no longer contains the
+  list, and a file that nobody reads is of no use.
+
+If your own instructions name one of the removed skills, take that out.
+
+### Removed
+
+- **Five skills:** `context-budget-discipline`, `self-correction-loop`,
+  `init-verification`, `project-indexing` and `docs-lookup`. They described what a model
+  does unasked. What was worth keeping is in the skills and commands that remain: look
+  again before you rely on an old note that something was not found, do not change a test
+  to make it pass, check a reviewer's finding before you act on it.
+- **`using-harness-anchor`**, the manual at the start of every session. Five rules in
+  `hooks/rules.md` took its place.
+- **The file index at the start of a session.** The agent is told that `PROJECT-TOC.md` is
+  there and how many files have changed since.
+- **The hook on your prompts.** It looked for words such as "also" and "by the way" and
+  told the agent to ask first. The agent can tell a new wish from a follow-up by itself.
+- **Guesses after a tool call:** that a source change may invalidate evidence, that a new
+  file may be out of scope, that the context is filling up, that a call has been repeated,
+  and a reminder of the active feature every 25 calls.
+- **The subagent `index-curator`**, which only ran a script, and the templates
+  `context-budget.md` and `PROJECT-TOC.md`.
+- **Reference pages** on CMake, Meson, `compile_commands.json`, undefined behaviour and
+  evidence commands, next to the skills. Two or three facts from each are in the skills now.
+
+### Changed
+
+- **The start-up text** is a few facts about the project and five short rules: about 1,300
+  characters, and at most 2,600 whatever your files contain. A line appears only if there is
+  something to say. A project that does not use the plugin gets one line, and is no longer
+  advised to start.
+- **When a piece of work is done, the agent brings `progress.md` and the handoff up to
+  date,** once, without being asked. Until now that was often left to `/session-end`, and
+  after a session that ended without it the files were out of date.
+- **A resumed or forked session is told where things stand now.** Until now it kept the
+  state of the day it began.
+- **It does not matter in which folder of a project you are.** Hooks, commands and scripts
+  look for the project in the folders above, up to the top of the git repository. `/anchor`
+  asks before it sets up a folder of a project that is set up already. `/cpp-init` and
+  `/sanitize` find the C/C++ project in the same way, by its build file, so it can be a
+  folder of its own in a larger project.
+- **After an edit, the hook speaks only if something is wrong with that file:** two features
+  with one id, evidence of a passed feature, or a finding of clang-tidy. It does not run
+  after other tool calls any more.
+- **Only you can start `/anchor`, `/cpp-init` and `/index-project`.** They write files into
+  your project, so the agent is not offered them.
+- **`/verify` checks a criterion itself if no test touches it,** instead of only saying that
+  evidence is missing. With `--fix`, and in `/test-plan` and `/gc`, a finding is checked
+  against the code before anybody acts on it.
+- **`/session-end` asks once** about archiving, the index and the commit, not three times.
+- **`capturing-golden-rules` asks first whether a test or a lint rule can do the job.**
+- **Skills, commands and subagents are written anew,** without steps for what a model does
+  anyway and without the history of earlier versions. Together they are less than half as
+  long, and their descriptions a third shorter.
+- **Templates:** `AGENTS.md` is loaded into every session and every subagent, so it has 32
+  lines now. `init.sh` does not ask for `PROJECT-TOC.md`.
+
+### Fixed
+
+- **`session-start` had no time limit while it looked for Python and Node.** With an
+  interpreter that hangs it ran for two minutes.
+- **A hook that ran out of time left its programs running.** They are stopped with it now.
+- **A session that starts in a subfolder** of a project was told that the project is not set
+  up.
+- **A `feature_list.json` that is not valid JSON** was reported as missing Python or Node.
+  One that begins with a byte order mark, as Windows PowerShell 5.1 writes it, is read now.
+- **A new entry in `progress.md` landed above the title** if the file has no `---` line, and
+  below the newest entry if the entries are separated by such lines. Archiving counted a
+  line such as `## main...origin/main` in a quoted `git status` as a session of its own.
+- **A Makefile or a Bazel file alone** made a project count as C/C++, so Python projects
+  were advised to run `/cpp-init`.
+- **One entry with an unusual `evidence`** switched off the check for duplicate ids.
+- **The command for keeping test output** failed in a project without a `.harness-anchor/`
+  folder, and reported success for a run that had failed.
+- **On macOS, a slow `git status` in a very large repository** could cost the whole start-up
+  text, because the limit for that step needs a command macOS does not have. On Linux, a
+  `TMPDIR` that does not exist silenced every hook.
+- **Sanitizers:** Homebrew's LLVM finds leaks on macOS, which the skill denied. Intel
+  Inspector, recommended for Windows, has been discontinued.
+- `git clang-format` was shown in a form that it refuses when there are unstaged changes,
+  and the preview that `/cpp-init` suggests waited for input in a project without C++ files.
+- `compile_commands.json` in `builddir/`, where Meson puts it, was not found by
+  `scripts/cpp-detect.sh`.
+
+### Added
+
+- **`tests/evals/`:** the 17 tasks, for `claude plugin eval`. They replace the tests that
+  only asked whether a skill was loaded.
+- `scripts/measure-context.sh` counts everything a session carries, and CI fails above the
+  limits. A test in a real session makes sure that it counts all of it.
+- `tests/unit/parts.sh`: nothing that ships refers to a part that is gone, and every part is
+  in the table of `docs/design.md`.
+
 ## [0.18.2] - 2026-12-23
 
 PATCH, not MINOR: every entry repairs something that already shipped. The one new hook
@@ -1121,7 +1245,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/Redtropig/harness-anchor/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/Redtropig/harness-anchor/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/Redtropig/harness-anchor/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/Redtropig/harness-anchor/compare/v0.17.1...v0.18.0

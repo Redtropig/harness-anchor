@@ -95,22 +95,29 @@ async function startModel(respond) {
   return { requests, url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() };
 }
 
+/** A turn that runs the first shell block of a command's text, the way it stands there. */
+export const runsBlockOf = (name) => ({ text }) => call('Bash', {
+  command: text.split(`# /harness-anchor:${name}\n`)[1].match(/```bash\n([\s\S]*?)```/)[1].trim(),
+  description: 'Run it',
+});
+
 // ---- A session ----
 
 /**
- * Sends `prompts` one turn at a time to a Claude Code session in `project`.
- * Returns what happened:
+ * Sends `prompts` one turn at a time to a Claude Code session in `project`, or goes on with
+ * the session of an earlier run if that is given as `resume`. Returns what happened:
  *   requests  every model request: { model, system, messages, text, tools }
  *   hooks     every hook run: { event, name, stdout }
  *   notices   what the user is shown outside the conversation, such as a systemMessage
+ *   id, home  what it takes to resume it
  */
-export async function session(t, { project, prompts, respond = () => say('Done.'), args = [], plugin = PLUGIN_ROOT }) {
-  const home = tempDir(t, 'home');
+export async function session(t, { project, prompts, respond = () => say('Done.'), args = [], plugin = PLUGIN_ROOT, resume }) {
+  const home = resume?.home ?? tempDir(t, 'home');
   const model = await startModel(respond);
   const child = spawn(
     CLAUDE,
     ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-      '--include-hook-events', '--plugin-dir', plugin, ...args],
+      '--include-hook-events', '--plugin-dir', plugin, ...(resume ? ['--resume', resume.id] : []), ...args],
     {
       cwd: project,
       env: {
@@ -150,6 +157,8 @@ export async function session(t, { project, prompts, respond = () => say('Done.'
   if (status !== 0) throw new Error(`Claude Code ended with ${status}\n${stderr}\n${JSON.stringify(events.at(-1))}`);
 
   return {
+    home,
+    id: events.find((e) => e.session_id)?.session_id,
     requests: model.requests,
     hooks: events
       .filter((e) => e.subtype === 'hook_response')

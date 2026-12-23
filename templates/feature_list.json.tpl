@@ -1,19 +1,17 @@
 {
   "$schema": "./feature_list.schema.json",
   "project": "PROJECT_NAME_PLACEHOLDER",
-  "description": "1-2 sentence project description",
+  "description": "One or two sentences about the project",
   "features": [
     {
       "id": "example-feature",
-      "name": "Example Feature",
-      "description": "Replace this entry with a real feature for your project.",
+      "name": "Example feature",
+      "description": "Replace this entry with the first real feature.",
       "status": "planned",
       "done_criteria": [
-        "Build passes",
-        "Tests pass",
-        "Lint clean"
+        "A statement somebody can check, such as: an invoice of 3 pages opens in Preview",
+        "The tests pass"
       ],
-      "out_of_scope": ["(optional: explicit exclusions — what this feature will NOT cover; delete if none)"],
       "evidence": null,
       "createdAt": "2026-05-28T00:00:00Z",
       "completedAt": null

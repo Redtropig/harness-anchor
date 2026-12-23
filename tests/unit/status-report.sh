@@ -73,10 +73,16 @@ printf '#!/bin/sh\nexit 3\n' > "$SHIM/python3"
 for e in python py node; do cp "$SHIM/python3" "$SHIM/$e"; done
 chmod +x "$SHIM"/python3 "$SHIM"/python "$SHIM"/py "$SHIM"/node
 out=$(PATH="$SHIM:$PATH" bash "$SR" --target "$ROOT/proj")
-expect_contains "degraded active"  "(needs python3 or node)" "$out"
+expect_contains "degraded active"  "(unknown: reading feature_list.json takes Python or Node)" "$out"
 expect_contains "degraded keeps git section"  "?? wip.txt" "$out"
 expect_contains "degraded keeps gr" "- golden rules: 2 rule(s) (1 mechanical)" "$out"
 rm -rf "$SHIM"
+
+# ---- a broken ledger is not a missing engine ----
+mkdir "$ROOT/broken"; printf '{ "features": [ { "id": "a", } ] }' > "$ROOT/broken/feature_list.json"
+expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$(bash "$SR" --target "$ROOT/broken")"
+printf '{ "features": [ "a note", { "id": "a", "name": "A", "status": "in-progress" } ] }' > "$ROOT/broken/feature_list.json"
+expect_contains "an entry that is no feature" "- **a**: A" "$(bash "$SR" --target "$ROOT/broken")"
 
 # ---- widened chain: python3 hidden, `python`/`py` present → JSON still parses ----
 SHIM2=$(mktemp -d)

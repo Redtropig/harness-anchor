@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # portable.sh — platform portability layer for harness-anchor (v0.13.0).
-# Sourced by the four hooks and by runtime-surface scripts. bash 3.2 compatible.
+# Sourced by every hook and by the scripts that commands run. bash 3.2 compatible.
 #
 # JSON engine chain: python3 → python → py -3 → node → narrow pure-bash.
 # Detection VALIDATES BY RUNNING a one-liner and checking its output — a tool
@@ -10,10 +10,10 @@
 # cannot extract yields empty, which callers treat as "check unavailable"
 # (warn-only: silent skip, never an infra error in agent context).
 #
-# Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
-#   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
-#   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
-#   ha_commits_behind, ha_next_action, ha_cut.
+# Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
+#   ha_session_project, ha_project_dir, ha_build_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
+#   ha_json_valid, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
+#   ha_commits_behind, ha_next_action, ha_cut, ha_within.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -44,13 +44,55 @@ ha_platform_init() {
     [ "${1:-}" != hook ] || export GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
 }
 
+# ---- the frame every hook runs in ----
+ha_hook() {
+    # $1 = the function that does the work. It finds what Claude Code sent in HOOK_STDIN.
+    # What it prints comes out only if it ends well and within 5 seconds; whatever it has
+    # started is stopped then. A hook never fails the event it runs on, so this ends the
+    # script with 0 in every case.
+    # Claude Code closes the input right away. A caller that leaves it open is waited for
+    # no longer than a second.
+    local work="" guard=""
+    ha_platform_init hook
+    HOOK_STDIN=""
+    # shellcheck disable=SC2034  # the hook's own function reads it
+    [ -t 0 ] || IFS= read -r -d '' -t 1 HOOK_STDIN || true
+    HA_TEMP=""
+    HA_TEMP=$(ha_temp -d) || exit 0
+    # With job control, each job has a process group of its own, and a signal to the group
+    # reaches the children too. SIGKILL, because a shell that waits for a child puts off
+    # SIGTERM until that child is done. The input and output of the guard are closed, or a
+    # caller that reads this hook through a pipe would wait for the guard.
+    set -m
+    "$1" > "$HA_TEMP/out" 2>/dev/null < /dev/null &
+    work=$!
+    { sleep 5; kill -9 -- "-$work"; } > /dev/null 2>&1 < /dev/null &
+    guard=$!
+    if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
+    kill -9 -- "-$guard" 2>/dev/null
+    kill -9 -- "-$work" 2>/dev/null
+    wait "$guard" 2>/dev/null
+    rm -rf "$HA_TEMP" 2>/dev/null   # Windows refuses while a program still has a file open
+    exit 0
+}
+
+ha_temp() {
+    # mktemp, with or without -d. In a hook it goes into a folder that ha_hook removes, so
+    # that nothing is left when the hook is stopped. Elsewhere also with a TMPDIR that is not
+    # there: the mktemp of Linux gives up then.
+    if [ -n "${HA_TEMP:-}" ]; then mktemp "$@" "$HA_TEMP/XXXXXX" 2>/dev/null
+    else mktemp "$@" 2>/dev/null || TMPDIR=/tmp mktemp "$@" 2>/dev/null; fi
+}
+
 ha_normalize_path() {
     printf '%s' "${1//\\//}"
 }
 
 ha_find_project_root() {
-    # Fixed-point walk-up looking for feature_list.json. Terminates on /,
-    # drive roots (C:/), '.', and UNC roots alike — dirname(x)==x is the stop.
+    # The nearest folder at or above $1 with a feature_list.json. It has to be in the same
+    # repository: a submodule or a clone inside a project is a project of its own.
+    # Fixed-point walk-up. Terminates on /, drive roots (C:/), '.', and UNC roots alike —
+    # dirname(x)==x is the stop.
     local dir parent i=0
     dir="$(ha_normalize_path "${1:-}")"
     while [ -n "$dir" ] && [ "$i" -lt 64 ]; do
@@ -58,12 +100,51 @@ ha_find_project_root() {
             printf '%s' "$dir"
             return 0
         fi
+        [ ! -e "$dir/.git" ] || break
         parent="$(dirname "$dir")"
         [ "$parent" = "$dir" ] && break
         dir="$parent"
         i=$((i + 1))
     done
     return 1
+}
+
+ha_session_project() {
+    # The project a hook is about: the one around $1, where the agent is at work, or else the
+    # one the session was started in. The agent may have gone into a repository inside it.
+    ha_find_project_root "${1:-}" || ha_find_project_root "${CLAUDE_PROJECT_DIR:-}"
+}
+
+ha_project_dir() {
+    # $1 = a folder → the folder of the project it is in, or that folder itself if it is in
+    # none. A script takes "the project" from here, because a session can start in any
+    # folder of it. scripts/lib/project.mjs has the same for Node.
+    local dir=""
+    dir=$(cd "$1" 2>/dev/null && pwd) || return 1
+    ha_find_project_root "$dir" || printf '%s' "$dir"
+}
+
+ha_build_dir() {
+    # $1 = a folder → the folder of the C/C++ project it is in, or $1 itself if there is
+    # none. That is the nearest one, going up, whose build file starts a project. Parts of a
+    # CMake or Meson build have a file as well, and a build directory has a Makefile. Where
+    # nothing says so, it is the topmost one with a build file: one Makefile calls the others.
+    # Only within the project or the repository: what is above belongs to somebody else.
+    local here="" dir="" found="" f=""
+    here=$(cd "$1" 2>/dev/null && pwd) || return 1
+    dir="$here"
+    while :; do
+        for f in "$dir/CMakeLists.txt" "$dir/meson.build"; do
+            if grep -qiE '^[[:space:]]*project[[:space:]]*\(' "$f" 2>/dev/null; then printf '%s' "$dir"; return 0; fi
+        done
+        for f in CMakeLists.txt meson.build MODULE.bazel WORKSPACE BUILD.bazel BUILD Makefile makefile GNUmakefile; do
+            [ ! -f "$dir/$f" ] || found="$dir"
+        done
+        if [ -f "$dir/feature_list.json" ] || [ -e "$dir/.git" ]; then break; fi
+        [ "$(dirname "$dir")" != "$dir" ] || { found=""; break; }
+        dir=$(dirname "$dir")
+    done
+    printf '%s' "${found:-$here}"
 }
 
 # ---- engine detection (cached per process) ----
@@ -242,7 +323,8 @@ ha_flist_active() {
     # $1 = feature_list.json → "id: name" of first in-progress feature, or the
     # literal "(no in-progress feature)" when the file parses but none is
     # in-progress. Empty output = no engine / unreadable (engines only —
-    # arbitrary user JSON is beyond the bash tier by design).
+    # arbitrary user JSON is beyond the bash tier by design). ha_flist_trouble
+    # says which of the two it is.
     [ -f "${1:-}" ] || return 0
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
@@ -254,8 +336,10 @@ try:
     with open(sys.argv[1], encoding='utf-8-sig') as f:
         d = json.load(f)
     line = "(no in-progress feature)"
-    for feat in d.get('features', []):
-        if feat.get('status') == 'in-progress':
+    features = d.get('features', [])
+    assert isinstance(features, list)
+    for feat in features:
+        if isinstance(feat, dict) and feat.get('status') == 'in-progress':
             line = "%s: %s" % (feat.get('id', '?'), feat.get('name', ''))
             break
     sys.stdout.buffer.write((line + "\n").encode('utf-8', 'replace'))
@@ -266,7 +350,7 @@ PY
         node)
             node -e '
 let d;
-try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(0); }
+try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); } catch (e) { process.exit(0); }
 let hit = null;
 for (const f of (d.features || [])) {
     if (f && f.status === "in-progress") { hit = (f.id === undefined ? "?" : f.id) + ": " + (f.name || ""); break; }
@@ -275,6 +359,15 @@ console.log(hit === null ? "(no in-progress feature)" : hit);
 ' "$1" 2>/dev/null || true
             ;;
     esac
+}
+
+ha_flist_trouble() {
+    ha_json_engine_init
+    if [ "$HA_JSON_ENGINE" = "none" ]; then
+        printf 'reading feature_list.json takes Python or Node'
+    else
+        printf 'feature_list.json is not valid JSON, or has no list of features'
+    fi
 }
 
 ha_mtime() {
@@ -296,7 +389,7 @@ ha_code_state() {
     [ ! "$top" -ef "${HOME:-}" ] || return 0
     (
         cd "$top" || exit 0
-        tmp=$(mktemp -d) || exit 0
+        tmp=$(ha_temp -d) || exit 0
         trap 'rm -rf "$tmp"' EXIT
         git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard \
             -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' > "$tmp/names" || exit 0
@@ -419,4 +512,25 @@ ha_cut() {
         fi
         printf '%s' "${whole:-$cut}"
     ) 2>/dev/null
+}
+
+ha_within() {
+    # $1 = seconds, then a command, which is stopped after that time. For hooks: whatever
+    # the command has started goes on until the hook ends, and is stopped with it. That is
+    # why this does without timeout(1), which would put the command into a process group
+    # that ha_hook knows nothing of. Its output goes through a file, or a child that is
+    # left over would keep the caller's $(...) waiting.
+    local limit="$1" out="" work="" guard="" result=0
+    shift
+    out=$(ha_temp) || return 1
+    "$@" > "$out" 2>/dev/null < /dev/null &
+    work=$!
+    { sleep "$limit"; kill -9 "$work"; } > /dev/null 2>&1 < /dev/null &
+    guard=$!
+    wait "$work" 2>/dev/null; result=$?
+    kill -9 "$guard" 2>/dev/null
+    wait "$guard" 2>/dev/null
+    cat "$out"
+    rm -f "$out"
+    return "$result"
 }

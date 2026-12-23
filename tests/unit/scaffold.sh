@@ -25,7 +25,7 @@ expect_eq() { # <label> <a> <b>
 }
 
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
-GENERIC_TARGETS="AGENTS.md golden-rules.md feature_list.json feature_list.schema.json init.sh progress.md session-handoff.md PROJECT-TOC.md context-budget.md"
+GENERIC_TARGETS="AGENTS.md golden-rules.md feature_list.json feature_list.schema.json init.sh progress.md session-handoff.md"
 line_of() { printf '%s\n' "$1" | grep "^$2"; } # one line of a report, by its label
 # Neither helper lets a developer's global ignore file decide these cases.
 mkrepo() { mkdir -p "$1"; git -C "$1" init -q; git -C "$1" config core.excludesFile "$ROOT/no-global-ignores"; } # no commits
@@ -46,13 +46,20 @@ expect_true "init.sh executable"  "[ -x '$ROOT/fresh-proj/init.sh' ]"
 expect_eq "state files follow the umask" "$(ls -l "$ROOT/umask-ref" | cut -c1-10)" "$(ls -l "$ROOT/fresh-proj/AGENTS.md" | cut -c1-10)"
 # There was no .gitignore, so one is created, and git sees none of the runtime files.
 expect_contains "gitignore: created" ".gitignore" "$(line_of "$out" written)"
-mkdir "$ROOT/fresh-proj/.harness-anchor"; echo 1 > "$ROOT/fresh-proj/.harness-anchor/pulse-s1.tsv"
+mkdir "$ROOT/fresh-proj/.harness-anchor"; echo 1 > "$ROOT/fresh-proj/.harness-anchor/fail-s1.tsv"
 expect_eq "gitignore: runtime files invisible" "" "$(git -C "$ROOT/fresh-proj" status --porcelain | grep -F .harness-anchor)"
 expect_true "no name placeholder" "! grep -rq 'PROJECT_NAME_PLACEHOLDER' '$ROOT/fresh-proj/feature_list.json' '$ROOT/fresh-proj/golden-rules.md'"
 expect_contains "name substituted" '"project": "fresh-proj"' "$(cat "$ROOT/fresh-proj/feature_list.json")"
 expect_true "createdAt substituted" "! grep -q '2026-05-28T00:00:00Z' '$ROOT/fresh-proj/feature_list.json'"
-head_sha=$(cd "$ROOT/fresh-proj" && git rev-parse HEAD)
-expect_contains "toc anchor = HEAD" "generated-at-commit: $head_sha" "$(head -1 "$ROOT/fresh-proj/PROJECT-TOC.md")"
+# AGENTS.md is loaded into every session and every subagent, so it stays short.
+expect_true "AGENTS.md: at most 40 lines"  "[ \"\$(wc -l < '$ROOT/fresh-proj/AGENTS.md')\" -le 40 ]"
+# The index is for those who ask for it, and a page about context budgets helped nobody.
+expect_true "nothing the project has to maintain for no reason" "[ ! -e '$ROOT/fresh-proj/PROJECT-TOC.md' ] && [ ! -e '$ROOT/fresh-proj/context-budget.md' ]"
+expect_true "init.sh is content with a fresh scaffold" "(cd '$ROOT/fresh-proj' && bash init.sh >/dev/null)"
+rm "$ROOT/fresh-proj/session-handoff.md"
+expect_contains "init.sh names what is missing" "session-handoff.md" "$(cd "$ROOT/fresh-proj" && bash init.sh)"
+expect_true "and fails then"               "! (cd '$ROOT/fresh-proj' && bash init.sh >/dev/null)"
+bash "$SC" --target "$ROOT/fresh-proj" >/dev/null
 
 # ---- 2. rerun → conflicts, byte-inert ----
 sum_before=$(cd "$ROOT/fresh-proj" && cksum AGENTS.md init.sh progress.md)
@@ -70,7 +77,7 @@ echo custom > "$ROOT/fresh-proj/AGENTS.md"
 sum_init=$(cksum < "$ROOT/fresh-proj/init.sh")
 out=$(bash "$SC" --target "$ROOT/fresh-proj" --overwrite AGENTS.md)
 expect_contains "overwrite written" "written: AGENTS.md" "$out"
-expect_true "AGENTS re-templated"  "grep -q 'Operating Manual' '$ROOT/fresh-proj/AGENTS.md'"
+expect_true "AGENTS re-templated"  "grep -q 'How work is tracked' '$ROOT/fresh-proj/AGENTS.md'"
 expect_eq "init untouched"         "$sum_init" "$(cksum < "$ROOT/fresh-proj/init.sh")"
 
 # ---- 4. --render matches on-disk fresh content ----
@@ -81,11 +88,9 @@ expect_eq "render = disk"          "$r" "$(cat "$ROOT/fresh-proj/golden-rules.md
 mkdir -p "$ROOT/nogit"
 out=$(bash "$SC" --target "$ROOT/nogit")
 expect_contains "not-git fact"     "git repo: not-git" "$out"
-expect_contains "sha placeholder"  "generated-at-commit: uninitialized" "$(head -1 "$ROOT/nogit/PROJECT-TOC.md")"
 expect_true "gitignore: none without git" "[ ! -e '$ROOT/nogit/.gitignore' ]"
 
 # ---- 5b. git repo with no commits yet — the state `git init` leaves behind ----
-# HEAD names a branch that does not exist, so there is no sha to substitute.
 mkrepo "$ROOT/unborn"
 mkdir -p "$ROOT/unborn/.git/info"; echo '.harness-anchor/' >> "$ROOT/unborn/.git/info/exclude" # for the last check
 bash "$SC" --target "$ROOT/unborn" > "$ROOT/unborn.out" 2> "$ROOT/unborn.err"; rc=$?
@@ -94,7 +99,6 @@ expect_eq "unborn: stderr silent"  "" "$(cat "$ROOT/unborn.err")"
 for f in $GENERIC_TARGETS; do
   expect_true "unborn: wrote $f"   "[ -s '$ROOT/unborn/$f' ]"
 done
-expect_contains "unborn: sha placeholder" "generated-at-commit: uninitialized" "$(head -1 "$ROOT/unborn/PROJECT-TOC.md")"
 expect_true "gitignore: none if ignored elsewhere" "[ ! -e '$ROOT/unborn/.gitignore' ]"
 
 # ---- 5c. a failed render is reported and leaves the target exactly as it was ----
@@ -113,7 +117,7 @@ expect_true "failed --render: exit 1"      "[ $rc -eq 1 ]"
 # --overwrite must not cost the user the old file. Three ways to fail: loudly, with
 # exit 0 and no output, and with the template missing from the installed plugin.
 echo hand-written > "$P/AGENTS.md"
-mkdir -p "$ROOT/bare-plugin/scripts" "$ROOT/bare-plugin/templates"; cp "$SC" "$ROOT/bare-plugin/scripts/"
+mkdir -p "$ROOT/bare-plugin/scripts/lib" "$ROOT/bare-plugin/templates"; cp "$SC" "$ROOT/bare-plugin/scripts/"; cp "$PLUGIN_ROOT/scripts/lib/portable.sh" "$ROOT/bare-plugin/scripts/lib/"
 for how in loud silent missing; do
   bin="$SC"; path="$PATH"
   case "$how" in
@@ -147,19 +151,19 @@ out=$(bash "$SC" --target "$P" --overwrite .gitignore)
 expect_eq "gitignore: written on approval"  "written: .gitignore" "$(line_of "$out" written)"
 expect_true "gitignore: as --render showed" "cmp -s '$ROOT/ign-render' '$P/.gitignore'"
 # Ask git, not the file: a rule glued to its neighbour is present but does nothing.
-expect_true "gitignore: rule works"         "git -C '$P' check-ignore -q .harness-anchor/pulse.tsv"
+expect_true "gitignore: rule works"         "git -C '$P' check-ignore -q .harness-anchor/fail.tsv"
 expect_true "gitignore: old rules survive"  "git -C '$P' check-ignore -q node_modules/x && git -C '$P' check-ignore -q a.log"
 
 # Logs tracked before the rule existed do not make /anchor ask again: git reports a
 # tracked file as not ignored, whatever the rules say.
-mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/last-compact.meta"; git -C "$P" add -f .harness-anchor
+mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/stop-s1"; git -C "$P" add -f .harness-anchor
 expect_true "gitignore: tracked logs, not asked again" "! grep -q '^conflicts.*gitignore' <<< \"\$(bash '$SC' --target '$P')\""
 
 # An allow-list can ignore some of the plugin's files and re-include others, so one
 # made-up name says nothing about the rest.
 P="$ROOT/ign-allow"; mkrepo "$P"; printf '*\n!*/\n!.gitignore\n!*.md\n!*.json\n' > "$P/.gitignore"
 bash "$SC" --target "$P" --overwrite .gitignore >/dev/null
-mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/drift-1.md"; echo 1 > "$P/.harness-anchor/pulse-s1.tsv"
+mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/drift-1.md"; echo 1 > "$P/.harness-anchor/fail-s1.tsv"
 expect_eq "gitignore: covers all runtime files" "" "$(git -C "$P" add -A -n | grep -F .harness-anchor)"
 
 # Git does not read a symlinked .gitignore. A rule there would do nothing, and
@@ -252,6 +256,15 @@ out=$(bash "$SC" --target "$ROOT/cpp-proj" --cpp)
 expect_contains "cpp rerun conflicts" "conflicts (need decision):" "$out"
 expect_eq "cpp rerun inert"        "$sum_cf" "$(cksum < "$ROOT/cpp-proj/.clang-format")"
 expect_true "gitignore: --cpp leaves it alone" "[ ! -e '$ROOT/cpp-proj/.gitignore' ]"
+# The step that previews the formatting, in a project where git tracks no such file yet:
+# clang-format without a file reads what is typed, and waits.
+step=$(printf '%s\n' "$out" | sed -nE 's/^  4\. Run `(.*)` to preview\.$/\1/p')
+printf '#!/bin/sh\nfor a; do case "$a" in -*) ;; *) echo "looked at $a"; seen=1 ;; esac; done\n[ -n "$seen" ] || { read -r typed && echo "waits for input"; }\n' > "$STUB/clang-format"; chmod +x "$STUB/clang-format"
+mkgit "$ROOT/nofiles"
+expect_contains "the preview step is there" "clang-format" "$step"
+expect_eq "with no file to look at, it does not wait" "" "$(cd "$ROOT/nofiles" && PATH="$STUB:$PATH" bash -c "$step" <<< typed 2>&1)"
+mkdir "$ROOT/nofiles/a b"; echo 'int x;' > "$ROOT/nofiles/a b/x.cpp"; git -C "$ROOT/nofiles" add -A
+expect_eq "a path with a space is one file" "looked at a b/x.cpp" "$(cd "$ROOT/nofiles" && PATH="$STUB:$PATH" bash -c "$step" <<< typed 2>&1)"
 # A failed write is not "written" either: here scripts is a file, not a directory.
 rm -rf "$ROOT/cpp-proj/scripts"; echo occupied > "$ROOT/cpp-proj/scripts"
 out=$(bash "$SC" --target "$ROOT/cpp-proj" --cpp --overwrite .clang-tidy,scripts/lint.sh 2>/dev/null); rc=$?

@@ -20,6 +20,48 @@ expect_eq "backslashes"        "$(ha_normalize_path 'C:\Users\x\proj\a.cpp')" "C
 expect_eq "already forward"    "$(ha_normalize_path '/tmp/x/y')" "/tmp/x/y"
 expect_eq "mixed"              "$(ha_normalize_path 'C:/Users\x')" "C:/Users/x"
 
+# ---- the frame of a hook ----
+# A `sleep` that notes its process id, so that the guard of the time limit can be found.
+F=$(mktemp -d); mkdir "$F/bin"
+printf '#!/bin/sh\necho $$ >> "%s/pids"\nexec /bin/sleep "$@"\n' "$F" > "$F/bin/sleep"; chmod +x "$F/bin/sleep"
+hook() { # <body of main>, input on stdin
+    printf '. "%s"\nmain() {\n%s\n}\nha_hook main\n' "$LIB" "$1" > "$F/hook"
+    PATH="$F/bin:$PATH" bash "$F/hook" 2>"$F/err"
+}
+# On a busy machine it takes a moment until a process that was killed is off the list. What
+# these tests start would go on for longer than three seconds.
+remaining() { # <process id>...
+    local pid="" i=0 left=""
+    for pid; do
+        i=0; while [ "$i" -lt 30 ] && kill -0 "$pid" 2>/dev/null; do /bin/sleep 0.1; i=$((i + 1)); done
+        ! kill -0 "$pid" 2>/dev/null || left="$left $pid"
+    done
+    echo "$left"
+}
+expect_eq "hook: what it prints comes out"         "$(hook 'echo "got $HOOK_STDIN"' <<< '{"a":1}')" 'got {"a":1}'
+expect_eq "hook: nothing comes out if it fails"    "$(hook 'echo half a sentence; return 3' <<< x; echo "exit $?")" "exit 0"
+expect_eq "hook: an error message stays inside"    "$(hook 'echo oops >&2; echo fine' <<< x; cat "$F/err")" "fine"
+expect_eq "hook: git is told to keep its hands off" "$(hook 'echo "$GIT_OPTIONAL_LOCKS $GIT_NO_LAZY_FETCH"' <<< x)" "0 1"
+expect_eq "hook: a child does not outlive it"      "$(hook "sh -c 'echo \$\$ > \"$F/child\"; exec /bin/sleep 30' & /bin/sleep 0.3; echo done" <<< x; remaining "$(cat "$F/child")")" "done"
+: > "$F/pids"; hook 'echo x' <<< x > /dev/null   # its guard sleeps for five seconds
+expect_eq "hook: nor does the guard of its limit"  "$(remaining "$(tail -1 "$F/pids")")" ""
+hook "ha_within 30 sh -c 'trap : TERM; echo \$\$ > \"$F/limited\"; while :; do /bin/sleep 1; done' & /bin/sleep 0.5; echo done" <<< x > /dev/null
+expect_eq "hook: nor does a command that has a limit of its own" "$(remaining "$(cat "$F/limited")")" ""
+# Like the mktemp of Linux, which does not look anywhere else if TMPDIR is not there.
+printf '#!/bin/sh\ncase "$*" in *XXXX*) exec /usr/bin/mktemp "$@" ;; esac\n[ -d "${TMPDIR:-/tmp}" ] && exec /usr/bin/mktemp "$@" "${TMPDIR:-/tmp}/t.XXXXXXXX"\n' > "$F/mktemp"; chmod +x "$F/mktemp"
+mkdir "$F/tmp"; PATH="$F:$PATH" TMPDIR="$F/tmp" hook 'ha_within 9 /bin/sleep 9 & ha_temp > /dev/null; ha_temp -d > /dev/null; /bin/sleep 0.3; echo done' <<< x > /dev/null
+expect_eq "hook: no temporary file is left, whatever was going on" "$(ls "$F/tmp" | wc -l | tr -d ' ')" "0"
+expect_eq "hook: a TMPDIR that is not there" "$(PATH="$F:$PATH" TMPDIR=/no/such/place hook 'echo fine' <<< x)" "fine"
+start=$(date +%s); { /bin/sleep 4 & } | hook 'echo in time' > "$F/out"; expect_eq "hook: input that stays open is waited for a second" "$(cat "$F/out") $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "in time quickly"
+rm -rf "$F"
+
+# ---- a command with a limit ----
+expect_eq "within: what the command prints" "$(ha_within 5 sh -c 'echo "$1 and $2"' x "a b" c)" "a b and c"
+start=$(date +%s); out=$(ha_within 1 sh -c 'echo early; sleep 4; echo late')
+expect_eq "within: a slow one is stopped"   "$out $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "early quickly"
+expect_eq "within: and passes on the result" "$(ha_within 5 sh -c 'exit 3'; echo $?)" "3"
+start=$(date +%s); ha_within 5 true; expect_eq "within: a quick one is not waited for" "$([ $(( $(date +%s) - start )) -le 2 ] && echo quickly)" "quickly"
+
 # ---- fixed-point walk-up ----
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
 mkdir -p "$ROOT/proj/src/deep"
@@ -30,6 +72,12 @@ if ha_find_project_root "/nonexistent-hf-$$/a/b" >/dev/null; then
 else
     ok "walk no-match exits 1"
 fi
+# A project ends where its repository does.
+mkdir -p "$ROOT/proj/engine/src" "$ROOT/proj/.git" "$ROOT/plain/a/b"; : > "$ROOT/proj/engine/.git"   # a submodule has a file there
+if got=$(ha_find_project_root "$ROOT/proj/engine/src"); then bad "a repository inside the project is one of its own" "$got"; else ok "a repository inside the project is one of its own"; fi
+expect_eq "the project of a folder inside it"  "$(ha_project_dir "$ROOT/proj/src/deep")" "$ROOT/proj"
+expect_eq "the project's own folder"           "$(cd "$ROOT/proj" && ha_project_dir .)" "$(cd "$ROOT/proj" && pwd)"
+expect_eq "a folder without a project"         "$(ha_project_dir "$ROOT/plain/a/b")" "$ROOT/plain/a/b"
 # Windows-shaped path on any platform: must TERMINATE fast (fixed point), no match.
 start=$(date +%s)
 ha_find_project_root 'C:/no-such-drive-path/x/y' >/dev/null 2>&1 || true
@@ -121,6 +169,15 @@ if [ "$HA_JSON_ENGINE" != "none" ]; then
     done
     [ -z "$HA_PY" ] || expect_eq "inline Python reads files as UTF-8, too" "$($HA_PY -c 'import sys; print(sys.flags.utf8_mode)')" "1"
     printf '{ "features": [ {"id":"f","name":"结—","status":"in-progress"} ] }' > "$ROOT/zh.json"
+    printf '{"features":["a note",{"id":"a","name":"A","status":"in-progress"}]}' > "$ROOT/odd.json"
+    expect_eq "what is no feature is passed over" "$(ha_flist_active "$ROOT/odd.json")" "a: A"
+    printf '\357\273\277{"features":[{"id":"a","name":"A","status":"in-progress"}]}' > "$ROOT/odd.json"
+    expect_eq "nor does the mark some Windows programs put first matter" "$(ha_flist_active "$ROOT/odd.json")" "a: A"
+    ! command -v node >/dev/null 2>&1 || expect_eq "nor to Node" "$(HA_JSON_ENGINE=node ha_flist_active "$ROOT/odd.json")" "a: A"
+    for broken in '{"features":[],}' '<<<<<<< HEAD' '' '{"features":{"a":1}}'; do
+        printf '%s' "$broken" > "$ROOT/broken.json"
+        expect_eq "a broken ledger has no answer: '$broken'" "$(ha_flist_active "$ROOT/broken.json")" ""
+    done
     expect_eq "the active feature's name is read as UTF-8" "$(PYTHONIOENCODING=cp1252 ha_flist_active "$ROOT/zh.json")" "f: 结—"
     # Python would keep it as a lone surrogate, which is not valid Unicode.
     broken=$(printf 'x\346\227' | LC_ALL=C ha_json_escape)
@@ -153,7 +210,7 @@ chmod 000 "$G/src/b 新.c"; prev=$(state); printf 'ten\n' > "$G/src/a.c"; differ
 rm "$G/src/b 新.c"; prev=$(state); rm "$G/src/a.c"; differs "a deletion"
 g checkout -q -- src/a.c; g add -A; prev=$(state)
 printf 'x\n' > "$G/debug.log"; mkdir -p "$G/.harness-anchor" "$G/sub/.harness-anchor"
-printf 'x\n' > "$G/.harness-anchor/pulse-1.tsv"; printf 'x\n' > "$G/sub/.harness-anchor/pulse-1.tsv"
+printf 'x\n' > "$G/.harness-anchor/fail-1.tsv"; printf 'x\n' > "$G/sub/.harness-anchor/fail-1.tsv"
 same "ignored files and our own logs"
 printf 'x\n' > "$G/src/c.c"; prev=$(state)
 if [ "$(ha_code_state "$G/src")" = "$prev" ]; then ok "asked from a subdirectory"; else bad "asked from a subdirectory"; fi

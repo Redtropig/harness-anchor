@@ -29,10 +29,9 @@
 </p>
 
 [superpowers](https://github.com/obra/superpowers) gives an agent *process*:
-brainstorm, plan, TDD, review. harness-anchor gives it *environment and state
-discipline*: where am I, which feature is active, what counts as "done", and
-what to do when stuck. It is built to work alongside superpowers and does not
-require it.
+brainstorm, plan, TDD, review. harness-anchor gives it *state and evidence*:
+which feature is active, what the last session left, and what counts as "done".
+It is built to work alongside superpowers and does not require it.
 
 harness-anchor never blocks a tool call. It keeps state in files tracked by git,
 reads them back when a session starts, and asks the agent for evidence before it
@@ -52,34 +51,30 @@ An empty `command -v` only shows that a tool is not on `PATH`: VS-bundled LLVM
 needs `vcvars`, and Homebrew's is keg-only.
 
 **State that lived in the chat, and a compaction ate it.** Feature status,
-progress and handoff live in files. The plugin speaks up when that memory is most
-at risk: as context fills up, when compaction is about to run, right after it,
-and when the handoff has fallen behind your commits.
+progress and handoff live in files, and the agent brings them up to date when a
+piece of work is done. The plugin tells the summary what to keep, gives the agent
+the state again after a compaction, and lets you know when the handoff has fallen
+behind your commits.
 
-**The change that quietly grew.** One active feature at a time. Scope growth is
-flagged in your prompts ("while you're at it, …") and in the agent's own
-actions, such as writing a new module while a feature is still in progress.
+**The change that quietly grew.** One active feature at a time. The agent is told
+which one it is, and to say so when a request falls outside it.
 
 ## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lifecycle-dark.svg">
-  <img src=".github/assets/lifecycle-light.svg" width="100%" alt="Five moments in one session. SessionStart, UserPromptSubmit, PostToolUse and PostToolUseFailure add context for the agent. PreCompact tells the compaction summary what to keep. Stop shows a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
+  <img src=".github/assets/lifecycle-light.svg" width="100%" alt="Four moments in one session. SessionStart, PostToolUse and PostToolUseFailure give the agent context. PreCompact tells the compaction summary what to keep. Stop shows a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
 </picture>
 
-A session then opens with this in the agent's context. It is real output from an
-anchored project, with only the path shortened:
+A session then opens with this in the agent's context, followed by the
+[five rules](hooks/rules.md). It is real output from an anchored project:
 
 ```text
 <harness-anchor-state>
-Plugin:           harness-anchor v0.18.2
-Project root:     /Users/you/invoice-service
-Active feature:   feat-3: PDF export pipeline
-Project type:     generic
-Platform:         darwin
-TOC freshness:    fresh (efda5d85892b)
-Golden rules:     3 rule(s) — /harness-anchor:gc scans changed code against them
-Next action:      Wire the renderer into the CLI, then run scripts/lint.sh. (session-handoff.md, 1 commit behind)
+Plugin:          harness-anchor v0.19.0
+Active feature:  feat-3: PDF export pipeline
+Next action:     Wire the renderer into the CLI, then run `scripts/lint.sh`. (session-handoff.md, 1 commit behind)
+Golden rules:    3, in golden-rules.md
 </harness-anchor-state>
 ```
 
@@ -89,7 +84,7 @@ Next action:      Wire the renderer into the CLI, then run scripts/lint.sh. (ses
 |---|---|
 | Claude Code, git and bash | Everything. On Windows, bash comes from [Git for Windows](https://git-scm.com/downloads/win) |
 | Python 3 or Node.js, either one | Reading `feature_list.json`. With neither, the hooks still run and skip the checks that depend on it |
-| Node.js | `/index-project`, and the archival and ledger checks in `/session-end` |
+| Node.js | `/index-project`, and the archiving, sorting and checks in `/session-end`. Without it, the agent writes the entries by hand |
 
 From your shell:
 
@@ -108,9 +103,9 @@ claude plugin install harness-anchor@harness-anchor-local
 Inside a session, use `/plugin` in place of `claude plugin`.
 `harness-anchor-local` is the marketplace's id, not a development build.
 
-Start a new session and ask the agent to quote its `<harness-anchor-state>`
-banner. If there isn't one, see
-[troubleshooting](docs/troubleshooting.md#1-sessionstart-banner-missing-after-install).
+Start a new session and ask the agent what harness-anchor told it. If that is
+nothing, see
+[troubleshooting](docs/troubleshooting.md#the-start-up-text-is-missing).
 
 To update, run `claude plugin update harness-anchor@harness-anchor-local`.
 Claude Code leaves auto-update off for third-party marketplaces.
@@ -124,12 +119,10 @@ Run these in Claude Code, inside a git repository:
    changes a file you already have.
 2. Fill in `AGENTS.md`, and replace the example entry in `feature_list.json`
    with your first real feature.
-3. **`/harness-anchor:index-project`** builds `PROJECT-TOC.md`, a one-line
-   summary of every tracked file. It needs at least one commit.
-4. Work as usual. The hooks and skills run on their own.
-5. **`/harness-anchor:verify`** checks the build, lint and tests before you mark
-   a feature `pass`.
-6. **`/harness-anchor:session-end`** writes the handoff, logs progress, and
+3. Work as usual. The hooks and skills run on their own.
+4. **`/harness-anchor:verify`** checks the build, lint and tests, and each
+   criterion of the feature, before you mark it `pass`.
+5. **`/harness-anchor:session-end`** writes the handoff, logs progress, and
    offers a commit.
 
 ## Commands
@@ -142,9 +135,9 @@ Run these in Claude Code, inside a git repository:
 | Command | What it does |
 |---|---|
 | `/anchor` | Scaffold the state files. Asks before overwriting any |
-| `/index-project` | Build or rebuild `PROJECT-TOC.md` from the files git tracks |
+| `/index-project` | Write `PROJECT-TOC.md`, a line per tracked file. For very large repositories |
 | `/status` | Read-only snapshot of the active feature, git tree, index and handoff |
-| `/verify` | Run build, lint and tests in a fresh context, and report evidence paths |
+| `/verify` | Run build, lint and tests in a fresh context, and hold the result against the feature's criteria |
 | `/test-plan` | Find coverage gaps, including paths the test runner never reaches |
 | `/gc` | Scan changed code for drift. Reports only; unrelated to `git gc` |
 | `/session-end` | Write the handoff, log progress, then offer archival and a commit |
@@ -154,22 +147,22 @@ Run these in Claude Code, inside a git repository:
 `/verify` changes nothing by default. With `--fix` it applies the fixes its own
 report recommends, for at most two cycles, and checks again after each one.
 
+`/anchor`, `/cpp-init` and `/index-project` write files into your project, so only
+you can start them. The agent can run the others when they fit.
+
 Arguments, prerequisites and outputs are in the [command manual](docs/commands.md).
 
 ## Skills
 
 Claude loads these when the task matches, so you don't have to invoke them.
 
-| Area | Skills |
+| Skill | Loaded when |
 |---|---|
-| State | `project-indexing`, `feature-state-keeper`, `init-verification` |
-| Evidence | `anti-hallucination-gates`, `self-correction-loop`, `test-coverage-design` |
-| Governance | `capturing-golden-rules`, `context-budget-discipline`, `docs-lookup` |
-| C/C++ | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` |
-| Meta | `using-harness-anchor`, injected when a session starts |
-
-`docs-lookup` tries a documentation MCP server first if you have one, such as
-Context7 or Microsoft Learn, and falls back to web search.
+| `feature-state-keeper` | A feature starts, changes its status or is handed over |
+| `anti-hallucination-gates` | Something is about to be called done, or missing |
+| `test-coverage-design` | The question is what the tests leave out |
+| `capturing-golden-rules` | The same mistake happens again |
+| `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` | C/C++ work of that kind |
 
 ## Subagents
 
@@ -179,43 +172,44 @@ Context7 or Microsoft Learn, and falls back to web search.
 | `coverage-analyst` | `/test-plan` | Derive what must be tested from the code and the spec |
 | `drift-analyst` | `/gc` | Compare changed code with `golden-rules.md` |
 | `cpp-build-doctor` | Failed C/C++ builds | Find the root cause in the compiler output |
-| `index-curator` | Index rebuilds | Rebuild `PROJECT-TOC.md` |
 
 The first three grade work in a fresh context, so the agent that wrote the code
-is not the one judging it. Only `index-curator` has the Write tool. The others
+is not the one judging it. None of the four has the Write or Edit tool: they
 report, and leave the changes to the agent that called them.
 
 ## Hooks
 
 | Event | What it does | Reaches |
 |---|---|---|
-| `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
-| `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
-| `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
+| `SessionStart` | Says which feature is active, what the next action is and how old that note is, with five short rules about the state files. A project that does not use the plugin gets one line | Agent |
+| `PostToolUse` | After an edit: says so if two features in the ledger share an id, or if the file is evidence for a feature that has passed. Runs clang-tidy on C/C++ files when `compile_commands.json` exists | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
-| `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |
+| `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file | The summary |
 | `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The
 others look for that file and stay silent without it.
 
-Every hook also stays silent when a tool it needs is missing. A hook that runs
-longer than 5 seconds is stopped, emits nothing and exits 0.
-`scripts/validate-anchor.sh` checks that every registered hook carries that
-watchdog, and [`tests/platform/`](tests/platform/README.md) runs each one in a real
-Claude Code session.
+Every hook also stays silent when a tool it needs is missing. After 5 seconds a
+hook is stopped, together with whatever it has started, and says nothing. CI runs
+each one with a Python and a Node that hang to make sure of that, and
+[`tests/platform/`](tests/platform/README.md) runs each one in a real Claude Code
+session.
 
 ## What it deliberately does not do
 
 - **It never blocks.** No hook returns `deny` or `block`. The agent can read a
   warning and overrule it.
 - **It never refactors on its own.** `/gc` reports drift and stops there.
+- **It does not promise better code.** In [our evals](docs/design.md#what-the-evals-say),
+  small tasks came out right with and without it. The difference is what the next
+  session finds in the files.
 - **It makes no network calls and installs nothing.** The hooks and scripts are
   bash, plus a few Node scripts that use only built-in modules.
-- **Its context cost is bounded.** SessionStart injects at most 9,500
-  characters, about 2,400 tokens. The listing of skills, subagents and commands
-  adds roughly 1,600 more to each session; `claude plugin details harness-anchor`
-  prints the current estimate.
+- **It adds little to a session.** A project that uses it carries about 4,700
+  characters from this plugin with each request, roughly 1,200 tokens, and any
+  other project about 3,500. CI fails above fixed limits, and
+  `bash scripts/measure-context.sh` prints the current numbers.
 
 ## C/C++ projects
 
@@ -224,10 +218,10 @@ adds `.clang-format`, `.clang-tidy` and `scripts/lint.sh`. CMake and Meson
 projects also get a matching `init.sh`, and CMake projects get
 `scripts/sanitizer-build.sh`.
 
-When clang-tidy is on `PATH` and `compile_commands.json` exists, PostToolUse
-checks each C/C++ file the agent edits. `/sanitize` builds with ASan and UBSan
-and runs the tests. `cpp-build-doctor` reads the compiler output when a build
-breaks.
+In a project that is set up, with clang-tidy on `PATH` and a
+`compile_commands.json`, PostToolUse checks each C/C++ file the agent edits.
+`/sanitize` builds with ASan and UBSan and runs the tests. `cpp-build-doctor`
+reads the compiler output when a build breaks.
 
 Sanitizer coverage depends on the platform. TSan and LSan do not exist on
 Windows; [the Windows notes](skills/cpp-sanitizers/platform/windows.md) list
@@ -244,9 +238,8 @@ bash, which cannot resolve Windows project paths. `.gitattributes` pins LF line
 endings, and `C:\` paths are normalized on entry.
 
 JSON parsing tries `python3`, `python`, `py -3` and `node` in that order. With
-none of them, the plugin version and project type still resolve in pure bash.
-Checks that depend on the feature ledger are skipped rather than reported as
-zero.
+none of them, the hooks still run. What depends on `feature_list.json` is then
+left out, and the start-up text says so.
 
 ## Design background
 
@@ -264,7 +257,7 @@ choice and the alternative that was rejected.
 bash scripts/validate-anchor.sh      # plugin self-consistency
 bash scripts/validate-manifests.sh   # manifest names and versions
 bash tests/windows-compat.sh         # static Windows checks, runnable on any OS
-bash scripts/measure-context.sh      # SessionStart injection against its cap
+bash scripts/measure-context.sh      # what every session carries, against its limits
 ```
 
 CI runs these on every pull request, along with the hook contracts, the unit
