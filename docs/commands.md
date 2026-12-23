@@ -33,6 +33,9 @@ Three things hold for all of them:
 - **You commit.** `/session-end` offers a commit of the state files. No command commits your code.
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
+It does not matter in which folder of the project you are. The project is the nearest folder above with a
+`feature_list.json`, in the same git repository.
+
 ---
 
 ## `/anchor`
@@ -167,7 +170,7 @@ The command refuses in a project that is not C/C++.
 
 Prints the active feature, the number of features by status, the git status, the age
 of the index, the first lines of the handoff, and whether a state file has grown too long. The text
-comes from `scripts/status-report.sh` and is always laid out the same. It reads and writes nothing.
+comes from `scripts/status-report.sh` and is always laid out the same. It changes nothing.
 
 ---
 

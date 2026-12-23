@@ -55,9 +55,10 @@ its work:
   a virus scanner, a folder in `PATH` on a network drive that is not there, the Python stub of the
   Microsoft Store. `time python3 -c 'print(1)'` shows it. One of Python and Node is enough, so removing
   the slow one from `PATH` helps. In a very large repository, git itself may take that long.
-- **There is neither Python nor Node.** The start-up text then says "Active feature: unknown".
-- **There is no `feature_list.json`** here or in a folder above. Every hook but the one at the start needs
-  it.
+- **It cannot read `feature_list.json`.** The start-up text then says "Active feature: unknown" and why:
+  there is neither Python nor Node, or the file is not valid JSON.
+- **There is no `feature_list.json`** here or in a folder above, up to the top of the git repository. Every
+  hook but the one at the start needs it. A submodule is a repository of its own.
 
 `bash tests/platform/run.sh` in a clone of this repository runs every hook in a real session, without a
 login.
@@ -82,8 +83,9 @@ second:
 
 ## clang-tidy says nothing, or could not parse a file
 
-After an edit of a C/C++ file, a hook runs clang-tidy if it is on `PATH` and if
-`compile_commands.json` is in the project's folder, `.build/`, `build/` or `builddir/`. With CMake,
+After an edit of a C/C++ file, a hook runs clang-tidy if the project has a `feature_list.json`, if
+clang-tidy is on `PATH`, and if `compile_commands.json` is in the project's folder, `.build/`, `build/`
+or `builddir/`. With CMake,
 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` writes that file. The Visual Studio generators do not; use Ninja.
 A file that takes longer than the 5 seconds of a hook is not checked either.
 
@@ -113,7 +115,7 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 
 | Message | Meaning |
 |---|---|
-| `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file |
+| `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file and take it out of the list in `init.sh` |
 | `This … call has failed 3 times with the same input, and the files git can see were in the same state each time` | For the agent, once, until a file changes. Nothing is said outside git, with more than 10,000 files, or with another repository inside, such as a submodule, because then the state of the files is not known |
 | `… is evidence for '…', which has the status pass` | The agent has edited a file that a passed feature names as its evidence |
 | `feature_list.json has more than one feature with the id '…'` | Status and evidence are looked up by id. The newer feature needs another |
