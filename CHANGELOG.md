@@ -10,8 +10,9 @@ commit invented, and a test run older than the last change, and nobody would hav
 before `/session-end`. Now the script that runs a check enters what has happened, for the
 criteria it shows, with a fingerprint of the code it was made with.
 
-Measured with Claude Haiku 5.5 on 18 small tasks in real sessions, three runs each. The
-[design notes](docs/design.md#what-the-evals-say) say more, also about what did not get better.
+Measured with Claude Haiku 5.5 on 18 small tasks in real sessions, three runs each, before the
+last corrections of the review. The [design notes](docs/design.md#what-the-evals-say) say
+more, also about what did not get better.
 
 | | Without the plugin | v0.19.0 | v0.20.0 |
 |---|---|---|---|
@@ -42,9 +43,10 @@ before them. Five things to know:
 
 - **`scripts/evidence.mjs`.** `run --criterion 1 -- npm test` runs a check, saves its output,
   and enters the command, exit code, time, commit and fingerprint for the first criterion of
-  the active feature. `note` does the same for what somebody has seen, and `add` for checks a
-  reviewer has run. `pass` marks the feature if every criterion has a check or a note made
-  with the code as it is now, and otherwise says what is missing. The
+  the active feature. `note` does the same for what somebody has seen, and `add` for what a
+  reviewer has checked or noted. If the code changes while a check runs, the check does not
+  count. `pass` marks the feature if every criterion has a check or a note made with the code
+  as it is now, and otherwise says what is missing. The
   [command manual](docs/commands.md#evidence) has the details.
 - **The agent hears at once if a feature is marked `pass` without that:** which criterion has
   no evidence, or what has changed since it was checked. The hook looks at what the edit has
@@ -58,7 +60,7 @@ before them. Five things to know:
   finds that the feature has passed.
 - **`scripts/instructions-check.mjs`** finds files, links, imports, npm scripts and make targets
   that `AGENTS.md` or `CLAUDE.md` names and that are not there any more, with the commit that
-  removed them. `/gc` and `/session-end` use it.
+  removed them, or that this is not committed yet. `/gc` and `/session-end` use it.
 - **Rules have a date and a model.** `/gc` names the ones that are older than half a year,
   because a newer model may do without them.
 - Two evals: `finish-a-feature`, with one that can be finished, and `next-feature`, with one
@@ -108,7 +110,8 @@ before them. Five things to know:
   `feature_list.json` and then formatted nothing, or reformatted that file.
 - `init.sh` for CMake and Meson wrote its logs into the project, where git does not ignore them.
   In new projects they go to `.harness-anchor/`.
-- `/session-end` looks for bearer tokens as well before it offers a commit.
+- `/session-end` looks for bearer tokens as well, and searches the state files again right
+  before a commit. Until now it had looked only before it wrote them.
 
 ## [0.19.0] - 2026-12-23
 

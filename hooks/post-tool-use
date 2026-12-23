@@ -24,6 +24,10 @@
 #     - evidence written by hand does not say which criterion it is for, nor with which code
 #       it was made, so neither is judged;
 #     - what was wrong with the ledger before this edit. /session-end looks at all of it;
+#     - a feature that is marked pass, if Claude Code does not say what was in the ledger before
+#       the edit, or if looking at the code takes more than 4 seconds. The ids are looked at
+#       in any case;
+#     - 3, if it takes more than 3 seconds, or if no note can be kept that it has been said;
 #     - without Node, of 1 only the ids are looked at, and 3 is skipped. Without Python as
 #       well, nothing is left.
 

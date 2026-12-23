@@ -126,8 +126,9 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
   check that is broken is reported as broken, not as passed.
 - **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
 - **Instructions:** files, links, imports, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names
-  and that are not there any more, with the commit that removed them. A path that git has never had is taken
-  for an example, and scripts that pnpm, yarn or bun start without `run` are not looked at.
+  and that are not there any more, with the commit that removed them, if there is one yet. A path in backticks
+  that git has never had is taken for an example. Not noticed are a script or a target that another folder of
+  the project has, and scripts that pnpm, yarn or bun start without `run`.
 - **Code:** something written a second time, code nobody uses, a second way of handling errors.
 
 The report is saved as `.harness-anchor/drift-<time>.md`. You are offered to fix a finding, to turn it
@@ -200,7 +201,8 @@ Leaves the project so that a session that knows nothing of this one can go on:
 `feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
 `feature_archive.json`. It refuses to touch a ledger that does not parse.
 
-A line that looks like a password or a key is named before any commit. Your code is never committed.
+Before any commit the state files are searched once more, and a line that looks like a password or a key is
+named. Your code is never committed.
 
 ---
 
@@ -214,8 +216,8 @@ prints the plugin's folder as `installPath`.
 | | |
 |---|---|
 | `run --criterion 1 -- npm test` | Runs the command, shows and saves what it prints, and enters it for the first criterion if it passes. `--criterion` can be repeated |
-| `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell. A second note for the same criteria replaces the first |
-| `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone. One that failed takes the earlier success of the same command out, so give it all logs of the review at once |
+| `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell. It is tied to the code as it is when you enter it. A second note for the same criteria replaces the first |
+| `add <log>` | Enters what a reviewer has checked or noted with `--log-only`, which leaves the ledger alone. A check that failed takes the earlier success of the same command out, so give it all logs of the review at once |
 | `pass` | Marks the feature, if every criterion has a check or a note and the code has not changed since. Otherwise it says what is missing |
 | `show` | What there is for each criterion, and what the blocked features wait for |
 | `goal` | The line for `/goal` that `/status` ends with |
@@ -243,9 +245,11 @@ All of them are about the active feature, or the one after `--feature`. An entry
   there is no fingerprint, and `pass` then says that it cannot tell whether the code has changed.
 - **Checks that write files.** If a check only writes files that git does not track, such as a report, nothing
   is out of date after that, nor after they are deleted. Its entry then has a second fingerprint, `before`,
-  from before it ran. `run` names these files, and `pass` says so if it has relied on that. If a check changes
-  a file that git tracks, or source code, what was checked before it is out of date, unless it puts the file
-  back.
+  from before it ran. `run` names these files, and `pass` says so if it has relied on that.
+- **Code that changes while a check runs.** Nobody can tell then which version the check has seen, so it is not
+  entered, whoever has changed the code: run it again. A command that formats the code and then tests it counts
+  the second time, when there is nothing left to format. One that changes a file git tracks every time has to
+  put it back at its end, or work on a copy.
 - **The log** stays on the machine where the check ran. In another checkout the command says how to get
   the same again.
 - **Later changes.** Once a feature has passed, the code goes on changing for other reasons, so nobody

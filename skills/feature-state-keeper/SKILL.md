@@ -40,7 +40,7 @@ One feature is `in-progress` at a time, unless AGENTS.md says that this project 
 
 - `status` is `planned`, `in-progress`, `blocked` or `pass`.
 - `done_criteria` are statements somebody can check. "Works well" is not one.
-- `out_of_scope` is optional, for what the user has ruled out. So is `scope_paths`, for a feature that lives in one place: `["src/pay", "migrations/*pay*"]`. You are then told when you edit something else, tests and documents excepted, and later whether its code has changed since it passed.
+- `out_of_scope` is optional, for what the user has ruled out. So is `scope_paths`, for a feature that lives in one place: `["src/pay", "migrations/*pay*"]`. You are then told when you edit something else, but not about tests, documents and files that begin with a dot, and later whether its code has changed since it passed.
 - `id` is lower case with dashes, never changes, and is used once: status and evidence are looked up by it. `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-validate.mjs" --check <id>` tells whether it is free, archived features included, and suggests another if not.
 
 `feature_list.schema.json` describes the format.
@@ -50,8 +50,8 @@ One feature is `in-progress` at a time, unless AGENTS.md says that this project 
 A feature becomes `pass` when each of its criteria has evidence, made with the code as it is now. So enter it last: the next change outdates it. The `anti-hallucination-gates` skill says what counts. This enters it and marks the feature:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1,2 -- npm test
-node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" note --criterion 3 "opened it in Preview and Acrobat: 3 pages"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 2 -- npm test
+node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" note --criterion 1 "opened an invoice in Preview and Acrobat: 3 pages"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
 ```
 
@@ -72,6 +72,6 @@ Bring both up to date once per piece of work, when it is done or has to stop. Ea
 
 ## With subagents, worktrees and superpowers
 
-- Subagents that work side by side do not write these files. The session that started them does, once, when they are back. They run their checks with `evidence.mjs run --log-only --criterion <n>`, and `evidence.mjs add <log>` enters them.
+- Subagents that work side by side do not write these files. The session that started them does, once, when they are back. They run their checks with `evidence.mjs run --log-only --criterion <n>`, and write down what they have seen with `evidence.mjs note --log-only`. `evidence.mjs add <log>` enters both.
 - A worktree has the state files, because they are tracked. It has no logs, because `.harness-anchor/` is not. That is not a sign that something is missing.
 - Plans and task lists of superpowers hold the steps of the active feature. `feature_list.json` holds the outcome. Do not copy steps into it. Change its status when the plan is done.

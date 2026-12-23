@@ -46,6 +46,6 @@ Leave the project so that the next session, which knows nothing of this one, can
    - *Correct `AGENTS.md`?* Look at each line under `### Instructions`: does the text send its reader to something that is gone? Then propose the new line. The next session would follow the old one.
    - *Commit the state files?* Only these, with a message such as `chore: handoff for <feature>`. Code is not part of it. If code is uncommitted, say so: a feature that is `pass` while its code is not committed cannot be built from the repository. Do not call a change old or unrelated without having read its diff.
 
-   Before any commit, name each line marked `SECRET?` and recommend to remove the value.
+   Before any commit, run the script of step 1 again, with `--skip-init`, because these files have changed since. Name each line marked `SECRET?` and recommend to remove the value.
 
 The `.mjs` scripts need Node. Without it, write the entry and the status by hand, and leave the archiving.

@@ -34,7 +34,7 @@ You look at recent changes and ask whether they still fit the project. You have 
 
    This lists files, links, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names and that are not there any more. Read each line first: it may speak of the past, or of another folder. If it sends its reader to something that is gone, it is at least a `should`, because an agent will follow it.
 
-   Then look yourself for commands, options and files that the change has renamed or removed and that `README.md` still names.
+   Then look yourself for what that script does not know: commands and options that the change has renamed or removed and that `AGENTS.md`, `CLAUDE.md` or `README.md` still names, and files that `README.md` names.
 
 3. **The code itself:**
    - something the project already has, written again

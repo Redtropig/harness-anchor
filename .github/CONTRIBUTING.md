@@ -41,7 +41,8 @@ bash tests/run.sh
 
 The last one runs the unit tests and the hook contracts, several at a time. If your
 test measures how long something takes, give it a line `# Runs alone: <why>`, or it
-will fail on a busy machine with nothing wrong in the code.
+will fail on a busy machine with nothing wrong in the code. If a case needs something
+that is not there, print `  SKIP <which case, and why>`: the runner counts these.
 
 If you touched a hook, a command, a subagent or a template, also run the platform
 tests. They start real sessions with a scripted model, so they need Claude Code but

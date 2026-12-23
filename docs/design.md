@@ -74,7 +74,7 @@ v0.20.0 dropped what was left in doubt then, after another look:
 
 Eighteen small tasks, three times each, with Claude Haiku 5.5, the smallest current model: a handoff to pick up, a
 red test, a "done" that is not quite true, a feature to finish, a crash in a C++ program. December 2026, list
-prices:
+prices. The runs with v0.20.0 were made before the last corrections that came out of its review:
 
 | | Without the plugin | v0.19.0 | v0.20.0 |
 |---|---|---|---|
@@ -156,7 +156,8 @@ rules make that more than a form.
   itself where no test does.
 - **Evidence is about a state of the code.** In one study, a small model working from outdated test output broke 34
   of 135 correct programs, and 4 of 135 with current output [8]. So an entry has a fingerprint of the code it was
-  made with, and a feature is marked only if that is still the code.
+  made with, and a feature is marked only if that is still the code. If the code changes while a check runs, because
+  the agent goes on working meanwhile, nobody can tell which version it has seen, and it does not count.
 
 Until v0.19.0 a commit stood for the state of the code. But most checks are made before there is one, and an agent
 that is told to commit only when asked could not finish a feature: in an eval it did the work, checked it, and left

@@ -25,7 +25,9 @@ The hooks run automatically, so here is what they do:
 - **Writes.** Temporary files, plus `.harness-anchor/` inside a project that has
   a `feature_list.json`.
 - **Programs.** `git`, standard Unix tools, and a Python or Node interpreter for
-  reading JSON.
+  reading JSON. If your git configuration has a filter for a file, such as Git
+  LFS, `git` runs it to compare the file with the repository, as it does for
+  `git status`. A repository that you clone cannot bring such a filter along.
 
 No hook runs code from your project. Some commands and skills do, because that
 is their job:
