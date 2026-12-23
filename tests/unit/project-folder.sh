@@ -40,6 +40,9 @@ has "state-archive.mjs"      "22 sections → keep 20"       "$(node "$S/state-a
 (cd "$IN" && node "$S/feature-list-validate.mjs" --check cart) > "$T/out" 2>&1; rc=$?
 if [ "$rc" -eq 3 ]; then ok "feature-list-validate.mjs knows the ids that are taken"; else bad "feature-list-validate.mjs calls 'cart' free: exit $rc $(cat "$T/out")"; fi
 
+echo 'See `src/gone.c`.' > "$P/AGENTS.md"
+has "instructions-check.mjs"  "AGENTS.md:1 names src/gone.c" "$(node "$S/instructions-check.mjs" --target "$IN")"
+
 # ---- writing ----
 has "index-builder.mjs says which file" "../../PROJECT-TOC.md" "$(cd "$IN" && node "$S/index-builder.mjs" --target "$IN" 2>&1)"   # with these slashes on Windows, too
 if [ -f "$P/PROJECT-TOC.md" ] && [ ! -e "$IN/PROJECT-TOC.md" ]; then ok "and writes it where the hooks look"; else bad "the index is in the wrong folder"; fi
