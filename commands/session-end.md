@@ -17,21 +17,29 @@ Leave the project so that the next session, which knows nothing of this one, can
 
    A line `Project folder:` means that you are in a folder below the project. The files in the next steps are in the folder it names.
 
-2. **Write `session-handoff.md`.** The `feature-state-keeper` skill has the format. `## Next action` comes first, because the next session is shown that paragraph. What was checked goes under `## Checked`, with the command, the result and the time, as the facts have it. What nobody has checked goes under `## Said, not checked`, also if it is probably right: whoever reads this cannot ask, and takes it as it stands.
+2. **Enter what is met.** If a criterion of the active feature is met and the facts show no evidence for it, run its check now, also if the feature is not finished. The next session then knows how far it is:
 
-3. **Add an entry to `progress.md`** for the work that is not in it yet: what was achieved, the evidence, what is open, what was decided and why. It starts with one heading, `## <date and time> — <feature>`. Headings inside it are `###`, because every `##` counts as an entry.
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion <n> -- <command>
+   ```
+
+   `pass` in place of `run …` marks a feature that is finished, or says what is missing.
+
+3. **Write `session-handoff.md`.** The `feature-state-keeper` skill has the format. `## Next action` comes first, because the next session is shown that paragraph. What was checked goes under `## Checked`, with the command, the result and the time, as the facts have it. What nobody has checked goes under `## Said, not checked`, also if it is probably right: whoever reads this cannot ask, and takes it as it stands.
+
+4. **Add an entry to `progress.md`** for the work that is not in it yet: what was achieved, the evidence, what is open, what was decided and why. It starts with one heading, `## <date and time> — <feature>`. Headings inside it are `###`, because every `##` counts as an entry.
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>
    ```
 
-4. **Update `feature_list.json`**, if a status has changed. `pass` needs evidence for every criterion: `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass --feature <id>` marks the feature or says which one is missing. If the user asks for it without, say that, and leave it `in-progress`. Then sort: `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-sort.mjs" feature_list.json`.
+5. **Update `feature_list.json`**, if a status has changed. If the user asks for `pass` and a criterion has no evidence, say which, and leave the feature `in-progress`. Then sort: `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-sort.mjs" feature_list.json`.
 
    Two problems the facts may show:
    - Two features with one id: the newer one gets another.
    - A `pass` without evidence, with evidence that is not there, or whose own code has changed since: name the feature and ask whether to run the check now or to take the `pass` back. Taken back, it becomes `in-progress`, or `planned` while another feature is active. Never change it without asking.
 
-5. **Ask about the rest**, in one question, and only about what applies:
+6. **Ask about the rest**, in one question, and only about what applies:
    - *Archive old entries?* `node "${CLAUDE_PLUGIN_ROOT}/scripts/state-archive.mjs" --target "$(pwd)"` moves them, unchanged, into files that git tracks. `AGENTS.md` and `golden-rules.md` are not archived; if one is too long, propose what to cut. Rules marked `[user]` stay as they are.
    - *Anything learned that is not in a file yet?* A mistake that came back becomes a golden rule, a fact goes into `AGENTS.md`.
    - *Correct `AGENTS.md`?* If it names something that is gone, propose the new line. The next session would follow the old one.

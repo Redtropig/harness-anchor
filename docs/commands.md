@@ -32,6 +32,8 @@ Three things hold for all of them:
 - **You commit.** `/session-end` offers a commit of the state files. No command commits your code.
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
+What counts as evidence, and the script that enters it, is [at the end](#evidence).
+
 It does not matter in which folder of the project you are. The project is the nearest folder above with a
 `feature_list.json`, in the same git repository. `/cpp-init` and `/sanitize` find the C/C++ project in the
 same way, by its build file, so it can be a folder of its own in a larger project.
@@ -163,8 +165,8 @@ The command refuses in a project that is not C/C++.
 
 Prints the active feature, the number of features by status, what has shown each criterion and whether
 the code has changed since, the git status, the first lines of the handoff, and whether a state file has
-grown too long. The text comes from `scripts/status-report.sh` and is always
-laid out the same. It changes nothing.
+grown too long. The text comes from `scripts/status-report.sh` and is always laid out the same. It changes
+nothing.
 
 The last line is for Claude Code's own [`/goal`](https://code.claude.com/docs/en/goal). If you paste it,
 the session goes on by itself until a second model finds that the feature has passed, for at most 20
@@ -180,14 +182,16 @@ Leaves the project so that a session that knows nothing of this one can go on:
    (60 seconds at most), problems in the ledger, what has shown each criterion, lines of `AGENTS.md` that
    name what is gone, what is not committed, possible secrets in the state files. If that fails, the
    command stops, because everything after it writes files.
-2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
+2. If a criterion of the active feature is met and nothing shows it yet, its check is run and
+   [entered](#evidence), so that the next session knows how far the feature is.
+3. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
    and how many commits old it is. What was checked stands apart from what is only said, because the next
    session cannot ask and takes both for true.
-3. `progress.md` gets an entry at the top, for the work that is not in it yet.
-4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
+4. `progress.md` gets an entry at the top, for the work that is not in it yet.
+5. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
    criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
    you are asked whether to run the check or to take the `pass` back.
-5. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
+6. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
    only in the chat, correct `AGENTS.md`, commit the state files.
 
 **Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
@@ -202,6 +206,8 @@ A line that looks like a password or a key is named before any commit. Your code
 
 Not a command, but what several of them rest on. `scripts/evidence.mjs` enters into `feature_list.json`
 what a check has shown. The agent runs it, and so can you, in any folder of the project:
+`node /path/to/harness-anchor/scripts/evidence.mjs`, followed by one of these. `claude plugin list --json`
+prints the plugin's folder as `installPath`.
 
 | | |
 |---|---|
