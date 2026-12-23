@@ -1,6 +1,6 @@
 ---
 name: coverage-analyst
-description: Use when /test-plan runs or the calling agent needs a fresh-context coverage-gap analysis before a feature is called done. Derives test obligations from code + spec (post-implementation, gray-box), finds gaps — including paths and built binaries that sit OUTSIDE what the test runner executes — and recommends a minimal, oracle-independent-first test set. Read-only.
+description: Finds what the tests of a feature miss. Started by /harness-anchor:test-plan. Read-only.
 tools: Read, Bash, Grep, Glob
 ---
 

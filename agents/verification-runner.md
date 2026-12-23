@@ -1,6 +1,6 @@
 ---
 name: verification-runner
-description: Use when user invokes /verify or calling agent needs fresh-context evaluation of done-ness. Runs build/tests/lint, reports evidence paths. Read-only.
+description: Checks whether a feature is done, with evidence for each criterion. Started by /harness-anchor:verify. Read-only.
 tools: Read, Bash, Grep, Glob
 ---
 

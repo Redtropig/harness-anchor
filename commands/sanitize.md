@@ -1,5 +1,5 @@
 ---
-description: Build a C/C++ project under runtime sanitizers (ASan+UBSan by default; TSan separately) and run its tests, reporting findings in fixed sections. Use for crashes, leaks, use-after-free, undefined behavior, or data races — or before merging C/C++ changes. Heavy build, so it is a command, never a hook.
+description: Build a C/C++ project with sanitizers (ASan and UBSan, or TSan) and run its tests. For crashes, leaks, undefined behaviour and data races.
 allowed-tools: Read, Write, Bash, AskUserQuestion
 ---
 

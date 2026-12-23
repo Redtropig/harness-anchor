@@ -1,5 +1,5 @@
 ---
-description: Guided end-of-session ritual. Writes structured handoff (session-handoff.md), appends progress.md entry, and offers over-budget state archival + TOC refresh + git commit.
+description: Use at the end of a session. Writes the handoff and the progress entry, updates the features, and offers to commit the state files.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 ---
 

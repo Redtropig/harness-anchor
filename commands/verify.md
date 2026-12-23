@@ -1,5 +1,5 @@
 ---
-description: Run the full verification suite (build, type-check, tests, lint) via a fresh-context verification-runner subagent; reports evidence paths. Read-only by default; opt-in '--fix' runs a bounded auto-fix loop (max 2 cycles). Use before marking feature_list.json status as 'pass'.
+description: Check a feature in a fresh context, with evidence for each done criterion. Runs build, types, tests and lint. Use before a feature becomes pass. --fix repairs what it finds, in at most two rounds.
 allowed-tools: Task, Read, Bash, Edit, Write
 ---
 

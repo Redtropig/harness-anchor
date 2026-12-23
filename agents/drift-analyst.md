@@ -1,6 +1,6 @@
 ---
 name: drift-analyst
-description: Use when /gc runs or the calling agent needs a fresh-context scan for code drift, entropy, or AI slop before wrapping up. Checks changed/active code against the project's golden-rules.md plus generic drift heuristics (duplicated helpers, inconsistent error handling, copy-paste blocks, oversized files, TODO pileup, doc-drift) and reports violations with an evidence path. Read-only — recommends, never refactors.
+description: Finds where recent changes no longer fit the project. Started by /harness-anchor:gc. Read-only.
 tools: Read, Bash, Grep, Glob
 ---
 

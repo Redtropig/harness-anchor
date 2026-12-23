@@ -1,5 +1,5 @@
 ---
-description: (Re)build PROJECT-TOC.md — one-line index of every git-tracked source file, with git-commit freshness anchor.
+description: Write PROJECT-TOC.md, a line for every file git tracks. For very large repositories.
 allowed-tools: Bash, Read, Write
 disable-model-invocation: true
 ---

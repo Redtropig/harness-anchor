@@ -1,5 +1,5 @@
 ---
-description: Initialize C/C++ project-specific harness files (.clang-format, .clang-tidy, sanitizer build, init.sh tuned per build system). Run AFTER /anchor.
+description: Add the C/C++ files to a project that is set up. Writes .clang-format, .clang-tidy, a lint script, a sanitizer build, and an init.sh for CMake or Meson.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 disable-model-invocation: true
 ---

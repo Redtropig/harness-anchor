@@ -1,5 +1,5 @@
 ---
-description: Scaffold harness-anchor state files (AGENTS.md, feature_list.json, init.sh, progress.md, session-handoff.md, PROJECT-TOC.md) into the current project.
+description: Set this project up with AGENTS.md, feature_list.json, golden-rules.md, init.sh, progress.md and session-handoff.md. Asks before it changes a file you have.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion, Glob
 disable-model-invocation: true
 ---

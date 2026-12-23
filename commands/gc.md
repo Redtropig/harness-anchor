@@ -1,5 +1,5 @@
 ---
-description: On-demand code-drift / entropy scan (garbage collection) via a fresh-context drift-analyst subagent. Checks changed/active code against golden-rules.md + generic drift heuristics (dead code, duplication, doc-drift) and reports findings with an evidence path. Read-only — recommends, never auto-refactors. Not `git gc`.
+description: Check whether recent changes still fit the project. Finds broken golden rules, helpers written twice, dead code and outdated documents. Reports only. Not git gc.
 allowed-tools: Task, Read, Bash
 ---
 

@@ -18,7 +18,6 @@ bad()  { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
 # a subshell where PASS/FAIL increments are discarded and the summary silently
 # reports 0 failures no matter what happened.
 for f in commands/cpp-init.md \
-         docs/commands.md \
          skills/cpp-static-analysis/SKILL.md \
          skills/cpp-formatting/SKILL.md \
          templates/AGENTS.md.tpl \

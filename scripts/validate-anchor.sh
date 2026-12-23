@@ -6,9 +6,9 @@
 # Checks (labelled [1/12]..[12/12] in the output):
 #   [1/12]   Required top-level files exist (.claude-plugin/plugin.json, hooks/hooks.json, etc.)
 #   [2/12]   JSON files parse; scripts/*.mjs pass node --check
-#   [3-4/12] Every SKILL.md has name + description frontmatter (description ≤500 chars; see learn-harness gotchas #12); every skills/cpp-* scopes itself to C/C++ within the first 80 chars (invariant #5, skill half); non-vacuity guarded
-#   [5/12]   Every agent has name + description frontmatter (≤500 chars) + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
-#   [6/12]   Every command has a description (≤500 chars) + a well-shaped allowed-tools list
+#   [3-4/12] Every SKILL.md has name + description frontmatter (one line of at most 250 characters); every skills/cpp-* scopes itself to C/C++ within the first 80 chars (invariant #5, skill half); non-vacuity guarded
+#   [5/12]   Every agent has name + description frontmatter + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
+#   [6/12]   Every command has a description + a well-shaped allowed-tools list
 #   [7/12]   SessionStart hook is executable and produces valid JSON when run
 #   [8/12]   Commands directory consistency (each commands/*.md is a usable /command)
 #   [9/12]   Every template referenced from commands/anchor.md + cpp-init.md AND from scaffold.sh's template map exists
@@ -44,6 +44,17 @@ FAIL_COUNT=0
 ok()   { echo "  OK    $*"; PASS_COUNT=$((PASS_COUNT+1)); }
 fail() { echo "  FAIL  $*"; FAIL_COUNT=$((FAIL_COUNT+1)); FAIL=1; }
 warn() { echo "  WARN  $*"; }
+
+# Every session carries the descriptions, so each is short; scripts/measure-context.sh has
+# the limit for all of them together. They are written without quotes, and ": " would make
+# that invalid YAML.
+MAX_DESCRIPTION=250
+check_description() { # <file> <description>
+    if [ -z "$2" ]; then fail "$1: description missing"
+    elif [ "${#2}" -gt "$MAX_DESCRIPTION" ]; then fail "$1: description of ${#2} characters, more than $MAX_DESCRIPTION"
+    elif [[ "$2" == *": "* ]]; then fail "$1: ': ' in the description, which needs quotes in YAML"
+    else ok "$1: description of ${#2} characters"; fi
+}
 
 echo "=== harness-anchor validate ==="
 echo "Root: $PLUGIN_ROOT"
@@ -108,7 +119,7 @@ fi
 echo ""
 
 # ---- 3 & 4. SKILL.md frontmatter ----
-echo "[3-4/12] SKILL.md frontmatter (name + desc ≤500 chars; invariant #5 C/C++ scoping)..."
+echo "[3-4/12] SKILL.md frontmatter (name, description, invariant #5 C/C++ scoping)..."
 # Initialised before the loop, not inside it: this file runs under `set -u`, where
 # reading an unset name aborts the script (CLAUDE.md, "Shell hazards", #1).
 CPP_SKILLS_SEEN=0
@@ -124,13 +135,7 @@ while IFS= read -r skill; do
     else
         ok "$skill name=$name"
     fi
-    if [ -z "$desc" ]; then
-        fail "$skill: description missing"
-    elif [ "${#desc}" -gt 500 ]; then
-        fail "$skill: description ${#desc} chars > 500"
-    else
-        ok "$skill description ${#desc} chars"
-    fi
+    check_description "$skill" "$desc"
 
     # Invariant #5, skill half (v0.18.0): a C/C++ skill must scope itself to C/C++
     # inside the first 80 chars — the window invariant #6 says carries the trigger
@@ -177,13 +182,7 @@ if [ -d agents ]; then
         else
             ok "$agent name=$name"
         fi
-        if [ -z "$desc" ]; then
-            fail "$agent: description missing"
-        elif [ "${#desc}" -gt 500 ]; then
-            fail "$agent: description ${#desc} chars > 500"
-        else
-            ok "$agent description ${#desc} chars"
-        fi
+        check_description "$agent" "$desc"
         # Invariant #3: every subagent prompt must end with the single-level constraint.
         if grep -q 'Do not invoke other subagents from this one' "$agent"; then
             ok "$agent single-level constraint"
@@ -207,7 +206,7 @@ fi
 echo ""
 
 # ---- 6. Command frontmatter (description, no name required) ----
-echo "[6/12] Command frontmatter (description ≤500 chars + allowed-tools shape)..."
+echo "[6/12] Command frontmatter (description + allowed-tools shape)..."
 if [ -d commands ]; then
     while IFS= read -r cmd; do
         [ -e "$cmd" ] || continue
@@ -217,13 +216,7 @@ if [ -d commands ]; then
         fi
         # Commands do NOT have a `name` field — the filename IS the name.
         desc=$(awk '/^---$/{c++; next} c==1 && /^description:/{sub(/^description:[[:space:]]*/,""); print; exit}' "$cmd")
-        if [ -z "$desc" ]; then
-            fail "$cmd: description missing"
-        elif [ "${#desc}" -gt 500 ]; then
-            fail "$cmd: description ${#desc} chars > 500"
-        else
-            ok "$cmd description ${#desc} chars"
-        fi
+        check_description "$cmd" "$desc"
         # allowed-tools shape (R4) — delegate to the shared single-source validator
         # so the rule can never drift from the negative-fixture CI check.
         at_result=$(bash scripts/check-allowed-tools.sh "$cmd" 2>/dev/null)

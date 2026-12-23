@@ -1,6 +1,6 @@
 ---
 name: test-coverage-design
-description: Use when deciding what to test, reviewing whether a feature is adequately covered before calling it done, or when tests pass but you're unsure they exercise the real risks. Derives coverage obligations from code + spec, finds gaps (including paths outside the test runner's scope), and designs a minimal, edge-case-first test set. Dispatches the coverage-analyst subagent. Generic (language-agnostic).
+description: Use when deciding what to test, or when the tests pass and you are not sure that they cover the real risks. Finds behaviour the spec promises and no test checks, and tests that exist and never run.
 ---
 
 # What the tests miss

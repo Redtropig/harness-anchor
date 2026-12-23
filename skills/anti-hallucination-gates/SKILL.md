@@ -1,6 +1,6 @@
 ---
 name: anti-hallucination-gates
-description: Use before claiming done/fixed/passing — or before asserting something is absent: not installed, not available, no such function, couldn't find it. Default-FAIL runs both ways — every claim needs an evidence path. A negative claim must carry its search scope and observation date; state calibrated uncertainty when evidence is missing.
+description: Use before saying that something is done, fixed or passing, and before saying that something is not installed, does not exist or was not found. Says what counts as evidence, and what to say without it.
 ---
 
 # Evidence for what you claim

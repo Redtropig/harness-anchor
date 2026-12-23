@@ -13,7 +13,7 @@ set -uo pipefail
 
 START=1800      # start-up text of an anchored project
 UNUSED=200      # start-up text of a project that does not use the plugin
-LISTED=8000     # skills, commands and subagents
+LISTED=3600     # skills, commands and subagents
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091

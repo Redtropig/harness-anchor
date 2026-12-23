@@ -1,6 +1,6 @@
 ---
 name: capturing-golden-rules
-description: Use when the same mistake or bad pattern recurs, when a code-review comment is really a convention worth enforcing, or when you catch AI-generated drift/slop and want it to never happen again. Encodes the lesson as a durable rule in golden-rules.md — the feedback-flywheel / harness-layer-learning ratchet — instead of a one-off fix. Generic (language-agnostic).
+description: Use when the same mistake happens again, when a review comment is really a convention, or when the user says it must not happen again. Turns the lesson into a rule in golden-rules.md, which every later session reads.
 ---
 
 # Golden rules

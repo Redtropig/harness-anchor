@@ -1,5 +1,5 @@
 ---
-description: Show current project status — active feature, feature counts, git tree, TOC freshness, session handoff. Read-only overview. Distinct from /session-end (which writes).
+description: Show where the project stands, with the active feature, counts, git status and handoff. Read-only.
 allowed-tools: Bash, Read
 ---
 

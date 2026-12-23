@@ -1,5 +1,5 @@
 ---
-description: Post-implementation coverage-gap analysis via a fresh-context coverage-analyst subagent. Derives test obligations from code + spec, flags paths/binaries outside the test runner's scope, and recommends a minimal, oracle-independent-first test set. Read-only — run before marking a feature 'pass'; complements /verify.
+description: Find what the tests miss, in a fresh context. Looks for behaviour no test covers and for tests that never run. Use after implementing, before a feature becomes pass. Read-only.
 allowed-tools: Task, Read, Bash
 ---
 
