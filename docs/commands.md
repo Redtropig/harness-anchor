@@ -118,7 +118,10 @@ writes, and chmod. Targets: `AGENTS.md`, `golden-rules.md`, `feature_list.json`,
 reports the rest as `kept (skip-by-default)` (feature_list.json, golden-rules.md — accumulated
 value) or `conflicts (need decision)`. The agent's job is the interaction: AskUserQuestion per
 conflict (`Show diff` uses `--render <file>`), then ONE `--overwrite <f1,f2>` call for the
-approved set. If the script fails, the error is reported verbatim — templates are never
+approved set. While git does not ignore `.harness-anchor/`, `.gitignore` is a target too: a
+missing one is created with that rule, and an existing one is offered as a conflict that
+appends the rule and changes nothing else. If the script fails, or lists a target under
+`failed (not written)` and exits 1, the error is reported verbatim — templates are never
 hand-copied as a substitute. Finally, it runs `scripts/cpp-detect.sh` and, if the project is
 C/C++ with `.clang-format`/`.clang-tidy` still absent, closes the reply with a concrete
 `/cpp-init` recommendation — at the moment of maximum relevance, rather than relying on the
@@ -127,7 +130,9 @@ agent to recall it later from the SessionStart command list.
 **Arguments.** None.
 
 **Prerequisites.** Best run inside a git repo — if not, it asks whether to `git init` first
-(recommended) or continue (TOC freshness then can't be verified — reports `not-git`).
+(recommended) or continue (TOC freshness then can't be verified — reports `not-git`). A
+repository with no commits yet is fine; `PROJECT-TOC.md` gets its commit anchor from
+`/index-project`, after the first commit.
 
 **Writes / side effects.** Creates the files above. Existing non-empty files trigger the
 overwrite prompt. Does **not** commit (review the diff yourself first).

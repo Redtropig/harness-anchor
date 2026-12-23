@@ -44,9 +44,9 @@ hook as a prefix, so the current set for any hook is
 |---|---|
 | SessionStart | Valid JSON with the state block, and valid JSON even in a non-anchored dir; the compact-caution line; meta-skill slimming (frontmatter stripped, cpp-only / os-region gating); the state-budget sentinel; honest degradation with no JSON engine; the R1 watchdog capping at ~5s with no truncated output |
 | PostToolUse | Regression warning on a pass-feature edit and silence in a non-anchored dir; the pulse fast lane (duplicate-call, error-streak, cooldown); the action-side scope-expansion warn; the durable-memory flush sentinel; clang-tidy parse fidelity; Windows path normalization |
-| UserPromptSubmit | Scope-jump keyword plus an active feature triggers the warning; a benign prompt stays silent; the R1 watchdog under a wedged JSON engine |
+| UserPromptSubmit | Scope-jump keyword plus an active feature triggers the warning; so does "also" as the opening word, but not lookalikes such as `alsoft.conf`; a benign prompt stays silent; the R1 watchdog under a wedged JSON engine |
 | Stop | In-progress feature reminder; silence in a non-anchored dir; the R1 watchdog under a wedged JSON engine |
-| PreCompact | Forensics marker written with every field; overwritten on a second compaction; trigger recorded verbatim; the stale-handoff `systemMessage` |
+| PreCompact | Forensics marker written with every field; overwritten on a second compaction; trigger recorded verbatim; the uncommitted count leaving out the plugin's own files; the stale-handoff `systemMessage` |
 
 Two of these deliberately take longer than the rest: `session-start-timeout.sh`
 and `stop-prompt-timeout.sh` each wedge a dependency and wait out the 5s
