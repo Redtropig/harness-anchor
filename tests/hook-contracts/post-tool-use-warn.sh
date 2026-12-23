@@ -19,7 +19,7 @@ ledger() { # <id of the second feature>
     cat > "$P/feature_list.json" <<JSON
 { "project": "shop", "features": [
   { "id": "cart", "name": "Cart", "description": "d", "status": "pass", "done_criteria": ["c"],
-    "evidence": { "timestamp": "2026-01-01T00:00:00Z", "commit": "abc1234", "artifacts": ["docs/cart.md", "test.log"] } },
+    "evidence": { "timestamp": "2026-01-01T00:00:00Z", "commit": "abc1234", "artifacts": ["docs/cart.md:12-40", "test.log"] } },
   { "id": "$1", "name": "Checkout", "description": "d", "status": "in-progress", "done_criteria": ["c"] }
 ] }
 JSON
@@ -67,6 +67,7 @@ if command -v node >/dev/null 2>&1; then
     PATH="$SHIM:$PATH" expect "node: two features with one id" Write feature_list.json "'cart'" "id"
     ledger checkout
     PATH="$SHIM:$PATH" expect "node: a file that is evidence" Edit docs/cart.md "'cart'" "evidence"
+    PATH="$SHIM:$PATH" silent "node: a file whose name only resembles one" Write docs/cart.md.bak
 fi
 printf '#!/bin/sh\nexit 127\n' > "$SHIM/node"; chmod +x "$SHIM/node"
 PATH="$SHIM:$PATH" silent "no engine: the checks are skipped" Write feature_list.json
