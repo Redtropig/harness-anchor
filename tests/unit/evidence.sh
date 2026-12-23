@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Unit test for scripts/evidence.mjs: it runs a check, keeps the output, and enters into
-# feature_list.json what has been observed, not what somebody says about it.
+# Unit test for scripts/evidence.mjs: what it enters into feature_list.json, when it marks a
+# feature as pass, and what it says about it. How it runs a command is in evidence-run.sh.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 E="$(cd "$SCRIPT_DIR/../.." && pwd)/scripts/evidence.mjs"
@@ -54,6 +54,9 @@ JSON
 }
 ledger in-progress; git -C "$P" add -A; git -C "$P" commit -qm start
 e() { out=$(cd "${IN:-$P}" && node "$E" "$@" 2>&1); rc=$?; }
+edit() { # <JavaScript that changes l, the ledger, or f, the feature checkout>
+    node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const f = l.features[0]; eval(process.argv[2]); fs.writeFileSync(process.argv[1], JSON.stringify(l, null, 2) + "\n")' "$P/feature_list.json" "$1"
+}
 get() { # <JavaScript about f, the feature checkout, and c, its checks>
     node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const f = l.features.find((f) => f.id === "checkout"); const c = f.evidence && f.evidence.checks; const v = eval(process.argv[2]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$P/feature_list.json" "$1" 2>/dev/null
 }
@@ -70,6 +73,7 @@ is    "there it is" "$(head -2 "$log")" $'to stdout\nto stderr'
 e run --criterion 1 -- echo 47 passed
 is    "a check that has passed" "$rc" 0
 is    "is entered for the active feature" "$(get "c.length")" 1
+is    "what is only for the log stays there" "$(get "Object.keys(c[0]).join(' ')")" "criteria command exit at commit fingerprint log"
 is    "with its command, exit code and criterion" "$(get "[c[0].command, c[0].exit, c[0].criteria]")" '["echo 47 passed",0,[1]]'
 is    "the time"              "$(get "Math.abs(Date.now() - Date.parse(c[0].at)) < 60000")" true
 is    "the commit"            "$(get "c[0].commit")" "$(git -C "$P" rev-parse --short=12 HEAD)"
@@ -101,6 +105,8 @@ is    "a check that fails now takes its earlier success with it" "$(get c)" '[]'
 has   "and it says that, too" "earlier result"
 e run --criterion 1 -- cd web; is "a command that only changes the shell is refused" "$rc" 2
 has   "with the way to do it" "quotes"
+ledger in-progress; (cd "$P/web" && node "$E" run --criterion 1 -- ls > /dev/null 2>&1); (cd "$P/src" && node "$E" run --criterion 2 -- ls > /dev/null 2>&1)
+is    "the same command in two folders is two checks" "$(get "c.map((c) => [c.dir, c.criteria])")" '[["web",[1]],["src",[2]]]'
 for args in "--criterion 4" "--criterion 0" "--criterion x" "--feature nope" "--feature reports --criterion 2" "--nonsense"; do
     # shellcheck disable=SC2086
     e run $args -- touch "$T/ran"; is "$args: refused" "$rc" 2
@@ -113,45 +119,23 @@ for args in "" --help run\ --help; do
     e $args; has "'$args' explains the commands" "run  [--feature <id>] [--criterion <n>]"
 done
 
-echo "=== commands that need care ==="
-ledger in-progress; echo needle > "$P/src/hay.py"
-start=$SECONDS; e run --criterion 1 -- "sleep 9 & echo \$! > '$T/pid'; echo started"
-if [ $((SECONDS - start)) -lt 6 ] && kill -0 "$(cat "$T/pid")" 2>/dev/null; then ok "a server that the command leaves running is not waited for, and goes on"; else bad "a background process: $((SECONDS - start)) s"; fi
-kill "$(cat "$T/pid")" 2>/dev/null
-command -v mkfifo >/dev/null 2>&1 && [ "$(uname -s | cut -c1-5)" != MINGW ] &&
-    e run --criterion 1 -- 'echo one; echo two > /dev/stderr; echo three' && is "a script may open /dev/stderr anew" "$(head -3 <<< "$out" | paste -sd ' ' -)" "one two three"
-e run --criterion 1 -- "head -c 3000000 /dev/zero | tr '\\0' x; echo; echo end"; is "three megabytes arrive whole" "$(head -1 <<< "$out" | wc -c | tr -d ' ') $(sed -n 2p <<< "$out")" "3000001 end"
-e run --criterion 1 -- grep -rn needle . ; is "a search does not find its own output" "$(grep -c 'hay.py:1:needle' <<< "$out")" 1
-(cd "$P" && exec node "$E" run --criterion 2 -- "echo first; sleep 9") > "$T/out" & pid=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; [ ! -s "$T/out" ] || break; done; kill "$pid"; wait "$pid" 2>/dev/null; rc=$?; out=$(cat "$T/out")
-has   "output is shown while the command runs" "first"; is "a check that is stopped is not entered" "$(get "c.some((c) => c.criteria.includes(2))")" false
-if [ "$rc" -ne 0 ]; then ok "nor is that a success"; else bad "a stopped check ends with 0"; fi
-rm "$P/src/hay.py"
-
+echo "=== the log ==="
+ledger in-progress
 name() { e run -- "$1"; sed -n 's/.*output in \.harness-anchor\/\(.*\)-2[0-9]*T[0-9]*Z.*/\1/p' <<< "$out"; }
 is    "a log is named after what was run" "$(name 'echo hi there')" "echo-hi-there"
 is    "and not after its environment"      "$(name 'env A=1 B="x" echo hi')" "echo-hi"
 is    "or the shell around it"             "$(name "sh -c 'echo hi'")" "echo-hi"
 is    "whatever that is"                   "$(name ': ???')" "check"
 
-echo "=== where it is run ==="
-ledger in-progress
-IN="$P/web" e run --criterion 1 -- 'test -f index.js && pwd'
-is    "the command runs where you are" "$rc" 0
-is    "which is noted if it is not the folder of the project" "$(get "c[0].dir")" web
-e show; has "and shown" "\`test -f index.js && pwd\` in web/, exit 0"
-is    "the logs of a project are in one place" "$(ls "$P/web/.harness-anchor" 2>/dev/null)$(get "c[0].log.startsWith('.harness-anchor/')")" true
-is    "no temporary file is left behind" "$(ls "$T/tmp")" ""
-mkdir "$T/plain"; IN="$T/plain" e run -- echo fine; is "a folder that is no project: it runs" "$rc" 0
-is    "and nothing is left in it" "$(ls -A "$T/plain")" ""
-is    "the output is somewhere else" "$(head -1 "$(sed -n 's/^\[evidence\] exit 0, output in //p' <<< "$out")")" fine
-IN="$T/plain" e run --criterion 1 -- echo fine; is "but there is nothing to enter it into" "$rc" 2
-
 echo "=== note and add ==="
 ledger in-progress
 e note --criterion 2 "Charged a test card twice in a row: one booking"
 is    "what somebody has looked at" "$(get "[c[0].criteria, c[0].note, 'exit' in c[0]]")" '[[2],"Charged a test card twice in a row: one booking",false]'
 is    "is about a state of the code as well" "$(get "/^[0-9a-f]{16}\$/.test(c[0].fingerprint)")" true
+hasnt "which is all there is to say" "in place of"
+e note --criterion 2 "Charged it twice in a row: one booking"; is "a second note replaces the first" "$(get "c.map((c) => c.note)")" '["Charged it twice in a row: one booking"]'
+has   "and it says what is gone" "Charged a test card twice in a row: one booking"
+e note --criterion 1 "A report opens in Preview" --feature reports; is "an option after the text is an option" "$(get "[c.length, l.features[1].evidence.checks[0].note]")" '[1,"A report opens in Preview"]'
 e note "Something"; is "a note has to say what for" "$rc" 2
 e note --criterion 2; is "and what was seen" "$rc" 2
 ledger in-progress; before=$(cat "$P/feature_list.json")
@@ -160,8 +144,23 @@ is    "--log-only leaves the ledger alone" "$(cat "$P/feature_list.json")" "$bef
 e run --log-only --feature checkout --criterion 2 -- false; failed=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)
 e add "$log" "$failed"
 is    "add enters what such a log says" "$(get "c.map((c) => [c.command, c.criteria, c.log === '$log'])")" '[["echo 48 passed",[1,3],true]]'
-has   "but not a failure" "$failed"
-e run --log-only --feature checkout -- echo ready; e add "$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)"
+has   "but not a failure" "because it failed: \`false\`"; is "which its exit code says as well" "$rc" 3
+ledger in-progress; e run --criterion 2 -- echo 48 passed; late=$(get "c[0].at"); e add "$log"
+is    "a log that is older than what is there adds its criteria and nothing else" "$(get "c.map((c) => [c.criteria, c.at === '$late'])")" '[[[1,2,3],true]]'
+e add "$log" --criterion 9; is "add knows how many criteria there are" "$rc" 2
+ledger in-progress; e add "$log" .harness-anchor/none.log; is "one log that is not there, and none is entered" "$rc $(get f.evidence)" "2 null"
+e run --log-only --feature checkout --criterion 3 -- echo third; third=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1); edit 'f.done_criteria.pop()'
+sed 's/"criteria":\[1,3\]/"criteria":[1]/' "$P/$log" > "$P/.harness-anchor/first.log"; e add .harness-anchor/first.log "$third"
+is "nor if one is for a criterion that is gone" "$rc $(get f.evidence)" "2 null"; hasnt "and it does not say that one was" "entered for"; ledger in-progress
+flag="$T/flag"; rm -f "$flag"; e run --criterion 2 -- test ! -e "$flag"; touch "$flag"; e run --log-only --criterion 2 -- test ! -e "$flag"
+e add "$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)"; is "a check that a reviewer saw fail takes its earlier success with it" "$(get c)" '[]'; has "and it says that" "earlier result"
+touch "$flag"; e run --log-only --criterion 2 -- test ! -e "$flag"; log2=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1); rm "$flag"; e run --criterion 2 -- test ! -e "$flag"; e add "$log2"
+is    "but not one that was seen after it" "$(get c.length)" 1
+ledger in-progress; e run --log-only --criterion 2 -- echo charged; other=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)
+ledger in-progress; edit 'f.done_criteria.unshift("A refund is booked once")'; e add "$other"; is "a criterion that has become another one since then: not entered" "$(get f.evidence)" null; has "which it says" "criterion 2"
+e add --criterion 3 "$other"; is "unless somebody says for which" "$(get "c.map((c) => c.criteria)")" '[[3]]'
+ledger in-progress
+e add "$log"; e run --log-only --feature checkout -- echo ready; e add "$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)"
 is    "nor what is for no criterion" "$rc $(get c.length)" "0 1"; has "which it says" "for no criterion"
 echo "47 passed" > "$P/.harness-anchor/typed.log"; e add --criterion 1 .harness-anchor/typed.log
 is    "nor a file that no check has written" "$rc" 2
@@ -190,12 +189,45 @@ e run --feature checkout --criterion 1 -- false
 is    "a check of a passed feature that fails: the record of that day stays" "$(cat "$P/feature_list.json")" "$before"
 has   "but somebody should look" "is pass"
 
+for command in pass show goal; do e $command reports; is "$command reports, without --feature: refused" "$rc" 2; has "with the way to say it" "--feature reports"; done
+is    "and nothing is marked" "$(cat "$P/feature_list.json")" "$before"
+
+echo "=== a pass, and what was checked when ==="
+ledger in-progress; e run --criterion 1,2,3 -- true; echo six > "$P/src/pay.py"; e run --criterion 1,2 -- echo now
+hasnt "with one criterion out of date, it does not promise that pass can mark it" "can mark it"
+e run --criterion 3 -- echo now; e pass; is "a newer check of the same criterion is enough" "$rc" 0
+ledger in-progress; edit 'f.done_criteria = []'; e pass; is "without criteria nothing says when it is done" "$rc" 3
+ledger in-progress; edit 'l.features[1].status = "in-progress"'; e pass; is "two active features, and none named" "$rc" 2; has "it says how to name one" "--feature <id>"
+# Two checks that write a report, with the time in it, which git neither tracks nor ignores.
+report='date +%s%N > report.xml; echo $RANDOM$RANDOM >> report.xml'
+ledger in-progress; for c in 1 2 3; do e run --criterion $c -- "$report; echo $c"; done; hasnt "what a check writes is no change of the code" "changed while it ran"
+e pass; is "and does not outdate the checks before it" "$rc" 0
+ledger in-progress; for c in 1 2 3; do e run --log-only --criterion $c -- "$report; echo $c"; grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1; done > "$T/logs"
+# shellcheck disable=SC2046
+e add $(sort -r "$T/logs"); e pass; is "the same with logs that are added later, in any order" "$rc" 0
+echo later >> "$P/report.xml"; ledger in-progress; for c in 1 2; do e run --criterion $c -- "$report; echo $c"; done; echo seven > "$P/src/pay.py"; e run --criterion 3 -- "$report"; e pass
+is    "but a change of the code in between does" "$rc" 3; has "for both of them" "criterion 2"
+for c in 1 2 3; do e run --criterion $c -- "echo '# $c' >> src/pay.py"; done; e pass; is "and so does a check that changes the code" "$rc" 3; has "which it says" "src/pay.py has changed since"
+rm "$P/report.xml"; git -C "$P" checkout -q src/pay.py
+
+echo "=== what has changed ==="
+ledger in-progress; git -C "$P" add -A; git -C "$P" commit -qm now; for f in a b c d; do echo $f > "$P/src/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm four
+e run --criterion 1,2,3 -- true; git clone -q "$P" "$T/fresh"; cp "$P/feature_list.json" "$T/fresh/"; echo x >> "$T/fresh/src/b.py"; echo "# Shop?" > "$T/fresh/README.md"
+IN="$T/fresh" e pass; has "in a new checkout every file is new, but only the one that differs is named" "criteria 1, 2, 3: src/b.py has changed since"
+git -C "$T/fresh" checkout -q src/b.py; rm "$T/fresh/src/c.py"; IN="$T/fresh" e pass; has "or the one that is gone" "criteria 1, 2, 3: src/c.py has changed since"
+git -C "$P" rm -qr src/[abcd].py; git -C "$P" commit -qm none
+ledger in-progress; edit 'f.scope_paths = ["src", null, 7, ""]'; e run --criterion 1 -- true; is "a scope with something else than paths in it" "$rc $(get "c[0].scope.paths")" '0 ["src"]'
+
 echo "=== a pass with evidence written by hand ==="
 echo ok > "$P/.harness-anchor/build.log"
-ledger in-progress '"evidence": { "timestamp": "2026-12-23T00:00:00Z", "commit": "'"$(git -C "$P" rev-parse HEAD)"'", "artifacts": [".harness-anchor/build.log"], "notes": "all three" }'
-e pass; is "is as good as before" "$rc" 0
-ledger in-progress '"evidence": { "timestamp": "2026-12-23T00:00:00Z", "commit": "x", "artifacts": ["reports/none.txt"] }'
-e pass; is "if the files are there" "$rc" 3; has "and it says which is not" "reports/none.txt"
+hand='"evidence": { "timestamp": "2026-12-23T00:00:00Z", "commit": "x", "artifacts": [".harness-anchor/build.log"], "notes": "Open gap: nobody has tried an empty cart" }'
+ledger in-progress "$hand"; e pass; is "it does not say what it is for, so whoever marks the feature has to" "$rc" 3; has "with a check or a note" "note --criterion"
+for c in 1 2 3; do e note --criterion $c "Tried it"; done; e pass; is "and then it is pass" "$rc" 0
+ledger pass "$hand"; e pass --feature checkout; is "one that has passed on it stays as it is" "$rc" 0
+ledger pass "${hand/build.log/none.log}"; e pass --feature checkout; is "also where its files are not, such as in a new checkout" "$rc" 0
+e run --feature checkout --criterion 1 -- true; e pass --feature checkout; is "nor does one new check make the rest of it worthless" "$rc" 0
+ledger in-progress "${hand/build.log/none.log}"; for c in 1 2 3; do e note --criterion $c "Tried it"; done; e pass
+is    "a file that is named and is not there" "$rc" 3; has "is asked for when it is marked" "none.log"
 
 echo "=== show ==="
 ledger in-progress; e run --criterion 1 -- echo 47 passed; echo three > "$P/src/pay.py"; e show
@@ -215,12 +247,6 @@ node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1
 if [ "${#out}" -le 4000 ] && [ "${#out}" -gt 100 ]; then ok "never longer than /goal takes: ${#out} characters"; else bad "${#out} characters for /goal"; fi
 ledger planned; e goal; is "without an active feature there is no goal" "$rc" 2
 
-echo "=== side by side ==="
-ledger in-progress
-(cd "$P" && for i in 1 2 3 4 5 6 7 8; do node "$E" run --criterion 1 -- "echo $i" > /dev/null 2>&1 & done; wait)
-is    "eight checks at once, and none is lost" "$(get "c.map((c) => c.command.slice(5)).sort().join('')")" 12345678
-is    "nor is a lock left behind" "$(find "$P/.harness-anchor" -mindepth 1 ! -name '*.log')" ""
-
 echo "=== files that others have written ==="
 printf '{ "features": [' > "$P/feature_list.json"; e run --criterion 1 -- touch "$T/ran"
 is    "a ledger that does not parse" "$rc" 2; if [ -e "$T/ran" ]; then bad "it ran first"; else ok "is noticed before the check runs"; fi
@@ -239,7 +265,8 @@ e run --criterion 2 -- true; is "a lock that was left behind long ago is no obst
 echo "=== outside git ==="
 rm -rf "$P/.git"; ledger in-progress; for c in 1 2 3; do e run --criterion $c -- echo "check $c"; done
 is    "there is no state of the code to compare" "$(get "['fingerprint' in c[0], 'commit' in c[0]]")" '[false,false]'
-echo four > "$P/src/pay.py"; e pass; is "and so no complaint about it" "$rc" 0
+echo four > "$P/src/pay.py"; e show; has "which show says" "cannot be told"; e pass; is "and so no complaint about it" "$rc" 0
+hasnt "but no claim either" "with the code as it is now"; has "it says that nobody can tell" "cannot be told"
 
 echo ""
 echo " Pass: $PASS    Fail: $FAIL"

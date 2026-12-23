@@ -13,13 +13,16 @@
  *        in .harness-anchor/. If it passes, it is entered as evidence for these criteria (1
  *        is the first). Run again, a command replaces its earlier result and keeps its
  *        criteria. Without a criterion, or with --log-only, only the log is written.
+ *        The ledger keeps the command as it is, and git tracks it, so no secret in it: in
+ *        single quotes, '$TOKEN' stays a name.
  *   note [--feature <id>] --criterion <n>... <what was looked at, and what was seen>
- *        For what no command can tell.
+ *        For what no command can tell. A second note for the same criteria replaces the first.
  *   add  [--feature <id>] [--criterion <n>]... <log>...
- *        Enters checks that were run with --log-only, for example by a reviewer.
+ *        Enters checks that were run with --log-only, for example by a reviewer. One that
+ *        failed takes the earlier success of the same command out.
  *   pass [--feature <id>]
- *        Marks the feature as pass if every criterion has evidence and the code has not
- *        changed since. Otherwise it says what is missing, and changes nothing.
+ *        Marks the feature as pass if every criterion has a check or a note and the code has
+ *        not changed since. Otherwise it says what is missing, and changes nothing.
  *   show [--feature <id>]
  *        Prints what there is for each criterion, for the features that are in-progress and
  *        those that have passed since session-handoff.md was written.
@@ -30,24 +33,24 @@
  * Without --feature it is the one that is in-progress. The project is the one around the
  * current folder. A check that should fail says so itself: -- '! tool broken.csv'
  *
- * Exit: for run, the exit code of the command. Otherwise 0 done · 3 not passed · 2 refused,
- *       before anything was run or written.
+ * Exit: for run, the exit code of the command, also if it could not be entered. Otherwise
+ *       0 done · 3 not passed. 2: refused, before anything was run or written.
  *
  * `run` runs whatever it is given. Whoever allows this script without a question allows
  * every command.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
-    appendFileSync, closeSync, constants as mode, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, open, openSync, readFileSync,
-    rmdirSync, rmSync, statSync, writeFileSync, writeSync,
+    accessSync, appendFileSync, closeSync, constants as mode, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, open, openSync,
+    readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-    artifactsOf, checksOf, criteria, criteriaOf, cut, hasNotes, numbersOf, objections, outdated, showing, unshown, whatChanged,
+    byHand, checksOf, criteria, criteriaOf, cut, doubts, gaps, numbersOf, outdated, scopeOf, showing, unshown, whatChanged,
 } from './lib/evidence.mjs';
-import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
+import { changes, codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
 
 const here = process.cwd();
@@ -58,7 +61,9 @@ const RECEIPT = '[evidence] {';
 
 class Refusal extends Error {}
 const refuse = (message) => { throw new Refusal(message); };
-const say = (line) => console.log(`[evidence] ${line}`);
+let held = null;   // while the ledger is open: what to say once it has been written
+const say = (line) => { if (held) held.push(line); else console.log(`[evidence] ${line}`); };
+const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 const slashes = (path) => path.replaceAll('\\', '/');
 const shown = (path) => slashes(path.startsWith(root) ? relative(here, path) : path);
 const seconds = (time) => String(time).replace(/\.\d+Z$/, 'Z');
@@ -82,7 +87,10 @@ function pick(ledger, id) {
     return refuse(`${found.length ? `${found.length} features are` : 'no feature is'} in-progress, so name the one you mean with --feature <id>`);
 }
 
-/** Changes the ledger. Several checks can end at the same moment, so one waits for the other. */
+/**
+ * Changes the ledger with `edit`, which returns whether there is something to write. Several
+ * checks can end at the same moment, so one waits for the other.
+ */
 function change(edit) {
     const lock = join(logs, 'ledger.lock');
     mkdirSync(logs, { recursive: true });
@@ -93,38 +101,76 @@ function change(edit) {
             // Nobody holds it for longer than an instant, so an old one was left behind.
             const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
             if (Date.now() - since > 10_000) try { rmdirSync(lock); } catch { /* somebody was faster */ }
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+            pause();
         }
     }
+    const said = held = [];
     try {
         const { ledger, indent } = read();
-        const result = edit(ledger);
-        if (result !== null) writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, indent)}\n`);
-        return result;
-    } finally { rmdirSync(lock); }
+        if (edit(ledger)) write(`${JSON.stringify(ledger, null, indent)}\n`);
+    } finally { held = null; rmdirSync(lock); }
+    said.forEach(say);
+}
+
+/** Puts `text` in place of the ledger in one step, so nobody reads half of it, and a full disk leaves the old one. */
+function write(text) {
+    accessSync(ledgerPath, mode.W_OK);
+    const target = realpathSync(ledgerPath), next = join(logs, 'ledger.new');
+    writeFileSync(next, text, { mode: statSync(target).mode });
+    for (let tries = 0; tries < 20; tries++) {
+        try { return renameSync(next, target); } catch (error) {
+            if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) break;
+            pause();   // on Windows, while somebody has it open
+        }
+    }
+    copyFileSync(next, target);   // it is on another disk, for example
+    rmSync(next);
 }
 
 /**
- * Puts `check` into the evidence of `feature`, in place of an earlier result of the same, and
- * says so. A check that is for no criterion shows nothing about the feature.
+ * Puts the result of a check into the evidence of `feature`, in place of an earlier one of
+ * the same, and says so. A failure only takes the earlier one out. → whether anything is new.
+ * Three things in the result are not for the ledger:
+ *   feature  the id of the feature it was for
+ *   asked    the text of its criteria when it began
+ *   before   the fingerprint from before it, if the command itself has changed files
+ * `now` is the fingerprint of the code as it is.
  */
-function enter(feature, check) {
+function enter(feature, { feature: id, asked, before, ...check }, now = check.fingerprint) {
     const old = feature.evidence ?? {};
     const { timestamp, commit, artifacts, checks, ...rest } = typeof old === 'object' && !Array.isArray(old) ? old
         : { notes: typeof old === 'string' ? old : JSON.stringify(old) };
-    const same = (other) => (check.command === undefined
-        ? other?.note !== undefined && String(numbersOf(other)) === String(check.criteria)
-        : other?.command === check.command && other.dir === check.dir);
     const all = Array.isArray(checks) ? checks : [];
+    const earlier = all.find((other) => (check.command === undefined
+        ? other?.note !== undefined && String(numbersOf(other)) === String(check.criteria)
+        : other?.command === check.command && other.dir === check.dir));
+    const others = all.filter((other) => other !== earlier);
+
+    if (check.command !== undefined && check.exit !== 0) {
+        const what = `not entered, because it failed: \`${cut(check.command, 80)}\``;
+        if (feature.status === 'pass') return say(`${what}. '${feature.id}' is pass, so ask whether that still holds`);
+        if (!earlier || earlier.at > check.at) return say(what);
+        feature.evidence.checks = others;
+        say(`${what}. Its earlier result, of ${seconds(earlier.at)}, is taken out`);
+        return true;
+    }
+    // Criteria go by number, and somebody may have edited them since it began.
+    const moved = asked && check.criteria.find((n, i) => criteriaOf(feature)[n - 1] !== asked[i]);
+    if (moved) return say(`not entered, because criterion ${moved} of '${feature.id}' is not what it was when the check began. \`add --criterion <n> ${check.log}\` enters it for another one`);
     // What a command has shown before, it shows now as well.
-    const shows = [...new Set([...numbersOf(all.find(same) ?? {}), ...check.criteria])].sort((a, b) => a - b);
-    if (!shows.length) { say(`not entered, because it is for no criterion: \`${cut(check.command, 80)}\`. --criterion <n> says which it shows`); return null; }
+    const shows = [...new Set([...numbersOf(earlier ?? {}), ...check.criteria])].sort((a, b) => a - b);
+    if (!shows.length) return say(`not entered, because it is for no criterion: \`${cut(check.command, 80)}\`. --criterion <n> says which it shows`);
+
+    // What it has written itself does not outdate what was shown before it.
+    for (const other of others) if (before && other?.fingerprint === before) other.fingerprint = check.fingerprint;
+    const latest = earlier?.at > check.at ? earlier : check;   // a log can be added late
     feature.evidence = {
-        timestamp: seconds(check.at), commit: check.commit ?? commit ?? 'none', artifacts: artifacts ?? [],
-        checks: [...all.filter((other) => !same(other)), { ...check, criteria: shows }], ...rest,
+        timestamp: seconds(latest.at), commit: latest.commit ?? commit ?? 'none', artifacts: artifacts ?? [], checks: [...others, { ...latest, criteria: shows }], ...rest,
     };
-    say(`entered for '${feature.id}', ${criteria(shows)}${unshown(feature).length || feature.status === 'pass' ? '' : '. Every criterion has evidence, so `pass` can mark it'}`);
-    return feature;
+    const replaced = earlier?.note !== undefined && earlier.note !== check.note ? `, in place of "${cut(String(earlier.note), 200)}"` : '';
+    const isComplete = feature.status !== 'pass' && !unshown(feature).length && !outdated(feature, now).length;
+    say(`entered for '${feature.id}', ${criteria(shows)}${replaced}${isComplete ? '. Every criterion has evidence, so `pass` can mark it' : ''}`);
+    return true;
 }
 
 // ---- what a check notes about the code ----
@@ -135,15 +181,19 @@ const git = (...args) => {
 };
 
 function stateOf(files, feature) {
-    const scope = Array.isArray(feature?.scope_paths) && feature.scope_paths.length ? feature.scope_paths : null;
-    const part = files && scope ? fingerprint(files, scope) : null;
+    const paths = feature ? scopeOf(feature) : [];
+    const part = files && paths.length ? fingerprint(files, paths) : null;
     return {
         at: new Date().toISOString(),
         commit: git('rev-parse', '--short=12', '--verify', 'HEAD'),
         fingerprint: (files && fingerprint(files)) ?? undefined,
-        scope: part ? { paths: scope, fingerprint: part } : undefined,
+        scope: part ? { paths, fingerprint: part } : undefined,
     };
 }
+
+/** Why there is no fingerprint. */
+const why = () => (git('rev-parse', '--git-dir') === undefined ? 'this is no git repository'
+    : git('ls-files', '--unmerged') ? 'there is a merge conflict' : 'git has no files here, cannot read one of them, or they are too large');
 
 // ---- running a command ----
 
@@ -176,6 +226,24 @@ async function makePipe(folder) {
 }
 
 /**
+ * Stops reading from a pipe that somebody still writes to. A program ends when it prints
+ * something that nobody reads, so cat goes on reading in our place, for as long as it takes.
+ */
+async function leave({ path, out }, ended, stopped) {
+    // While `out` is open the pipe has a reader. Then it has a writer as well, which is us, so
+    // neither of these waits for somebody at the other end.
+    let into;
+    try { into = openSync(path, mode.O_WRONLY | mode.O_NONBLOCK); } catch { return; }   // the last writer has gone just now
+    const from = openSync(path, 'r');
+    out.destroy();
+    try { writeSync(into, '\n'); } catch { /* it is full */ }   // the read that is under way has to end
+    await ended;
+    if (!stopped) spawn('cat', { stdio: [from, 'ignore', 'ignore'], detached: true }).on('error', () => {}).unref();
+    closeSync(into);
+    closeSync(from);
+}
+
+/**
  * Runs `command`, shows what it prints as it comes in, and writes it to `path`. That is not in
  * the project, or a search through the project would find what it has just found.
  * → its exit code, and whether somebody has stopped it.
@@ -200,10 +268,16 @@ async function execute(command, path) {
     const late = await Promise.race([ended, new Promise((done) => { setTimeout(done, 1000, 'late').unref(); })]) === 'late';
     if (last !== 10) take(Buffer.from('\n'));
     over = true;
-    for (const stream of streams) stream.destroy();
-    if (late && pipe) { const end = openSync(pipe.path, 'w'); writeSync(end, '\n'); closeSync(end); }   // or the last read would go on for as long
+    if (late && pipe) await leave(pipe, ended, stopped);
+    else for (const stream of streams) stream.destroy();   // on Windows this does end a server at its next line
     closeSync(file);
     return { exit, stopped };
+}
+
+/** A folder of its own, outside the project. */
+function temporary() {
+    for (const dir of [tmpdir(), '/tmp']) try { return mkdtempSync(join(dir, 'evidence-')); } catch { /* the other one */ }
+    return refuse(`the folder for temporary files, ${tmpdir()}, cannot be used`);
 }
 
 /** Puts the output into the project's folder for logs, under a name that says what it is. */
@@ -233,30 +307,32 @@ async function run({ feature: id, criteria: wanted, logOnly, words }) {
     if (isFor) checkNumbers(isFor, wanted);
 
     const before = codeFiles(root);
-    const output = join(mkdtempSync(join(tmpdir(), 'evidence-')), 'output.log');
+    const output = join(temporary(), 'output.log');
     const { exit, stopped } = await execute(command, output);
-    const path = keep(output, command);
-    const files = codeFiles(root);
-    const { at, ...state } = stateOf(files, isFor);
-    const dir = slashes(relative(root, here)) || undefined;
-    const check = { criteria: wanted, command, exit, dir, at, ...state, log: existsSync(ledgerPath) ? slashes(relative(root, path)) : undefined };
-    if (!stopped) appendFileSync(path, `[evidence] ${JSON.stringify({ feature: isFor?.id, ...check })}\n`);
-    process.exitCode = exit;
-
-    say(stopped ? `stopped, so nothing is entered. The output so far is in ${shown(path)}` : `exit ${exit}, output in ${shown(path)}`);
+    process.exitCode = exit;   // whatever becomes of the result
+    let path = output;
+    try { path = keep(output, command); } catch (error) { say(`the output cannot be kept in the project: ${error.message}`); }
+    say(`${stopped ? 'stopped, so nothing is entered' : `exit ${exit}`}, output in ${shown(path)}`);
     if (stopped) return;
-    const changed = before && files ? [...before.keys()].filter((name) => files.get(name) !== before.get(name)) : [];
-    if (changed.length) say(`changed while it ran: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ` and ${changed.length - 5} more` : ''}. Unless the command does that itself, run it again`);
-    if (!isFor || logOnly) return;
-    change((ledger) => {
-        const feature = pick(ledger, isFor.id);
-        if (exit === 0) return enter(feature, check);
-        const earlier = checksOf(feature).find((other) => other.command === command && other.dir === dir);
-        if (feature.status === 'pass') return say(`not entered, because it failed. '${feature.id}' is pass, so ask whether that still holds`) ?? null;
-        if (!earlier) return say('not entered, because it failed') ?? null;
-        feature.evidence.checks = feature.evidence.checks.filter((other) => other !== earlier);
-        return say(`not entered, because it failed. Its earlier result, of ${seconds(earlier.at)}, is taken out`) ?? true;
-    });
+    if (exit === 141) say('141: a part of the pipe has stopped reading before the end, as `grep -q` and `head` do. `grep ... > /dev/null` reads all of it');
+
+    const files = codeFiles(root);
+    const { code, data } = before && files ? changes(before, files) : { code: [], data: [] };
+    const maybe = [...code, ...data.filter((name) => !before.loose.has(name) && !files.loose.has(name))];
+    if (maybe.length) say(`changed while it ran: ${maybe.slice(0, 5).join(', ')}${maybe.length > 5 ? ` and ${maybe.length - 5} more` : ''}. Unless the command does that itself, run it again`);
+    const { at, ...state } = stateOf(files, isFor);
+    const result = {
+        feature: isFor?.id, asked: wanted.map((n) => criteriaOf(isFor)[n - 1]), before: data.length && !code.length ? fingerprint(before) : undefined,
+        criteria: wanted, command, exit, dir: slashes(relative(root, here)) || undefined, at, ...state,
+        log: path !== output ? slashes(relative(root, path)) : undefined,
+    };
+    try {
+        appendFileSync(path, `${RECEIPT.slice(0, -1)}${JSON.stringify(result)}\n`);
+        if (isFor && !logOnly) change((ledger) => enter(pick(ledger, isFor.id), result));
+    } catch (error) {
+        if (!(error instanceof Refusal) && !error.code) throw error;
+        say(`not entered: ${error.message}`);
+    }
 }
 
 // ---- the other commands ----
@@ -277,45 +353,44 @@ function note({ feature: id, criteria: wanted, words }) {
 
 function add({ feature: id, criteria: wanted, words }) {
     if (!words.length) refuse('usage: evidence.mjs add <log>...');
-    const checks = words.map((word) => {
+    const results = words.map((word) => {
         const last = existsSync(word) ? readFileSync(word, 'utf8').trimEnd().split('\n').at(-1) : refuse(`there is no ${word}`);
         if (!last.startsWith(RECEIPT)) refuse(`${word} was not written by a check. Run it with: evidence.mjs run --criterion <n> -- <command>`);
-        let receipt = null;
-        try { receipt = JSON.parse(last.slice(RECEIPT.length - 1)); } catch { refuse(`the last line of ${word} is damaged`); }
-        const { feature, ...check } = receipt;
-        return { word, id: id ?? feature, check: { ...check, criteria: wanted.length ? wanted : check.criteria, log: slashes(relative(root, resolve(word))) } };
-    });
+        let result = null;
+        try { result = JSON.parse(last.slice(RECEIPT.length - 1)); } catch { refuse(`the last line of ${word} is damaged`); }
+        return { ...result, feature: id ?? result.feature, ...(wanted.length ? { criteria: wanted, asked: undefined } : {}), log: slashes(relative(root, resolve(word))) };
+    }).sort((a, b) => (a.at < b.at ? -1 : 1));   // as they were run, because one can write what the next one finds
+    const files = codeFiles(root), now = files && fingerprint(files);
     change((ledger) => {
-        let entered = null;
-        for (const { word, id: whose, check } of checks) {
-            const feature = pick(ledger, whose);
-            checkNumbers(feature, check.criteria);
-            if (check.exit !== 0) say(`not entered, because it failed: ${word}`);
-            else entered = enter(feature, check) ?? entered;
-        }
-        return entered;
+        const entered = results.map((result) => {
+            const feature = pick(ledger, result.feature);
+            checkNumbers(feature, result.criteria);
+            if (result.exit !== 0) process.exitCode = 3;
+            return enter(feature, result, now);
+        });
+        return entered.some(Boolean);
     });
 }
 
 function pass({ feature: id }) {
-    const files = codeFiles(root);
+    const files = codeFiles(root), now = files && fingerprint(files);
     change((ledger) => {
-        const feature = pick(ledger, id);
-        const already = feature.status === 'pass';   // since then the code may have changed for other reasons
-        const against = objections(feature, root, files, files && !already ? fingerprint(files) : null);
-        if (already && !against.length) return say(`'${feature.id}' is pass already, since ${feature.completedAt}`) ?? null;
+        const feature = pick(ledger, id), already = feature.status === 'pass';
+        const against = [...gaps(feature, !already), ...(already ? [] : doubts(feature, root, files, now))];
         if (against.length) {
             process.exitCode = 3;
             say(`'${feature.id}' ${already ? 'is pass, but' : `stays ${feature.status}`}:`);
             for (const reason of against) say(`- ${reason}`);
             if (unshown(feature).length) say('`run --criterion <n> -- <command>` enters a check, `note --criterion <n> "<what you saw>"` what no command can tell');
-            return null;
+            return false;
         }
+        if (already) return say(`'${feature.id}' is pass already${feature.completedAt ? `, since ${feature.completedAt}` : ''}`);
         feature.status = 'pass';
         feature.completedAt = seconds(new Date().toISOString());
-        const n = criteriaOf(feature).length;
-        say(`'${feature.id}' is pass: ${checksOf(feature).length ? `${n} of ${n} criteria have evidence, made with the code as it is now`
-            : 'its evidence was written by hand and does not say which criterion it is for'}`);
+        const all = criteriaOf(feature);
+        const isSure = now && all.every((_, i) => showing(feature, i + 1).some((check) => check.fingerprint === now));
+        say(`'${feature.id}' is pass: ${all.length} of ${all.length} criteria have evidence${isSure ? ', made with the code as it is now'
+            : `. Whether the code has changed since cannot be told${now ? ' for all of it' : `, because ${why()}`}`}`);
         return true;
     });
 }
@@ -339,8 +414,8 @@ function show({ feature: id }) {
             }
             if (!showing(feature, i + 1).length) console.log('   no evidence');
         });
-        const byHand = [...artifactsOf(feature), ...(hasNotes(feature) ? [feature.evidence.notes] : [])];
-        if (byHand.length) console.log(`   for no criterion in particular: ${byHand.map((what) => cut(what, 300)).join(', ')}`);
+        if (byHand(feature).length) console.log(`   for no criterion in particular: ${byHand(feature).map((what) => cut(what, 300)).join(', ')}`);
+        if (!now && feature.status !== 'pass' && checksOf(feature).length) console.log(`   Whether the code has changed since cannot be told, because ${why()}`);
     }
 }
 
@@ -359,7 +434,7 @@ function goal({ feature: id }) {
 
 // ---- the command line ----
 
-function parse(args) {
+function parse(what, args) {
     const options = { criteria: [], words: [] };
     for (let i = 0; i < args.length; i++) {
         const [, name, attached] = /^(--[a-z-]+)(?:=(.*))?$/s.exec(args[i]) ?? [];
@@ -373,9 +448,11 @@ function parse(args) {
             }
         } else if (name === '--log-only') options.logOnly = true;
         else if (args[i].startsWith('--')) refuse(`there is no option ${args[i]}`);
-        else { options.words.push(...args.slice(i)); break; }
+        else if (what === 'run') { options.words.push(...args.slice(i)); break; }   // the options after that are those of the command
+        else options.words.push(args[i]);
     }
     options.criteria.sort((a, b) => a - b);
+    if (options.words.length && ['pass', 'show', 'goal'].includes(what)) refuse(`${what} takes the name of a feature as an option: --feature ${options.words[0]}`);
     return options;
 }
 
@@ -386,7 +463,7 @@ const usage = () => readFileSync(new URL(import.meta.url), 'utf8').split(' * cod
 try {
     const [what, ...args] = process.argv.slice(2);
     const command = { run, note, add, pass, show, goal }[what];
-    if (command && args[0] !== '--help') await command(parse(args));
+    if (command && args[0] !== '--help') await command(parse(what, args));
     else { console.log(usage()); process.exitCode = what === '--help' || command ? 0 : 2; }
 } catch (error) {
     console.error(`evidence: ${error instanceof Refusal || error.code ? error.message : error.stack}`);

@@ -6,22 +6,27 @@
  *   { criteria: [1, 2], command: "npm test", exit: 0, at, commit, fingerprint, log }
  *   { criteria: [3], note: "Opened it in Preview: 3 pages", at, commit, fingerprint }
  * `criteria` are numbers of done_criteria, beginning with 1. `fingerprint` stands for the
- * code the check was made with (fingerprint.mjs). Evidence can also be written by hand, as
- * `artifacts` and `notes`. That does not say which criterion it is for, so nothing here
- * says whether one is missing.
+ * code the check was made with (fingerprint.mjs).
+ *
+ * Evidence can also be written by hand, as `artifacts` and `notes`. That does not say which
+ * criterion it is for, and a note can just as well say what is missing. Where somebody has
+ * marked a feature on the strength of it, nothing here judges that.
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { newerThan } from './fingerprint.mjs';
+import { changedSince } from './fingerprint.mjs';
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 export const cut = (value, length) => (value.length > length ? `${value.slice(0, length - 1).trimEnd()}…` : value);
 
 export const criteriaOf = (feature) => list(feature.done_criteria);
+export const scopeOf = (feature) => list(feature.scope_paths).filter(isText);
 export const checksOf = (feature) => list(feature.evidence?.checks).filter((check) => check && typeof check === 'object');
 export const artifactsOf = (feature) => list(feature.evidence?.artifacts).filter(isText);
-export const hasNotes = (feature) => isText(feature.evidence?.notes);
+
+/** What somebody has written by hand: files, and a text. */
+export const byHand = (feature) => [...artifactsOf(feature), feature.evidence?.notes].filter(isText);
 
 /** The numbers of the criteria that `check` is for. Written by hand, it may be one number. */
 export const numbersOf = (check) => [check.criteria ?? []].flat().map(Number);
@@ -35,6 +40,9 @@ export const unshown = (feature) => criteriaOf(feature).map((_, i) => i + 1).fil
 
 /** "3 (Works offline)", so that nobody has to count. */
 export const named = (feature, n) => `${n} (${cut(String(criteriaOf(feature)[n - 1]), 80)})`;
+
+/** "criterion 3", "criteria 1, 2" */
+export const criteria = (numbers) => `${numbers.length > 1 ? 'criteria' : 'criterion'} ${numbers.join(', ')}`;
 
 /** Is `artifact` there? "logs/test.txt:12" points into a file. */
 export const isThere = (root, artifact) => /^https?:\/\//.test(artifact)
@@ -53,28 +61,30 @@ export function outdated(feature, now) {
 
 /** "src/pay.py has changed since", for a check that is outdated. */
 export function whatChanged(check, root, files) {
-    const paths = newerThan(root, files, check.at);
+    const paths = changedSince(root, files, check);
     const more = paths.length > 3 ? ` and ${paths.length - 3} more files` : '';
     return `${paths.length ? paths.slice(0, 3).join(', ') + more : 'the code'} ${paths.length > 1 ? 'have' : 'has'} changed since`;
 }
 
 /**
- * What stands against `feature` being done, one phrase each. `files` and `now` are the code
- * and its fingerprint, or null where nobody can say.
+ * What the criteria of `feature` still need: one phrase, or none. With `strict` each one
+ * needs a check or a note. Without it, evidence by hand is taken to be for all of them.
  */
-export function objections(feature, root, files, now) {
-    const checks = checksOf(feature).length > 0;
-    const none = !checks && !artifactsOf(feature).length && !hasNotes(feature);
-    const missing = checks ? unshown(feature) : [];
-    return [
-        ...(criteriaOf(feature).length ? [] : ['it has no done_criteria, so nothing says when it is done']),
-        ...(none ? ['no evidence for any of its done_criteria'] : []),
-        ...(missing.length ? [`no evidence for ${criteria(missing.map((n) => named(feature, n)))}`] : []),
-        ...outdated(feature, now).map((check) => `${criteria(numbersOf(check))}: ${whatChanged(check, root, files)} ${
-            isText(check.command) ? `\`${cut(check.command, 80)}\` ran` : 'this was seen'}`),
-        ...artifactsOf(feature).filter((artifact) => !isThere(root, artifact)).map((artifact) => `there is no ${artifact}`),
-    ];
+export function gaps(feature, strict) {
+    const all = criteriaOf(feature), missing = unshown(feature);
+    if (!all.length) return ['it has no done_criteria, so nothing says when it is done'];
+    if (!missing.length || (!strict && byHand(feature).length)) return [];
+    return [`no evidence for ${missing.length === all.length ? 'any of its done_criteria' : criteria(missing.map((n) => named(feature, n)))}`];
 }
 
-/** "criterion 3", "criteria 1, 2" */
-export const criteria = (numbers) => `${numbers.length > 1 ? 'criteria' : 'criterion'} ${numbers.join(', ')}`;
+/**
+ * What is wrong with the evidence that is there, one phrase each: it was made with other code,
+ * or it is a file that does not exist. `files` and `now` are the code and its fingerprint, or
+ * null where nobody can say. Only for a feature that is marked right now: later the code has
+ * changed for other reasons, and a log can be in another checkout.
+ */
+export const doubts = (feature, root, files, now) => [
+    ...outdated(feature, now).map((check) => `${criteria(numbersOf(check))}: ${whatChanged(check, root, files)} ${
+        isText(check.command) ? `\`${cut(check.command, 80)}\` ran` : 'this was seen'}`),
+    ...artifactsOf(feature).filter((artifact) => !isThere(root, artifact)).map((artifact) => `there is no ${artifact}`),
+];
