@@ -197,7 +197,7 @@ report, and leave the changes to the agent that called them.
 | `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
 | `PostToolUse` | Flags repeated identical calls, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
-| `PreCompact` | Records the branch, uncommitted files and handoff age for the notice after compaction. Warns if the handoff is stale | You |
+| `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |
 | `Stop` | Reminds you of an open feature, or a stale progress or handoff file | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The

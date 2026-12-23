@@ -48,7 +48,7 @@ hook as a prefix, so the current set for any hook is
 | PostToolUseFailure | The third identical failure with the files in the same state is pointed out once; a change to them by any tool starts the count again; the same result with Python, Node and neither; interrupted calls, subagents, and projects outside git |
 | UserPromptSubmit | Scope-jump keyword plus an active feature triggers the warning; so does "also" as the opening word, but not lookalikes such as `alsoft.conf`; a benign prompt stays silent; the R1 watchdog under a wedged JSON engine |
 | Stop | In-progress feature reminder; silence in a non-anchored dir; the R1 watchdog under a wedged JSON engine |
-| PreCompact | Forensics marker written with every field; overwritten on a second compaction; trigger recorded verbatim; the uncommitted count leaving out the plugin's own files; the stale-handoff `systemMessage` |
+| PreCompact | The instructions added to the summary, as plain text with the active feature named; the marker written with every field and overwritten on a second compaction; trigger recorded verbatim; the uncommitted count leaving out the plugin's own files |
 
 Two of these deliberately take longer than the rest: `session-start-timeout.sh`
 and `stop-prompt-timeout.sh` each wedge a dependency and wait out the 5s
