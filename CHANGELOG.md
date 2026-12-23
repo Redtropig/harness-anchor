@@ -4,6 +4,8 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
 Evidence is tied to the code. Until now it was a list of files and a commit, written by the
 model that wanted the feature done, for the feature as a whole. A log could be missing, a
 commit invented, and a test run older than the last change, and nobody would have noticed
@@ -1354,7 +1356,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/Redtropig/harness-anchor/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Redtropig/harness-anchor/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/Redtropig/harness-anchor/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/Redtropig/harness-anchor/compare/v0.18.0...v0.18.1

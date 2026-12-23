@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: c057cd1ed6529471db286faf9668c5c1d1a42f87 · 2026-12-23 · harness-anchor v0.19.0 -->
+<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
 
 Why harness-anchor is built the way it is, and what was tried and dropped. [README.md](../README.md) says
 what it does, the [command manual](commands.md) how to use it. What these notes say about Claude Code was
