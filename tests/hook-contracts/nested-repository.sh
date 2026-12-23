@@ -37,6 +37,14 @@ says "stop: the handoff of the project is still watched" "3 commits behind"     
 says "post-tool-use: evidence that is kept in there"     "evidence for 'bench'"      "$(edited "$P/engine/docs/bench.md")"
 says "post-tool-use: clang-tidy looks at a source file"  "seen by the stub"          "$(edited "$P/engine/src/f.cpp")"
 
+failed() { hook post-tool-use-failure "\"cwd\":\"$1\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$2\"},\"tool_use_id\":\"t\",\"is_interrupt\":false"; }
+echo 'int a;' > "$P/engine/src/a.c"
+echo /engine/ > "$P/.git/info/exclude"   # so the project's git sees no change in there
+for i in 1 2 3; do echo "int a$i;" > "$P/engine/src/a.c"; again=$(failed "$P/engine" make); done
+silent "post-tool-use-failure: the code in there was changed before each try" "$again"
+for i in 1 2 3; do again=$(failed "$P/engine" 'make all'); done
+says "post-tool-use-failure: the same try three times, and nothing changed"  "has failed 3 times"  "$again"
+
 echo "=== and no further than that ==="
 silent "post-tool-use: a file outside the project, at a path that is evidence in it" "$(edited "$T/other/docs/bench.md")"
 STARTED="" silent "without knowing where the session started, nothing" "$(STARTED='' hook pre-compact "\"cwd\":\"$P/engine\"")"

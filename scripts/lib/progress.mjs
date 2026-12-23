@@ -11,7 +11,8 @@
 function scan(lines) {
     const headings = [];
     let line = -1, comment = false, fence = '';
-    for (const [i, text] of lines.entries()) {
+    for (let i = 0; i < lines.length; i++) {
+        const text = lines[i].replace(/\r$/, '');
         const [, ticks = '', rest = ''] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(text) ?? [];
         if (fence) {
             if (ticks.startsWith(fence) && !rest.trim()) fence = '';
@@ -42,7 +43,7 @@ export function entryStarts(lines) {
 export function entryTrouble(entry) {
     const [heading, ...body] = entry.split('\n');
     const { headings, open } = scan(body);
-    if (!heading.startsWith('## ')) return 'an entry starts with a heading such as "## 2026-12-23 14:02 — checkout"';
+    if (!/^## .*\d/.test(heading)) return 'an entry starts with a heading such as "## 2026-12-23 14:02 — checkout"';
     if (open) return `a ${open} in it is never closed, and would swallow the entries below`;
     if (headings.length) return 'every "## " counts as an entry, so this would be several. Use "###" for the headings inside one';
     return '';

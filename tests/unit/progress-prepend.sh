@@ -51,7 +51,7 @@ if [ -n "$sep_line" ] && [ -n "$new_line" ] && [ "$new_line" -gt "$sep_line" ]; 
 # 5. headerless file: safe top-prepend, original content intact
 P2="$TMP/p2.md"
 printf 'no header here\njust text\n' > "$P2"
-printf '## NEWEST\nSTDIN-MARKER\n' | node "$PP" "$P2" - || bad "stdin mode exited non-zero"
+printf '## 2026-06-01 NEWEST\nSTDIN-MARKER\n' | node "$PP" "$P2" - || bad "stdin mode exited non-zero"
 sm=$(grep -n 'STDIN-MARKER' "$P2" | head -1 | cut -d: -f1)
 nh=$(grep -n 'no header here' "$P2" | head -1 | cut -d: -f1)
 if [ -n "$sm" ] && [ -n "$nh" ] && [ "$sm" -lt "$nh" ]; then
@@ -88,12 +88,18 @@ order "the newest entry has no date, but is below the separator" $'# TITLE\n\n--
 order "nor has it one, and there is no separator" $'# TITLE\n\n## FIRST, with Anna\n\n## 2026-01-01 SECOND' "TITLE NEW FIRST SECOND"
 order "three backticks within a line open no block" $'# TITLE\n```INTRO``` is code\n\n## FIRST\n\n## SECOND' "TITLE INTRO NEW FIRST SECOND"
 refuses "an entry whose code block is never closed"        $'## 2026-05-01 — NEW\n\n```\nnpm test'  "never closed"
+# Lines that end the way Windows ends them
+order "CRLF: a ## in a code block is no heading" $'# TITLE\r\n\r\n## 2026-01-02 FIRST\r\n\r\n```\r\n## EXAMPLE\r\n```\r\n\r\n## 2026-01-01 SECOND\r' "TITLE NEW FIRST EXAMPLE SECOND"
+printf '# TITLE\r\n' > "$TMP/p.md"
+if printf '## 2026-05-01 — NEW\r\n\r\n```\r\nnpm test\r\n```\r\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "CRLF: an entry that ends in a code block"; else bad "CRLF: an entry that ends in a code block was refused"; fi
+refuses "CRLF: a code block that is never closed"          $'## 2026-05-01 — NEW\r\n\r\n```\r\nnpm test\r'  "never closed"
+refuses "a heading without a date"                         $'## Fixed the login\n\n- done'              "2026"
 refuses "an entry without a heading is refused"             'did this and that'                     "## "
 refuses "one with a heading of another level, too"          $'### 2026-05-01 — NEW\n\n- done'        "## "
-refuses "and one that would count as three"                 $'## NEW\n\n## Achieved\n\n- a\n\n## Open' "###"
+refuses "and one that would count as three"                 $'## 2026-05-01 NEW\n\n## Achieved\n\n- a\n\n## Open' "###"
 order   "a ## in a code block is no heading"                $'# TITLE\n\n## FIRST'                  "TITLE NEW FIRST"
 printf '# TITLE\n' > "$TMP/p.md"
-if printf '## NEW\n\n### Achieved\n\n```md\n## an example\n```\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "and does not count"; else bad "an example in a code block was taken for a heading"; fi
+if printf '## 2026-05-01 NEW\n\n### Achieved\n\n```md\n## an example\n```\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "and does not count"; else bad "an example in a code block was taken for a heading"; fi
 
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"

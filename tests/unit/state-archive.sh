@@ -242,6 +242,9 @@ if [ "$(sed -n '/Session 1$/,$p' "$D/progress-archive.md")" = "$(quoted 1 | sed 
 { printf '# Log\n'; quoted 23; sed 1d "$D/progress.md"; } > "$D/p" && mv "$D/p" "$D/progress.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && grep -q '21 sections → keep 20, archive 1 ' <<< "$out"; then ok "nor does it get in the way of the next time"; else bad "exit $rc: $out"; fi
+{ printf '# Log\n'; for i in $(seq 22 -1 1); do quoted "$i"; done; } | sed $'s/$/\r/' > "$D/progress.md"; rm "$D/progress-archive.md"
+out=$(node "$ARCHIVE" --target "$D" 2>&1)
+if grep -q '22 sections → keep 20, archive 2 ' <<< "$out"; then ok "with the line ends of Windows, too"; else bad "miscounted with CRLF: $out"; fi
 # One entry that never closes its block must not hide all the older ones.
 { printf '# Log\n\n## 2026-06-01 — Session 23\n\n```\nnpm test\n'; for i in $(seq 22 -1 1); do printf '\n## 2026-06-01 — Session %d\n\n- work\n' "$i"; done; } > "$D/progress.md"; rm "$D/progress-archive.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1)
