@@ -45,7 +45,7 @@ state() {
         "")                         active="unknown, because $(ha_flist_trouble)" ;;
         "(no in-progress feature)") active="none" ;;
     esac
-    echo "Active feature:  $(ha_cut "$active" 120)"
+    echo "Active feature:  $(ha_cut "$active" 90)"
 
     if [ -f "$root/session-handoff.md" ]; then
         next=$(ha_next_action "$root/session-handoff.md")
@@ -82,7 +82,7 @@ state() {
     # Only where the build file at the top leaves no doubt. Make and Bazel build anything.
     if [ ! -f "$root/.clang-format" ] && [ ! -f "$root/.clang-tidy" ] &&
        grep -qE '"build_system": *"(cmake|meson)"' <<< "$(ha_within 2 bash "$PLUGIN_ROOT/scripts/cpp-detect.sh" --target "$root" 2>/dev/null)"; then
-        echo "C/C++:           no .clang-format and no .clang-tidy. The user can add them with /harness-anchor:cpp-init"
+        echo "C/C++:           no .clang-format, no .clang-tidy. The user can add them with /harness-anchor:cpp-init"
     fi
 }
 

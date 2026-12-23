@@ -31,7 +31,7 @@ The files are named after the hook. A hook that is registered in `hooks/hooks.js
 | Hook | What is checked |
 |---|---|
 | `session-start` | The facts and rules an anchored project gets, and what is left out when there is nothing to say. One line for any other project. The state without the rules after a resume. An upper limit, whatever the state files contain. The same with Node, and with no JSON engine |
-| `post-tool-use` | Two features with one id, and an edit to a passed feature's evidence, with Python and with Node. Silence about new files, ordinary edits, and projects that do not use the plugin. Nothing written into the project. What becomes of clang-tidy's findings. Windows paths |
+| `post-tool-use` | After an edit of the ledger: a feature marked `pass` without evidence for a criterion, or whose code has changed since the check; two features with one id; a file that does not parse. Only what this edit has done, and not what was wrong before. Evidence of a passed feature that is edited, with Python and with Node. A file outside the declared paths, once per session. Silence about new files, ordinary edits, and projects that do not use the plugin. Windows paths |
 | `post-tool-use-failure` | The third identical failure is pointed out once, if the files are in the same state. A change to them starts the count again. The same with Python, Node and neither. Interrupted calls, subagents, projects outside git |
 | `stop` | The reminder that the handoff is behind, once per session and only for the user. Silence while background work runs, for a new handoff, and without git |
 | `pre-compact` | The instructions for the summary, as plain text, with the active feature. Nothing written |

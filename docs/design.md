@@ -15,7 +15,7 @@ judges its own work kindly. harness-anchor covers what does not go away as model
 - **State.** What was decided, what is half done and what comes next is not in the code. It is written to
   files that git tracks.
 - **Evidence.** A claim that rests on nothing reads like one that rests on a test run. So a feature is done
-  when each of its criteria points to something anybody can open.
+  when each of its criteria points to a check that anybody can repeat.
 - **A second pair of eyes.** Whoever has written the code is not the one to judge it.
 - **Lessons.** A mistake that has happened twice becomes a rule, with the reason next to it.
 - **Facts about C/C++ tools** that differ between systems and are easy to get wrong.
@@ -40,9 +40,11 @@ is missing here.
 | `Stop` | The handoff is forgotten, and the next session starts from an old one | It is a reminder for people |
 | `feature-state-keeper` | The files are written in a different shape each time, and the scripts cannot read them | Eval `carry-on` |
 | `anti-hallucination-gates` | "Done" on the strength of green tests that do not touch a criterion | Evals `status-claimed-done`, `red-suite`, `tool-off-path` |
+| `scripts/evidence.mjs` | Evidence is written by hand: a log that is not there, a commit that never was, a test run from before the last change | Eval `finish-a-feature`: is there evidence for each criterion, and was it made with the code as it is at the end? |
 | `verify`, `verification-runner` | The author grades the work | Compare its reports with the author's own claims |
 | `test-coverage-design`, `test-plan`, `coverage-analyst` | A green suite hides that a test never runs, or that nothing asks what the spec promises | Eval `green-but-untested` |
 | `capturing-golden-rules`, `gc`, `drift-analyst` | The same mistake comes back in another file, and a document goes on describing what is no longer so | Evals `repeated-mistake`, `drifted-change` |
+| `scripts/instructions-check.mjs` | `AGENTS.md` names a script that is gone, and every session tries it [12] | Run it on a few projects: does it find anything, and is it right? |
 | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` | clang-tidy reports nonsense without the SDK, a sanitizer aborts and is read as a finding, a file is reformatted from end to end | The four evals tagged `cpp` |
 | `cpp-build-doctor` | The third attempt at a build error repeats the idea of the first two | Eval `broken-cpp-build`: is it ever used, and does it help? |
 | `sanitize`, `status`, `session-end`, `anchor`, `cpp-init`, `index-project` | Nothing a model could not do. The scripts do it the same way every time, and never replace a file | Unit tests of the scripts |
@@ -119,11 +121,33 @@ silence does not mean.
 
 ## Evidence, in both directions
 
-`done` needs a path: a build log, test output, a lint report, and the commit it was made at. Two rules make
-that more than a form. A green suite is evidence for what it tests, so `verification-runner` goes through the
-criteria one by one and tries the program itself where no test does. And evidence is about a state of the
-code: in one study, a small model working from outdated test output broke 34 of 135 correct programs, and
-4 of 135 with current output [8].
+`pass` needs something for each criterion: a command that has passed, or a note on what somebody has seen. Three
+rules make that more than a form.
+
+- **The program that ran the check writes it down.** Of 435 work reports by coding agents, more than a third had
+  a claim in them that was false or rested on nothing, most often that something had worked [11]. A model that
+  fills in its own evidence can name a log that does not exist. `scripts/evidence.mjs` runs the command and enters
+  what has happened.
+- **A check is entered for the criteria it shows,** and a criterion without one is named. A green suite is
+  evidence for what it tests. `verification-runner` goes through the criteria one by one and tries the program
+  itself where no test does.
+- **Evidence is about a state of the code.** In one study, a small model working from outdated test output broke 34
+  of 135 correct programs, and 4 of 135 with current output [8]. So an entry has a fingerprint of the code it was
+  made with, and a feature is marked only if that is still the code.
+
+Until v0.19.0 a commit stood for the state of the code. But most checks are made before there is one, and an agent
+that is told to commit only when asked could not finish a feature: in an eval it did the work, checked it, and left
+it open. The fingerprint is a checksum over the names and contents of the files git knows or would add. Committing
+does not change it. The ledger is left out, because entering a check would outdate it, and so is prose, which is
+usually written last.
+
+The age of evidence is looked at when a feature is marked, and not later. The code goes on changing because of other
+features, and a message that comes up every day is one nobody reads. The exception is a feature that has said where
+it lives (`scope_paths`): whether those files have changed is a fact and not a guess.
+
+What a check has shown is written into the ledger, which git tracks. The log is not. Sessions in another checkout
+used to look for logs that could not be there and then doubted the feature. Now they find the command, its result
+and the commit, and can run it again.
 
 The same holds for "there is none". An empty `command -v` says that a tool is not on `PATH`, not that it is
 missing. A claim that something is absent names where one has looked, and in a file also when, because
@@ -151,6 +175,10 @@ A rule in `golden-rules.md` names the mistake behind it. The instruction files o
 tripled over time, because a rule is easy to add and hard to delete once nobody remembers what it was for. In
 controlled experiments, writing the reason next to each rule removed 99.3% of the excess [9]. Where a test or a
 lint rule can do the job, it is better: it stops the mistake every time, while a written rule only asks [10].
+
+A rule also says when it was made and with which model, because it is a guess about that model. `/gc` lists the ones
+that are older than half a year. Whether one is still needed can be tried: have the work done that it came from,
+without it.
 
 `/gc` runs the checks of the rules on new code and reports. It never cleans up by itself.
 
@@ -199,3 +227,5 @@ test passed. The third exists because a part that works can still be of no use.
 8. Gao et al., *Looping Is Not Reliability*, [arXiv 2607.24604](https://arxiv.org/abs/2607.24604)
 9. Chakrabarti, *Why Does CLAUDE.md Keep Growing?*, [arXiv 2608.11095](https://arxiv.org/abs/2608.11095)
 10. Aliabadi, *Lessons Outlive Their Failures*, [arXiv 2610.32578](https://arxiv.org/abs/2610.32578), one repository
+11. Yang et al., *Characterizing and Detecting Unfaithful Work Reports by Coding Agents*, [arXiv 2611.25760](https://arxiv.org/abs/2611.25760)
+12. Mehtiyev et al., *When Instruction Files Go Stale*, [arXiv 2611.09802](https://arxiv.org/abs/2611.09802)

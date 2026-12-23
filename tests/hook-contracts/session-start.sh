@@ -38,8 +38,9 @@ start() { # <source> [directory]: puts what the agent is told into $text
 }
 has()   { if [[ "$text" == *"$2"* ]]; then ok "$1"; else bad "$1: '$2' is missing in: $(head -c 900 <<< "$text")"; fi; }
 hasnt() { if [[ "$text" == *"$2"* ]]; then bad "$1: '$2' should not be in: $(head -c 900 <<< "$text")"; else ok "$1"; fi; }
-fits()  { # In UTF-16 units, because Claude Code counts like that.
-    local n; n=$(printf '%s' "$text" | $PYBIN -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8").encode("utf-16-le")) // 2)')
+INSTALLED=$(sed -n 's/^INSTALLED=//p' "$PLUGIN_ROOT/scripts/measure-context.sh")
+fits()  { # In UTF-16 units, because Claude Code counts like that, and with the path an installed plugin has.
+    local n; n=$(printf '%s' "${text//"$PLUGIN_ROOT"/$INSTALLED}" | $PYBIN -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8").encode("utf-16-le")) // 2)')
     if [ "$n" -gt 0 ] && [ "$n" -le "$2" ]; then ok "$1: $n characters, at most $2"; else bad "$1: $n characters, at most $2"; fi
 }
 all_rules() {

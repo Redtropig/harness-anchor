@@ -39,10 +39,12 @@ calls anything done.
 
 ## The failure modes it's built around
 
-**"Done." — with nothing run.** Every criterion starts out unmet. A feature with
-`status: pass` and `evidence: null` is invalid under the scaffolded
-`feature_list.schema.json`, and `/session-end` refuses to record it. Evidence
-means a path you can open: a build log, test output, a lint report.
+**"Done." — with nothing run, or not since the last change.** Every criterion
+starts out unmet. Evidence is not something the agent writes about itself: a
+script runs the check and enters the command, its exit code, the time, and a
+fingerprint of the code. A feature passes when each criterion has a check that
+was made with the code as it is now. If it is marked without, the agent hears of
+it in the same step, and which criterion is missing.
 
 **"That's not installed." — after checking one place.** The same rule runs in
 reverse. Saying that something is absent requires the scope searched and the
@@ -120,8 +122,8 @@ Run these in Claude Code, inside a git repository:
 2. Fill in `AGENTS.md`, and replace the example entry in `feature_list.json`
    with your first real feature.
 3. Work as usual. The hooks and skills run on their own.
-4. **`/harness-anchor:verify`** checks the build, lint and tests, and each
-   criterion of the feature, before you mark it `pass`.
+4. **`/harness-anchor:verify`** has the build, the tests and each criterion of the
+   feature checked in a fresh context, and marks it `pass` if you agree.
 5. **`/harness-anchor:session-end`** writes the handoff, logs progress, and
    offers a commit.
 
@@ -139,7 +141,7 @@ Run these in Claude Code, inside a git repository:
 | `/status` | Read-only snapshot of the active feature, git tree, index and handoff |
 | `/verify` | Run build, lint and tests in a fresh context, and hold the result against the feature's criteria |
 | `/test-plan` | Find coverage gaps, including paths the test runner never reaches |
-| `/gc` | Scan changed code for drift. Reports only; unrelated to `git gc` |
+| `/gc` | Find where changes no longer fit: broken rules, outdated documents, lines in `AGENTS.md` that name what is gone. Reports only; unrelated to `git gc` |
 | `/session-end` | Write the handoff, log progress, then offer archival and a commit |
 | `/cpp-init` | C/C++: add clang-format, clang-tidy, lint and build-system files |
 | `/sanitize` | C/C++: build with ASan and UBSan, run the tests, report with a log path |
@@ -182,7 +184,7 @@ report, and leave the changes to the agent that called them.
 | Event | What it does | Reaches |
 |---|---|---|
 | `SessionStart` | Says which feature is active, what the next action is and how old that note is, with five short rules about the state files. A project that does not use the plugin gets one line | Agent |
-| `PostToolUse` | After an edit: says so if two features in the ledger share an id, or if the file is evidence for a feature that has passed. Runs clang-tidy on C/C++ files when `compile_commands.json` exists | Agent |
+| `PostToolUse` | After an edit of `feature_list.json`: says so if a feature is now marked `pass` and a criterion has no evidence, or if the code has changed since the check. After any other edit: if the file is evidence for a feature that has passed, or is outside the paths that the active feature has declared | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
 | `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file | The summary |
 | `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |

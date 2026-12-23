@@ -107,7 +107,11 @@ the evidence holds for a commit or only for the working tree, and which tests ch
 the code.
 
 The report is shown as it is. If every criterion is met, you are asked whether to mark the feature as
-`pass`, and the evidence goes into `feature_list.json`.
+`pass`. The checks then go into `feature_list.json`, [each with the criteria it is for](#evidence). If
+the code has changed since the subagent looked, the feature is not marked.
+
+A green report says that the tests pass, and not that they are the right ones. Where a mistake would be
+expensive, run [`/test-plan`](#test-plan) first.
 
 **`--fix`** repairs what the report names, shows every change, and has a new subagent check again. After
 two rounds it stops, whatever the result. Without `--fix`, nothing in your project changes.
@@ -119,11 +123,17 @@ two rounds it stops, whatever the result. Without `--fix`, nothing in your proje
 `/verify` runs your tests. This asks whether they are the right ones. The subagent `coverage-analyst`
 lists what the spec promises and where the code is fragile, and looks for a test of each. It also finds
 tests that exist and never run, such as a file whose name the runner does not match, or a binary that
+- **Instructions:** files, npm scripts, make targets and imports that `AGENTS.md` or `CLAUDE.md` names and
+  that are not there, with the commit that removed them.
 was never registered with `add_test`.
 
 It recommends the fewest tests that would close the gaps. Where it cannot tell what the right answer
 is, it asks you instead of making one up. The report is saved as `.harness-anchor/coverage-<time>.md`.
 Offered, not done: writing the tests.
+It also names rules that are older than half a year. A rule is there because a model made a mistake, and a
+newer one may not make it. The date and the model are in the rule's "Why / origin" line, or else the date
+is that of the commit that brought it. Rules marked `[user]` are left out.
+
 
 You can name a feature or a path.
 
@@ -169,9 +179,14 @@ The command refuses in a project that is not C/C++.
 
 ## `/status`
 
-Prints the active feature, the number of features by status, the git status, the age
-of the index, the first lines of the handoff, and whether a state file has grown too long. The text
-comes from `scripts/status-report.sh` and is always laid out the same. It changes nothing.
+Prints the active feature, the number of features by status, what has shown each criterion and whether
+the code has changed since, the git status, the first lines of the handoff, and whether a state file has
+grown too long. The text comes from `scripts/status-report.sh` and is always
+laid out the same. It changes nothing.
+
+The last line is for Claude Code's own [`/goal`](https://code.claude.com/docs/en/goal). If you paste it,
+the session goes on by itself until a second model finds that the feature has passed, for at most 20
+turns.
 
 ---
 
@@ -180,10 +195,58 @@ comes from `scripts/status-report.sh` and is always laid out the same. It change
 Leaves the project so that a session that knows nothing of this one can go on:
 
 1. `scripts/session-end-precheck.sh` collects the facts: the active feature, the result of `init.sh`
-   (60 seconds at most), problems in the ledger, what is not committed, possible secrets in the state
-   files. If that fails, the command stops, because everything after it writes files.
+   (60 seconds at most), problems in the ledger, what has shown each criterion, lines of `AGENTS.md` that
+   name what is gone, what is not committed, possible secrets in the state files. If that fails, the
+   command stops, because everything after it writes files.
+## Evidence
+
+Not a command, but what several of them rest on. `scripts/evidence.mjs` enters into `feature_list.json`
+what a check has shown. The agent runs it, and so can you, in any folder of the project:
+
+| | |
+|---|---|
+| `run --criterion 1 -- npm test` | Runs the command, shows and saves what it prints, and enters it for the first criterion if it passes. `--criterion` can be repeated |
+| `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell |
+| `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone |
+| `pass` | Marks the feature, if every criterion has evidence and the code has not changed since. Otherwise it says what is missing |
+| `show` | What there is for each criterion |
+| `goal` | The line for `/goal` that `/status` ends with |
+
+All of them are about the active feature, or the one after `--feature`. An entry looks like this:
+
+```json
+{
+  "criteria": [1, 2],
+  "command": "npm test",
+  "exit": 0,
+  "at": "2026-12-23T14:02:00.512Z",
+  "commit": "a1b2c3d4e5f6",
+  "fingerprint": "9c1f3a62d07be845",
+  "log": ".harness-anchor/npm-test-20261223T140200Z.log"
+}
+```
+
+- **The fingerprint** stands for the code: a checksum over the names and contents of the files that git
+  knows or would add. It is the same before and after a commit, and in every checkout. `README.md` and other
+  prose, the state files and what a build leaves behind do not count.
+- **The log** stays on the machine where the check ran. In another checkout the command says how to get
+  the same again.
+- **Later changes.** Once a feature has passed, the code goes on changing for other reasons, so nobody
+  complains about its age. If a feature lives in one place, say so with
+  `"scope_paths": ["src/pay", "migrations/*pay*"]`. `/status` and `/session-end` then tell when the files
+  there are no longer the ones that were checked, and the agent hears, once per file, when it edits another
+  one while the feature is active. Tests and documents are left out of that.
+- **By hand** still works: `timestamp`, `commit`, `artifacts` with files, and `notes`. It does not say which
+  criterion it is for, so nothing tells you if one is missing.
+
+`run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
+tell it not to ask for this script any more, you allow every command that goes through it.
+
+---
+
 2. `session-handoff.md` is rewritten, the next action first. The next session is shown that paragraph,
-   and how many commits old it is.
+   and how many commits old it is. What was checked stands apart from what is only said, because the next
+   session cannot ask and takes both for true.
 3. `progress.md` gets an entry at the top, for the work that is not in it yet.
 4. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
    criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
