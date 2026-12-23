@@ -5,7 +5,7 @@
 //          CLAUDE.md and .claude/CLAUDE.md are both read. HTML comments are left out.
 // Source:  https://code.claude.com/docs/en/memory#agents-md
 // Checked: 2026-12-23, Claude Code 2.1.355
-// Guards:  scripts/scaffold.sh, templates/AGENTS.md.tpl
+// Guards:  scripts/scaffold.sh, templates/AGENTS.md.tpl, docs/commands.md on /index-project
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,4 +69,13 @@ test('a personal CLAUDE.local.md does not hide the manual', async (t) => {
   const project = newProject(t, { files: { 'CLAUDE.local.md': 'My sandbox is on port 4000.\n' } });
   const run = await session(t, { project, prompts: ['hello'] });
   includes(run.requests[0], 'port 4000', MANUAL);
+});
+
+test('the file index is there from the start if AGENTS.md imports it', async (t) => {
+  const project = newProject(t, { files: { 'src/lease.py': '"""How long a login may last."""\n' } });
+  script(project, 'index-builder.mjs', '--target', project);
+  const start = async () => (await session(t, { project, prompts: ['hello'] })).requests[0];
+  assert.ok(!(await start()).text.includes('How long a login may last'), 'it is there without the import');
+  fs.appendFileSync(path.join(project, 'AGENTS.md'), '\n@PROJECT-TOC.md\n');
+  includes(await start(), 'How long a login may last');
 });

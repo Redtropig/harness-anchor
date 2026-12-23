@@ -86,6 +86,9 @@ Most projects do without it: agents find their way by searching. It can help in 
 repository, and with small models. The start-up text says that the file is there and how many files
 have changed since; it does not copy the list into the session.
 
+If the agent keeps looking in the wrong places, add the line `@PROJECT-TOC.md` to `AGENTS.md`. The
+list is then there from the start. It is also sent with every request, so it has to be worth its length.
+
 It needs Node.js and a git repository with at least one commit.
 
 ---
