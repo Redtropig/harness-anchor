@@ -10,7 +10,7 @@ PASS=0; FAIL=0
 ok()  { echo "  OK   $*"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then ok "contains: $1"
+    if grep -q "$1" <<< "$2"; then ok "contains: $1"
     else bad "missing: $1 (in: $(printf '%s' "$2" | head -c 200))"; fi
 }
 

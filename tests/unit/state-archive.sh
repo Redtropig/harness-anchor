@@ -82,7 +82,7 @@ D="$TMP/u"; mkdir -p "$D"; make_progress "$D" 5; make_features "$D" 3
 b1=$(sha "$D/progress.md"); b2=$(sha "$D/feature_list.json")
 out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ok "exit 0" || bad "exit $rc: $out"
-printf '%s' "$out" | grep -q 'nothing to archive' && ok "reports nothing to archive" || bad "missing marker: $out"
+grep -q 'nothing to archive' <<< "$out" && ok "reports nothing to archive" || bad "missing marker: $out"
 [ "$(sha "$D/progress.md")" = "$b1" ] && ok "progress.md untouched" || bad "progress.md changed"
 [ "$(sha "$D/feature_list.json")" = "$b2" ] && ok "feature_list.json untouched" || bad "feature_list.json changed"
 [ ! -f "$D/progress-archive.md" ] && ok "no archive created" || bad "archive created under window"
@@ -112,7 +112,7 @@ PY
 echo "=== 5. idempotent second run ==="
 a1=$(sha "$D/progress.md"); a2=$(sha "$D/progress-archive.md"); a3=$(sha "$D/feature_list.json"); a4=$(sha "$D/feature_archive.json")
 out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'nothing to archive'; then ok "second run is a no-op"; else bad "second run not clean: rc=$rc $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'nothing to archive' <<< "$out"; then ok "second run is a no-op"; else bad "second run not clean: rc=$rc $out"; fi
 [ "$(sha "$D/progress.md")" = "$a1" ] && [ "$(sha "$D/progress-archive.md")" = "$a2" ] \
   && [ "$(sha "$D/feature_list.json")" = "$a3" ] && [ "$(sha "$D/feature_archive.json")" = "$a4" ] \
   && ok "all four files byte-stable" || bad "second run produced a diff"
@@ -145,8 +145,8 @@ D="$TMP/d"; mkdir -p "$D"; make_progress "$D" 25; make_features "$D" 15
 b1=$(sha "$D/progress.md"); b2=$(sha "$D/feature_list.json")
 out=$(node "$ARCHIVE" --dry-run --target "$D" 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ok "dry-run exit 0" || bad "dry-run exit $rc"
-printf '%s' "$out" | grep -q 'dry-run: no files written' && ok "dry-run marker" || bad "no dry-run marker: $out"
-printf '%s' "$out" | grep -q 'keep 20' && ok "dry-run reports progress backlog" || bad "no progress report: $out"
+grep -q 'dry-run: no files written' <<< "$out" && ok "dry-run marker" || bad "no dry-run marker: $out"
+grep -q 'keep 20' <<< "$out" && ok "dry-run reports progress backlog" || bad "no progress report: $out"
 [ "$(sha "$D/progress.md")" = "$b1" ] && [ "$(sha "$D/feature_list.json")" = "$b2" ] \
   && [ ! -f "$D/progress-archive.md" ] && [ ! -f "$D/feature_archive.json" ] \
   && ok "dry-run wrote nothing" || bad "dry-run mutated files"
@@ -166,7 +166,7 @@ printf '{ "project": "t", "features": [ { "id": "done-01", "name": "DIFFERENT", 
 b1=$(sha "$D/feature_list.json"); b2=$(sha "$D/feature_archive.json")
 out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "exit 1 on content conflict" || bad "expected exit 1, got $rc: $out"
-printf '%s' "$out" | grep -q 'done-01' && ok "conflict names the id" || bad "id not named: $out"
+grep -q 'done-01' <<< "$out" && ok "conflict names the id" || bad "id not named: $out"
 [ "$(sha "$D/feature_list.json")" = "$b1" ] && [ "$(sha "$D/feature_archive.json")" = "$b2" ] \
   && ok "no writes on conflict" || bad "conflict run mutated files"
 
@@ -203,7 +203,7 @@ PY
 b1=$(sha "$D/feature_list.json")
 out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "exit 1 on duplicate-id ledger" || bad "expected exit 1, got $rc: $out"
-printf '%s' "$out" | grep -q 'dup-x' && ok "refusal names the duplicated id" || bad "id not named: $out"
+grep -q 'dup-x' <<< "$out" && ok "refusal names the duplicated id" || bad "id not named: $out"
 [ "$(sha "$D/feature_list.json")" = "$b1" ] && [ ! -f "$D/feature_archive.json" ] \
   && ok "no writes on duplicate-id ledger" || bad "wrote despite corrupt ledger"
 
@@ -215,7 +215,7 @@ D="$TMP/argv"; mkdir -p "$D"; make_features "$D" 15
 b1=$(sha "$D/feature_list.json")
 out=$( cd "$D" && node "$ARCHIVE" --target 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "missing value exits 1" || bad "missing value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--target requires' && ok "missing value names the problem" || bad "no clear error: $out"
+grep -q -- '--target requires' <<< "$out" && ok "missing value names the problem" || bad "no clear error: $out"
 out=$( cd "$D" && node "$ARCHIVE" --target "" 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "empty value (unset shell var) exits 1" || bad "empty value: expected exit 1, got $rc ($out)"
 out=$( cd "$D" && node "$ARCHIVE" --target --dry-run 2>&1 ); rc=$?

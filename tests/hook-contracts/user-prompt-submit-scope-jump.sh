@@ -29,7 +29,7 @@ assert_json_valid() {
 }
 
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"
         PASS=$((PASS+1))
     else

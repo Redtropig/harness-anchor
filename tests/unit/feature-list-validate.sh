@@ -46,8 +46,8 @@ expect_exit "unique file passes" 0 "$?"
 
 out=$(node "$VALIDATE" "$DUP" 2>&1); rc=$?
 expect_exit "duplicate file rejected" 3 "$rc"
-printf '%s' "$out" | grep -q "parser" && ok "names the duplicated id 'parser'" || bad "did not name 'parser' (got: $out)"
-printf '%s' "$out" | grep -q "auth" && ok "names the duplicated id 'auth'" || bad "did not name 'auth'"
+grep -q "parser" <<< "$out" && ok "names the duplicated id 'parser'" || bad "did not name 'parser' (got: $out)"
+grep -q "auth" <<< "$out" && ok "names the duplicated id 'auth'" || bad "did not name 'auth'"
 
 # ---- --check candidate mode ----
 node "$VALIDATE" --check brand-new "$UNIQUE" >/dev/null 2>&1
@@ -55,7 +55,7 @@ expect_exit "--check free id passes" 0 "$?"
 
 out=$(node "$VALIDATE" --check cli-parser "$UNIQUE" 2>&1); rc=$?
 expect_exit "--check taken id rejected" 3 "$rc"
-printf '%s' "$out" | grep -q "cli-parser-2" && ok "--check suggests a free id (cli-parser-2)" || bad "no suggestion (got: $out)"
+grep -q "cli-parser-2" <<< "$out" && ok "--check suggests a free id (cli-parser-2)" || bad "no suggestion (got: $out)"
 
 # trailing -N suffix bumps rather than stacks
 SUFFIXED="$TMP/suffixed.json"
@@ -66,7 +66,7 @@ cat > "$SUFFIXED" <<'JSON'
 ] }
 JSON
 out=$(node "$VALIDATE" --check parser "$SUFFIXED" 2>&1)
-printf '%s' "$out" | grep -q "parser-3" && ok "--check bumps past existing -N (suggests parser-3)" || bad "expected parser-3 suggestion (got: $out)"
+grep -q "parser-3" <<< "$out" && ok "--check bumps past existing -N (suggests parser-3)" || bad "expected parser-3 suggestion (got: $out)"
 
 # ---- error paths ----
 node "$VALIDATE" "$TMP/missing.json" >/dev/null 2>&1
@@ -109,13 +109,13 @@ JSON
 
 out=$(node "$VALIDATE" "$ARCHD/feature_list.json" 2>&1); rc=$?
 expect_exit "hot∩archive collision rejected" 3 "$rc"
-printf '%s' "$out" | grep -q "auth" && ok "collision names 'auth'" || bad "did not name 'auth' (got: $out)"
-printf '%s' "$out" | grep -q "feature_archive.json" && ok "collision names the archive" || bad "archive not named"
+grep -q "auth" <<< "$out" && ok "collision names 'auth'" || bad "did not name 'auth' (got: $out)"
+grep -q "feature_archive.json" <<< "$out" && ok "collision names the archive" || bad "archive not named"
 
 out=$(node "$VALIDATE" --check old-thing "$ARCHD/feature_list.json" 2>&1); rc=$?
 expect_exit "--check archived id is taken" 3 "$rc"
-printf '%s' "$out" | grep -q "old-thing-2" && ok "--check suggestion clears both files" || bad "no suggestion (got: $out)"
-printf '%s' "$out" | grep -q "feature_archive.json" && ok "--check says where it lives" || bad "archive not named in --check"
+grep -q "old-thing-2" <<< "$out" && ok "--check suggestion clears both files" || bad "no suggestion (got: $out)"
+grep -q "feature_archive.json" <<< "$out" && ok "--check says where it lives" || bad "archive not named in --check"
 
 node "$VALIDATE" --check brand-new "$ARCHD/feature_list.json" >/dev/null 2>&1
 expect_exit "--check id free of both files passes" 0 "$?"

@@ -28,7 +28,7 @@ for s in $skills; do
     case " $EXEMPT " in
         *" $s "*) echo "  --   $s (exempt: meta-skill, auto-injected)"; continue;;
     esac
-    if printf '%s\n' "$registered" | grep -qx "$s"; then
+    if grep -qx "$s" <<< "$registered"; then
         echo "  OK   $s has a triggering case"
         PASS=$((PASS+1))
     else

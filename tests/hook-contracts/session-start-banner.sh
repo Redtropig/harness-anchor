@@ -28,7 +28,7 @@ assert_json_valid() {
 }
 
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"
         PASS=$((PASS+1))
     else
@@ -141,7 +141,7 @@ touch "$TMPDIR3/.clang-format" "$TMPDIR3/.clang-tidy"
 echo ""
 echo "=== session-start (C/C++ project WITH clang config → expect NO hint) ==="
 output4=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR3" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
-if printf '%s' "$output4" | grep -q "C/C++ setup:"; then
+if grep -q "C/C++ setup:" <<< "$output4"; then
     echo "  FAIL cpp-init hint still present after clang config added"
     FAIL=$((FAIL+1))
 else
@@ -303,7 +303,7 @@ rm -f "$TMPDIR6/golden-rules.md"
 echo ""
 echo "=== session-start (no golden-rules.md → expect NO 'Golden rules:' line) ==="
 output9=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR6" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
-if printf '%s' "$output9" | grep -q "Golden rules:"; then
+if grep -q "Golden rules:" <<< "$output9"; then
     echo "  FAIL 'Golden rules:' line present when golden-rules.md absent"; FAIL=$((FAIL+1))
 else
     echo "  OK   'Golden rules:' line correctly absent"; PASS=$((PASS+1))

@@ -525,7 +525,7 @@ if (Object.keys(dups).length) {
                     fi
                     # --quiet suppresses progress; capture warnings only
                     tidy_out=$($tidy_cmd -p "$cc_dir" --quiet ${sysroot_args[@]+"${sysroot_args[@]}"} "$file_path" 2>/dev/null | grep -E '(warning|error):' | head -20 || true)
-                    if printf '%s' "$tidy_out" | grep -q 'clang-diagnostic-error'; then
+                    if [[ "$tidy_out" == *clang-diagnostic-error* ]]; then
                         # TU failed to parse — its diagnostics are unreliable. One honest line.
                         warnings+=("clang-tidy could not fully parse $(basename "$file_path") (clang-diagnostic-error, e.g. missing SDK/include paths); diagnostics suppressed as unreliable. Verify via the build or the project lint script (see cpp-static-analysis).")
                     elif [ -n "$tidy_out" ]; then

@@ -29,7 +29,7 @@ _now_ms() {
 
 PASS=0; FAIL=0
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"; PASS=$((PASS+1))
     else
         echo "  FAIL missing: $1 (in: $(printf '%s' "$2" | head -c 200))"; FAIL=$((FAIL+1))
@@ -64,7 +64,7 @@ echo ""
 echo "=== session-start (source=startup → NO caution line) ==="
 output2=$(printf '{"source":"startup","session_id":"s1"}' \
     | CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
-if printf '%s' "$output2" | grep -q "Compact notice:"; then
+if grep -q "Compact notice:" <<< "$output2"; then
     echo "  FAIL caution line present on source=startup"; FAIL=$((FAIL+1))
 else
     echo "  OK   no caution line on regular startup"; PASS=$((PASS+1))
@@ -77,7 +77,7 @@ if [ -z "$output3" ]; then
     echo "  FAIL no output emitted on stdin-less invocation"; FAIL=$((FAIL+1))
 else
     assert_json_valid "$output3"
-    if printf '%s' "$output3" | grep -q "Compact notice:"; then
+    if grep -q "Compact notice:" <<< "$output3"; then
         echo "  FAIL caution line present without stdin"; FAIL=$((FAIL+1))
     else
         echo "  OK   stdin-less invocation clean"; PASS=$((PASS+1))
@@ -139,7 +139,7 @@ EOF
 output6=$(printf '{"source":"compact","session_id":"s1"}' \
     | CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
 assert_contains "Compact notice:" "$output6"
-if printf '%s' "$output6" | grep -q "Last compaction:"; then
+if grep -q "Last compaction:" <<< "$output6"; then
     echo "  FAIL enrichment present on stale meta"; FAIL=$((FAIL+1))
 else
     echo "  OK   stale meta ignored"; PASS=$((PASS+1))

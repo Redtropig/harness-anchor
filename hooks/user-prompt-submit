@@ -39,7 +39,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
 . "${SCRIPT_DIR}/../scripts/lib/portable.sh" 2>/dev/null || exit 0
-ha_platform_init
+ha_platform_init hook
 
 # ---- main() — all logic wrapped for the R1 total watchdog ----
 main() {
@@ -98,7 +98,7 @@ main() {
     # where it reads as "also do X" rather than as grammatical filler.
     if [ "$scope_jump" -eq 0 ]; then
         short_len=${#prompt_text}
-        if [ "$short_len" -lt 80 ] && printf '%s' "$prompt_text" | grep -q "^.\{0,5\}也"; then
+        if [ "$short_len" -lt 80 ] && grep -q "^.\{0,5\}也" <<< "$prompt_text"; then
             scope_jump=1
         fi
     fi

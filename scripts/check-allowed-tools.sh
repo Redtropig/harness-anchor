@@ -39,7 +39,7 @@ check_one() {
     fi
 
     # Frontmatter must open with --- on line 1 (mirrors validate-anchor.sh).
-    if ! head -1 "$file" | grep -q '^---$'; then
+    if [ "$(head -1 "$file")" != "---" ]; then
         echo "FAIL: missing frontmatter opener"
         return 1
     fi
@@ -107,7 +107,7 @@ run_fixtures() {
         result=$(check_one "$f")
         case "$base" in
             bad-*)
-                if printf '%s' "$result" | grep -q '^FAIL'; then
+                if grep -q '^FAIL' <<< "$result"; then
                     echo "  OK    $base correctly rejected ($result)"
                     pass_count=$((pass_count+1))
                 else
@@ -116,7 +116,7 @@ run_fixtures() {
                 fi
                 ;;
             *)
-                if printf '%s' "$result" | grep -q '^PASS'; then
+                if grep -q '^PASS' <<< "$result"; then
                     echo "  OK    $base correctly accepted"
                     pass_count=$((pass_count+1))
                 else

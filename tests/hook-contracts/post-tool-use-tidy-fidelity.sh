@@ -36,14 +36,14 @@ input_json=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/src/main.
 
 PASS=0; FAIL=0
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  OK   contains: $1"; PASS=$((PASS+1))
     else
         echo "  FAIL missing: $1 (in: $(printf '%s' "$2" | head -c 200))"; FAIL=$((FAIL+1))
     fi
 }
 assert_not_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then
+    if grep -q "$1" <<< "$2"; then
         echo "  FAIL should NOT contain: $1"; FAIL=$((FAIL+1))
     else
         echo "  OK   absent: $1"; PASS=$((PASS+1))

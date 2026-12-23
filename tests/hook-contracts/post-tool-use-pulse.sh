@@ -28,7 +28,7 @@ assert_json_valid() {
     esac
 }
 assert_contains() {
-    if printf '%s' "$2" | grep -q "$1"; then ok "contains: $1"
+    if grep -q "$1" <<< "$2"; then ok "contains: $1"
     else bad "missing: $1 (in: $(printf '%s' "$2" | head -c 200))"; fi
 }
 assert_silent() {

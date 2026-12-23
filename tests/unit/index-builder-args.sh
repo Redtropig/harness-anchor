@@ -44,17 +44,17 @@ b0=$(sha "$DECOY/PROJECT-TOC.md")
 echo "=== 1. --target hardening (missing/empty/flag-like -> exit 1) ==="
 out=$( cd "$DECOY" && node "$IB" --target 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "missing value exits 1" || bad "missing value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--target requires' && ok "missing value names the problem" || bad "no clear error: $out"
+grep -q -- '--target requires' <<< "$out" && ok "missing value names the problem" || bad "no clear error: $out"
 out=$( cd "$DECOY" && node "$IB" --target "" 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "empty value (unset shell var) exits 1" || bad "empty value: expected exit 1, got $rc ($out)"
 out=$( cd "$DECOY" && node "$IB" --target --output out.md 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "flag-like value exits 1 (does not eat --output)" || bad "flag-like value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--target requires' && ok "refusal is the parse error, not a downstream fatal" || bad "wrong error: $out"
+grep -q -- '--target requires' <<< "$out" && ok "refusal is the parse error, not a downstream fatal" || bad "wrong error: $out"
 
 echo "=== 2. --output hardening (missing/empty/flag-like -> exit 1) ==="
 out=$( cd "$DECOY" && node "$IB" --output 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "missing value exits 1" || bad "missing value: expected exit 1, got $rc ($out)"
-printf '%s' "$out" | grep -q -- '--output requires' && ok "missing value names the problem" || bad "no clear error: $out"
+grep -q -- '--output requires' <<< "$out" && ok "missing value names the problem" || bad "no clear error: $out"
 out=$( cd "$DECOY" && node "$IB" --output "" 2>&1 ); rc=$?
 [ "$rc" -eq 1 ] && ok "empty value exits 1" || bad "empty value: expected exit 1, got $rc ($out)"
 out=$( cd "$DECOY" && node "$IB" --output --target "$WORK" 2>&1 ); rc=$?

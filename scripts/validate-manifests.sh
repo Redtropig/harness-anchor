@@ -118,7 +118,7 @@ if [ -n "$FIXTURE_DIR" ]; then
         fi
         label=$(basename "$f")
         result=$(validate_plugin_json "$f")
-        if echo "$result" | grep -q "FAIL"; then
+        if grep -q "FAIL" <<< "$result"; then
             ok "$label: correctly rejected (negative fixture)"
         else
             fail "$label: should have been rejected but passed"
@@ -169,7 +169,7 @@ MARKETPLACE_JSON=".claude-plugin/marketplace.json"
 echo "[1/3] plugin.json..."
 if [ -f "$PLUGIN_JSON" ]; then
     result=$(validate_plugin_json "$PLUGIN_JSON")
-    if echo "$result" | grep -q "PASS"; then
+    if grep -q "PASS" <<< "$result"; then
         ok "plugin.json valid"
     else
         echo "$result" | while IFS= read -r line; do fail "$line"; done
@@ -218,7 +218,7 @@ else:
     sys.exit(0)
 PY
 )
-    if echo "$result" | grep -q "PASS"; then
+    if grep -q "PASS" <<< "$result"; then
         ok "marketplace.json valid"
     else
         echo "$result" | while IFS= read -r line; do fail "$line"; done

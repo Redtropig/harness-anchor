@@ -89,7 +89,7 @@ for h in $HOOKS scripts/lib/portable.sh skills/using-harness-anchor/SKILL.md; do
     attr=$(git check-attr eol -- "$h" 2>/dev/null | sed 's/.*: eol: //')
     if [ "$attr" = "lf" ]; then ok "eol=lf: $h"; else fail "missing eol=lf attribute: $h (got '$attr')"; fi
 done
-if git ls-files --eol -- hooks scripts templates tests 2>/dev/null | grep -E 'i/crlf' | grep -q .; then
+if [ -n "$(git ls-files --eol -- hooks scripts templates tests 2>/dev/null | grep -E 'i/crlf')" ]; then
     git ls-files --eol -- hooks scripts templates tests | grep -E 'i/crlf'
     fail "CRLF content committed to the index"
 else

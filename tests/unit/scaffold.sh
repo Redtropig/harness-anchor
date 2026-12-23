@@ -63,7 +63,7 @@ expect_contains "conflicts listed" "conflicts (need decision):" "$out"
 expect_contains "AGENTS in conflicts" "AGENTS.md" "$out"
 expect_eq "rerun byte-inert"       "$sum_before" "$sum_after"
 expect_contains "written none"     "written: (none)" "$out"
-expect_true "gitignore: not asked for again" "! line_of \"\$out\" conflicts | grep -q gitignore"
+expect_true "gitignore: not asked for again" "! grep -q gitignore <<< \"\$(line_of \"\$out\" conflicts)\""
 
 # ---- 3. --overwrite allowlist only ----
 echo custom > "$ROOT/fresh-proj/AGENTS.md"
@@ -153,7 +153,7 @@ expect_true "gitignore: old rules survive"  "git -C '$P' check-ignore -q node_mo
 # Logs tracked before the rule existed do not make /anchor ask again: git reports a
 # tracked file as not ignored, whatever the rules say.
 mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/last-compact.meta"; git -C "$P" add -f .harness-anchor
-expect_true "gitignore: tracked logs, not asked again" "! bash '$SC' --target '$P' | grep '^conflicts' | grep -q gitignore"
+expect_true "gitignore: tracked logs, not asked again" "! grep -q '^conflicts.*gitignore' <<< \"\$(bash '$SC' --target '$P')\""
 
 # An allow-list can ignore some of the plugin's files and re-include others, so one
 # made-up name says nothing about the rest.

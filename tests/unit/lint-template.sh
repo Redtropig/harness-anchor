@@ -42,7 +42,7 @@ echo "=== 1. no compile DB -> exit 1 + hint ==="
 T=$(make_fixture)
 out=$(run_lint "$T"); rc=$?
 if [ "$rc" -eq 1 ]; then ok "exit 1"; else fail "expected rc=1, got rc=$rc"; fi
-if printf '%s' "$out" | grep -q 'compile_commands.json not found'; then ok "generate-hint present"; else fail "missing hint: $out"; fi
+if grep -q 'compile_commands.json not found' <<< "$out"; then ok "generate-hint present"; else fail "missing hint: $out"; fi
 rm -rf "$T"
 
 echo "=== 2. DB at repo root -> -p . ==="
@@ -50,15 +50,15 @@ T=$(make_fixture)
 echo '[]' > "$T/compile_commands.json"
 out=$(run_lint "$T"); rc=$?
 if [ "$rc" -eq 0 ]; then ok "exit 0"; else fail "rc=$rc: $out"; fi
-if printf '%s' "$out" | grep -q -- '-p \. '; then ok "-p ."; else fail "wrong -p: $out"; fi
+if grep -q -- '-p \. ' <<< "$out"; then ok "-p ."; else fail "wrong -p: $out"; fi
 rm -rf "$T"
 
 echo "=== 3. DB only in .build/ -> -p .build + tracked default set ==="
 T=$(make_fixture)
 mkdir -p "$T/.build"; echo '[]' > "$T/.build/compile_commands.json"
 out=$(run_lint "$T")
-if printf '%s' "$out" | grep -q -- '-p .build'; then ok "-p .build"; else fail "wrong -p: $out"; fi
-if printf '%s' "$out" | grep -q 'src/a.cpp'; then ok "git ls-files default set used"; else fail "default set missing: $out"; fi
+if grep -q -- '-p .build' <<< "$out"; then ok "-p .build"; else fail "wrong -p: $out"; fi
+if grep -q 'src/a.cpp' <<< "$out"; then ok "git ls-files default set used"; else fail "default set missing: $out"; fi
 rm -rf "$T"
 
 echo "=== 4. explicit file args bypass ls-files ==="
@@ -66,8 +66,8 @@ T=$(make_fixture)
 echo '[]' > "$T/compile_commands.json"
 echo 'int x;' > "$T/src/b.cpp"
 out=$(run_lint "$T" src/b.cpp)
-if printf '%s' "$out" | grep -q 'src/b.cpp'; then ok "explicit file passed through"; else fail "explicit file missing: $out"; fi
-if printf '%s' "$out" | grep -q 'src/a.cpp'; then fail "ls-files default leaked into explicit run"; else ok "no default-set leakage"; fi
+if grep -q 'src/b.cpp' <<< "$out"; then ok "explicit file passed through"; else fail "explicit file missing: $out"; fi
+if grep -q 'src/a.cpp' <<< "$out"; then fail "ls-files default leaked into explicit run"; else ok "no default-set leakage"; fi
 rm -rf "$T"
 
 echo "=== 5. Darwin sysroot injection (conditional) ==="
@@ -75,7 +75,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v xcrun >/dev/null 2>&1 && [ -n "$(x
     T=$(make_fixture)
     echo '[]' > "$T/compile_commands.json"
     out=$(run_lint "$T")
-    if printf '%s' "$out" | grep -q -- '--extra-arg=-isysroot'; then ok "sysroot extra-args injected"; else fail "sysroot args missing: $out"; fi
+    if grep -q -- '--extra-arg=-isysroot' <<< "$out"; then ok "sysroot extra-args injected"; else fail "sysroot args missing: $out"; fi
     rm -rf "$T"
 else
     echo "  SKIP: not Darwin with a reporting xcrun (covered on the macOS CI runner)"

@@ -57,7 +57,7 @@ has "html bang summary"        # <-- regression guard: --!> comment-end form
 has "shebang-skipped summary"
 
 # truncation: 120-char line → 77 chars + "..."
-if grep 'longline.c' "$toc" | grep -qE 'x{70,}[.]{3}'; then ok "long line truncated to 77+..."; else bad "truncation not applied"; fi
+if grep -qE 'longline[.]c.*x{70,}[.]{3}' "$toc"; then ok "long line truncated to 77+..."; else bad "truncation not applied"; fi
 
 # Decisions section preserved verbatim
 if grep -qF "KEEPME-DECISION-MARKER" "$toc"; then ok "Decisions section preserved"; else bad "Decisions section lost"; fi
