@@ -73,7 +73,7 @@ main() {
     session="${session//[^A-Za-z0-9._-]/}"; agent="${agent//[^A-Za-z0-9._-]/}"; tool="${tool//[^A-Za-z0-9_-]/}"
     case "$interrupted" in [Tt]rue) return 0 ;; esac
     [ -n "$session" ] && [ -n "$cwd" ] && [ -n "$tool" ] && [ -n "$input" ] || return 0
-    root=$(ha_find_project_root "$cwd") || return 0
+    root=$(ha_session_project "$cwd") || return 0
     state=$(ha_code_state "$root")
     [ -n "$state" ] || return 0
 

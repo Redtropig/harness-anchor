@@ -28,16 +28,29 @@ hook() { # <body of main>, input on stdin
     printf '. "%s"\nmain() {\n%s\n}\nha_hook main\n' "$LIB" "$1" > "$F/hook"
     PATH="$F/bin:$PATH" bash "$F/hook" 2>"$F/err"
 }
+# On a busy machine it takes a moment until a process that was killed is off the list. What
+# these tests start would go on for longer than three seconds.
+remaining() { # <process id>...
+    local pid="" i=0 left=""
+    for pid; do
+        i=0; while [ "$i" -lt 30 ] && kill -0 "$pid" 2>/dev/null; do /bin/sleep 0.1; i=$((i + 1)); done
+        ! kill -0 "$pid" 2>/dev/null || left="$left $pid"
+    done
+    echo "$left"
+}
 expect_eq "hook: what it prints comes out"         "$(hook 'echo "got $HOOK_STDIN"' <<< '{"a":1}')" 'got {"a":1}'
 expect_eq "hook: nothing comes out if it fails"    "$(hook 'echo half a sentence; return 3' <<< x; echo "exit $?")" "exit 0"
 expect_eq "hook: an error message stays inside"    "$(hook 'echo oops >&2; echo fine' <<< x; cat "$F/err")" "fine"
 expect_eq "hook: git is told to keep its hands off" "$(hook 'echo "$GIT_OPTIONAL_LOCKS $GIT_NO_LAZY_FETCH"' <<< x)" "0 1"
-expect_eq "hook: a child does not outlive it"      "$(hook "sh -c 'echo \$\$ > \"$F/child\"; exec /bin/sleep 30' & /bin/sleep 0.3; echo done" <<< x; sleep 0.2; kill -0 "$(cat "$F/child")" 2>/dev/null && echo "child still runs")" "done"
-sleep 0.2; left=""; while IFS= read -r pid; do ! kill -0 "$pid" 2>/dev/null || left="$left $pid"; done < "$F/pids"
-expect_eq "hook: nor does the guard of its limit"  "$left" ""
-hook "ha_within 30 sh -c 'trap : TERM; echo \$\$ > \"$F/limited\"; while :; do /bin/sleep 1; done' & /bin/sleep 0.5; echo done" <<< x > /dev/null; sleep 0.2
-expect_eq "hook: nor does a command that has a limit of its own" "$(kill -0 "$(cat "$F/limited")" 2>/dev/null && echo "still runs"; echo checked)" "checked"
-printf '#!/bin/sh\n[ -d "${TMPDIR:-/tmp}" ] && exec /usr/bin/mktemp "$@" "${TMPDIR:-/tmp}/t.XXXXXXXX"\n' > "$F/mktemp"; chmod +x "$F/mktemp"   # like the one of Linux
+expect_eq "hook: a child does not outlive it"      "$(hook "sh -c 'echo \$\$ > \"$F/child\"; exec /bin/sleep 30' & /bin/sleep 0.3; echo done" <<< x; remaining "$(cat "$F/child")")" "done"
+: > "$F/pids"; hook 'echo x' <<< x > /dev/null   # its guard sleeps for five seconds
+expect_eq "hook: nor does the guard of its limit"  "$(remaining "$(tail -1 "$F/pids")")" ""
+hook "ha_within 30 sh -c 'trap : TERM; echo \$\$ > \"$F/limited\"; while :; do /bin/sleep 1; done' & /bin/sleep 0.5; echo done" <<< x > /dev/null
+expect_eq "hook: nor does a command that has a limit of its own" "$(remaining "$(cat "$F/limited")")" ""
+# Like the mktemp of Linux, which does not look anywhere else if TMPDIR is not there.
+printf '#!/bin/sh\ncase "$*" in *XXXX*) exec /usr/bin/mktemp "$@" ;; esac\n[ -d "${TMPDIR:-/tmp}" ] && exec /usr/bin/mktemp "$@" "${TMPDIR:-/tmp}/t.XXXXXXXX"\n' > "$F/mktemp"; chmod +x "$F/mktemp"
+mkdir "$F/tmp"; PATH="$F:$PATH" TMPDIR="$F/tmp" hook 'ha_within 9 /bin/sleep 9 & ha_temp > /dev/null; ha_temp -d > /dev/null; /bin/sleep 0.3; echo done' <<< x > /dev/null
+expect_eq "hook: no temporary file is left, whatever was going on" "$(ls "$F/tmp" | wc -l | tr -d ' ')" "0"
 expect_eq "hook: a TMPDIR that is not there" "$(PATH="$F:$PATH" TMPDIR=/no/such/place hook 'echo fine' <<< x)" "fine"
 start=$(date +%s); { /bin/sleep 4 & } | hook 'echo in time' > "$F/out"; expect_eq "hook: input that stays open is waited for a second" "$(cat "$F/out") $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "in time quickly"
 rm -rf "$F"
@@ -158,6 +171,9 @@ if [ "$HA_JSON_ENGINE" != "none" ]; then
     printf '{ "features": [ {"id":"f","name":"结—","status":"in-progress"} ] }' > "$ROOT/zh.json"
     printf '{"features":["a note",{"id":"a","name":"A","status":"in-progress"}]}' > "$ROOT/odd.json"
     expect_eq "what is no feature is passed over" "$(ha_flist_active "$ROOT/odd.json")" "a: A"
+    printf '\357\273\277{"features":[{"id":"a","name":"A","status":"in-progress"}]}' > "$ROOT/odd.json"
+    expect_eq "nor does the mark some Windows programs put first matter" "$(ha_flist_active "$ROOT/odd.json")" "a: A"
+    ! command -v node >/dev/null 2>&1 || expect_eq "nor to Node" "$(HA_JSON_ENGINE=node ha_flist_active "$ROOT/odd.json")" "a: A"
     for broken in '{"features":[],}' '<<<<<<< HEAD' '' '{"features":{"a":1}}'; do
         printf '%s' "$broken" > "$ROOT/broken.json"
         expect_eq "a broken ledger has no answer: '$broken'" "$(ha_flist_active "$ROOT/broken.json")" ""

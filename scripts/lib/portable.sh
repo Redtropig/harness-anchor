@@ -11,7 +11,7 @@
 # (warn-only: silent skip, never an infra error in agent context).
 #
 # Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
-#   ha_project_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
+#   ha_session_project, ha_project_dir, ha_build_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
 #   ha_commits_behind, ha_next_action, ha_cut, ha_within.
 
@@ -52,32 +52,36 @@ ha_hook() {
     # script with 0 in every case.
     # Claude Code closes the input right away. A caller that leaves it open is waited for
     # no longer than a second.
-    local out="" work="" guard=""
+    local work="" guard=""
     ha_platform_init hook
     HOOK_STDIN=""
     # shellcheck disable=SC2034  # the hook's own function reads it
     [ -t 0 ] || IFS= read -r -d '' -t 1 HOOK_STDIN || true
-    out=$(ha_temp) || exit 0
+    HA_TEMP=""
+    HA_TEMP=$(ha_temp -d) || exit 0
     # With job control, each job has a process group of its own, and a signal to the group
     # reaches the children too. SIGKILL, because a shell that waits for a child puts off
     # SIGTERM until that child is done. The input and output of the guard are closed, or a
     # caller that reads this hook through a pipe would wait for the guard.
     set -m
-    "$1" > "$out" 2>/dev/null < /dev/null &
+    "$1" > "$HA_TEMP/out" 2>/dev/null < /dev/null &
     work=$!
     { sleep 5; kill -9 -- "-$work"; } > /dev/null 2>&1 < /dev/null &
     guard=$!
-    if wait "$work" 2>/dev/null; then cat "$out"; fi
+    if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null
     wait "$guard" 2>/dev/null
-    rm -f "$out"
+    rm -rf "$HA_TEMP"
     exit 0
 }
 
 ha_temp() {
-    # mktemp, also with a TMPDIR that is not there: the one of Linux gives up then.
-    mktemp "$@" 2>/dev/null || TMPDIR=/tmp mktemp "$@" 2>/dev/null
+    # mktemp, with or without -d. In a hook it goes into a folder that ha_hook removes, so
+    # that nothing is left when the hook is stopped. Elsewhere also with a TMPDIR that is not
+    # there: the mktemp of Linux gives up then.
+    if [ -n "${HA_TEMP:-}" ]; then mktemp "$@" "$HA_TEMP/XXXXXX" 2>/dev/null
+    else mktemp "$@" 2>/dev/null || TMPDIR=/tmp mktemp "$@" 2>/dev/null; fi
 }
 
 ha_normalize_path() {
@@ -105,6 +109,12 @@ ha_find_project_root() {
     return 1
 }
 
+ha_session_project() {
+    # The project a hook is about: the one around $1, where the agent is at work, or else the
+    # one the session was started in. The agent may have gone into a repository inside it.
+    ha_find_project_root "${1:-}" || ha_find_project_root "${CLAUDE_PROJECT_DIR:-}"
+}
+
 ha_project_dir() {
     # $1 = a folder → the folder of the project it is in, or that folder itself if it is in
     # none. A script takes "the project" from here, because a session can start in any
@@ -112,6 +122,24 @@ ha_project_dir() {
     local dir=""
     dir=$(cd "$1" 2>/dev/null && pwd) || return 1
     ha_find_project_root "$dir" || printf '%s' "$dir"
+}
+
+ha_build_dir() {
+    # $1 = a folder → the nearest one at or above it with a build file of C/C++, or $1 itself.
+    # Only within the project or the repository: what is above belongs to somebody else, and
+    # without either of them so does everything above $1.
+    local here="" dir="" found="" f=""
+    here=$(cd "$1" 2>/dev/null && pwd) || return 1
+    dir="$here"
+    while :; do
+        for f in CMakeLists.txt meson.build BUILD.bazel BUILD WORKSPACE MODULE.bazel Makefile makefile GNUmakefile; do
+            [ ! -f "$dir/$f" ] || : "${found:=$dir}"
+        done
+        if [ -f "$dir/feature_list.json" ] || [ -e "$dir/.git" ]; then break; fi
+        [ "$(dirname "$dir")" != "$dir" ] || { found=""; break; }
+        dir=$(dirname "$dir")
+    done
+    printf '%s' "${found:-$here}"
 }
 
 # ---- engine detection (cached per process) ----
@@ -317,7 +345,7 @@ PY
         node)
             node -e '
 let d;
-try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(0); }
+try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); } catch (e) { process.exit(0); }
 let hit = null;
 for (const f of (d.features || [])) {
     if (f && f.status === "in-progress") { hit = (f.id === undefined ? "?" : f.id) + ": " + (f.name || ""); break; }

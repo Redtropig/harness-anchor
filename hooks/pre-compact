@@ -19,7 +19,7 @@ set -uo pipefail
 main() {
     local root="" active=""
     ha_json_engine_init   # once here, or every $(...) below looks for one again
-    root=$(ha_find_project_root "$(printf '%s' "$HOOK_STDIN" | ha_json_field cwd)") || return 0
+    root=$(ha_session_project "$(printf '%s' "$HOOK_STDIN" | ha_json_field cwd)") || return 0
 
     # Claude Code's own prompt already asks for the requests, the checks and their
     # results, the errors and the next step. Only what it cannot know is added here.

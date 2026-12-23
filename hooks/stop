@@ -40,7 +40,7 @@ main() {
     [ "$again" != "true" ] || return 0
     [ -n "$session" ] && [ -n "$cwd" ] || return 0
 
-    root=$(ha_find_project_root "$cwd") || return 0
+    root=$(ha_session_project "$cwd") || return 0
     dir="$root/.harness-anchor"
     said="$dir/stop-$session"
     [ -f "$root/session-handoff.md" ] && [ ! -e "$said" ] || return 0

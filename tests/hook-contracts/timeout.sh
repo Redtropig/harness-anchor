@@ -45,7 +45,7 @@ run() { # <hook>
         PATH="$T/bin:/usr/bin:$PATH" bash "$PLUGIN_ROOT/hooks/$1") > "$T/$1.out" 2> "$T/$1.err"
     echo $? > "$T/$1.exit"
     echo $(( $(date +%s) - start )) > "$T/$1.seconds"
-    sleep 1     # a moment to die, and well before they would end by themselves
+    sleep 3     # a moment to die, and well before they would end by themselves
     while IFS= read -r pid; do ! kill -0 "$pid" 2>/dev/null || echo "$pid"; done < "$T/$1.pids" > "$T/$1.left"
 }
 

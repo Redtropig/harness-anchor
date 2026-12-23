@@ -119,7 +119,8 @@ main() {
     ha_json_engine_init   # once here, or every $(...) below looks for one again
     file=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field tool_input.file_path)")
     [ -n "$file" ] || return 0
-    root=$(ha_find_project_root "$(dirname "$file")") || return 0
+    root=$(ha_session_project "$(dirname "$file")") || return 0
+    case "$file" in "$root"/*) : ;; *) return 0 ;; esac
 
     said=$(ledger_problems "$root/feature_list.json" "${file#"$root"/}")
     case "$file" in
