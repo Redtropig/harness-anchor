@@ -166,6 +166,55 @@ expect_exit "evidence that cannot be checked here" 0 "$rc"
 has "names the log that is not here" "'elsewhere' (.harness-anchor/none.log)"
 has "names the commit that is not here, and what is no commit" "'squashed' (deadbeef00), 'moving' (HEAD), 'uncommitted' (none)"
 
+# ---- evidence for each criterion, as scripts/evidence.mjs enters it ----
+three() { printf '{ "id": "%s", "name": "N", "description": "d", "status": "%s", "done_criteria": ["It parses", "It prints", "It works offline"], "evidence": { "timestamp": "2026-12-01T00:00:00Z", "commit": "%s", "artifacts": [%s], "checks": [%s] } }' "$1" "$2" "$sha" "${4:-}" "$3"; }
+ran()  { printf '{ "criteria": [%s], "command": "npm test", "exit": %s, "at": "2026-12-01T00:00:00Z", "log": ".harness-anchor/gone.log" }' "$1" "${2:-0}"; }
+seen='{ "criteria": [3], "note": "Pulled the plug", "at": "2026-12-01T00:00:00Z" }'
+check "$(three whole pass "$(ran 1,2),$seen")"
+expect_exit "every criterion has a check" 0 "$rc"
+if [ -z "$out" ]; then ok "and a log that is in another checkout is not missed: the command says what was done"; else bad "said: $out"; fi
+check "$good" "$(three short pass "$(ran 1)")" "$(three red pass "$(ran 1,2,3 1)")" "$(three open2 in-progress "$(ran 1)")"
+expect_exit "a criterion without one" 3 "$rc"
+has "is named, with its text" "'short': 2 (It prints), 3 (It works offline)"
+has "a check that failed shows nothing" "'red': 1 (It parses), 2 (It prints), 3 (It works offline)"
+case "$out" in *"'open2'"*|*"'good'"*) bad "names an open feature, or evidence without checks: $out" ;; *) ok "open features are no concern of this, nor is evidence without checks" ;; esac
+check "$(three odd pass '"the tests pass, says Ann", { "criteria": 1, "note": "n" }, { "criteria": "2", "note": "n" }, { "criteria": [3], "note": "n" }')"
+expect_exit "checks written by hand" 0 "$rc"
+check "$(three both pass "$(ran 1,2,3)" '"logs/none.txt"')"
+expect_exit "a missing file next to them" 3 "$rc"; has "is still missed" "'both' (logs/none.txt)"
+
+# ---- a status that is none of the four ----
+check '{ "id": "a", "status": "done", "done_criteria": ["x"] }' '{ "id": "b", "status": "in progress", "done_criteria": ["x"] }' "$open"
+expect_exit "a status nobody knows" 3 "$rc"; has "is named" "'a' (done), 'b' (in progress)"
+
+# ---- --before: what an edit has just made of the file ----
+edit() { # <features before> <features after> → sets out and rc
+    printf '{ "features": [ %s ] }' "$1" > "$TMP/before.json"; printf '{ "features": [ %s ] }' "$2" > "$R/feature_list.json"
+    out=$(node "$VALIDATE" --before "$TMP/before.json" "$R/feature_list.json" 2>&1); rc=$?
+}
+was=$(pass was null)
+edit "$was, $open" "$was, ${open/\"x\"/\"x\", \"y\"}"
+expect_exit "an old entry in bad order, and an edit of another one" 0 "$rc"
+if [ -z "$out" ]; then ok "nothing is said about what the edit has not touched"; else bad "said: $out"; fi
+edit "$was" "$was, $(three short pass "$(ran 1)")"
+expect_exit "a new pass with two criteria that nothing shows" 3 "$rc"
+has "says which" "no evidence for criteria 2 (It prints), 3 (It works offline)"
+case "$out" in *"'was'"*) bad "names the old one: $out" ;; *) ok "and not a word about the old one" ;; esac
+edit "$was" "$was, $(pass hollow null)"; expect_exit "a new pass without anything" 3 "$rc"; has "says that" "'hollow'"
+edit "" "$(pass invented "$(ev deadbeef00 '".harness-anchor/never.log"')")"
+expect_exit "a log and a commit that nobody has made" 3 "$rc"; has "the log" ".harness-anchor/never.log"; has "the commit" "deadbeef00"
+edit "" "$(pass honest "$(ev uncommitted '"logs/test.txt"')")"; expect_exit "work that is not committed, and says so" 0 "$rc"
+one=$(three moved in-progress "$(ran 1)"); edit "$one" "${one/It parses/It parses most files}"
+expect_exit "a criterion that is changed after it was checked" 3 "$rc"; has "the evidence was for the old one" "'moved'"; has "which is quoted" "It parses"
+edit "$one" "${one/It prints/It prints a page}"; expect_exit "one that nobody has checked yet" 0 "$rc"
+edit "$one" "${one/\"It works offline\"/\"It works offline\", \"It is fast\"}"; expect_exit "or one more" 0 "$rc"
+edit "$was" "$was, $was"; expect_exit "two features with one id, new or not" 3 "$rc"; has "that is always worth a word" "Duplicate feature id(s): 'was'"
+printf '{ "features": [' > "$TMP/before.json"; out=$(node "$VALIDATE" --before "$TMP/before.json" "$R/feature_list.json" 2>&1); rc=$?
+expect_exit "an earlier version that does not parse" 3 "$rc"; has "says nothing about the ids now" "Duplicate feature id(s): 'was'"
+case "$out" in *"marked pass"*) bad "but it cannot tell old problems from new ones: $out" ;; *) ok "and nobody can tell which problems are new" ;; esac
+printf '{ "features": [ { "id": "a", } ] }' > "$R/feature_list.json"; out=$(node "$VALIDATE" --before "$TMP/before.json" "$R/feature_list.json" 2>&1)
+expect_exit "an edit that breaks the file" 1 "$?"; has "is told where" "line 1"
+
 # Projects from before v0.18.1 do not ignore that directory. And a linked worktree has
 # none of the untracked files of the main one.
 rm "$R/.gitignore"; check "$(pass old "$(ev "$sha" '".harness-anchor/none.log"')")"
