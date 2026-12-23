@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: 058ff6a3e2949da0ead26fe9cc50b664a927e685 · 2026-12-23 · harness-anchor v0.19.0 -->
+<!-- doc-align: c057cd1ed6529471db286faf9668c5c1d1a42f87 · 2026-12-23 · harness-anchor v0.19.0 -->
 
 Why harness-anchor is built the way it is, and what was tried and dropped. [README.md](../README.md) says
 what it does, the [command manual](commands.md) how to use it. What these notes say about Claude Code was
@@ -33,7 +33,7 @@ is missing here.
 | Part | Without it | How to look again |
 |---|---|---|
 | `SessionStart`, the state | A new session does not know what the last one left. No model can | Eval `carry-on` |
-| `SessionStart`, the five rules | A feature is marked as done with a criterion unmet, two pieces of work end up in one change, "not installed" after one look | Evals `status-claimed-done`, `second-request`, `tool-off-path`, `unknown-option` |
+| `SessionStart`, the five rules | The work is done and the files still say what they said before; "not installed" after one look; two pieces of work end up in one change | Evals `red-suite`, `repeated-mistake`, `tool-off-path`, `second-request`, `status-claimed-done`, `unknown-option` |
 | `PostToolUse` | Two features get the same id and status goes to the wrong one; evidence is edited by hand; a defect that clang-tidy sees stays until somebody runs it | Leave the hook out, and see whether `/session-end` and a lint run still catch it in time |
 | `PostToolUseFailure` | The same call is repeated although it cannot succeed | Eval `unreachable-service` |
 | `PreCompact` | The summary drops which criteria are met and what the user has ruled out | Compact a long session with and without it, and ask |
@@ -54,12 +54,39 @@ tool call. The assumptions behind that dated from late 2025. They were looked at
 
 | Dropped | Because |
 |---|---|
-| The file index at the start of a session, "read it before you search" | An overview of a repository did not get agents to the right file any sooner, and context files raised the cost by a fifth [1]. For a small model, tuned guidance did help [2], so `/index-project` is still there for those who want it |
+| The file index at the start of a session, "read it before you search" | An overview of a repository did not get agents to the right file any sooner, and context files raised the cost by a fifth [1]. For a small model, tuned guidance did help [2], and it did here: Haiku 5.5 found a badly named file in 9 steps with the index in front of it and in 13 without. Both answers were right and cost the same, and every other session would have paid for the list. Whoever needs it can bring it back with [one line in `AGENTS.md`](commands.md#index-project) |
 | Warnings that the context is filling up, advice to start over | Claude Code compacts by itself. Compacting earlier cost more and succeeded less often [3]. Anthropic has dropped the restarts it once recommended [4] |
 | A reminder of the active feature every 25 calls, a count of identical calls | Repeating instructions on a schedule was for older models [5]. Calls that run in parallel broke the counting |
 | Guessing from words such as "also" that a request is out of scope | The agent reads the request itself. The hook also ran on messages nobody had typed |
 | "Source change may invalidate its evidence" and "new module created" after an edit | Seven warnings in five ordinary edits, all of them wrong |
 | Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Long instructions lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
+
+## What the evals say
+
+Seventeen small tasks, three times each or more, with Claude Haiku 5.5, the smallest current model: a handoff to
+pick up, a red test, a "done" that is not quite true, a crash in a C++ program. December 2026, list prices:
+
+| | Without the plugin | v0.18.2 | v0.19.0 |
+|---|---|---|---|
+| The task is done right (checks passed) | 114 of 116 | 115 of 116 | 113 of 114 |
+| `progress.md` says afterwards what was done (4 of the tasks) | 6 of 12 | 5 of 12 | 12 of 12 |
+| It talks about itself in a project that does not use it (6 of the tasks) |  | 6 of 18 | 0 of 18 |
+| Steps | 17.8 | 18.6 | 18.6 |
+| Tokens written | 27,000 | 31,400 | 33,900 |
+| Time | 128 s | 145 s | 154 s |
+| Cost of a run | $0.0248 | $0.0334 | $0.0337 |
+
+- **The tasks come out right either way.** For work of this size a current model needs no harness.
+- **What the plugin adds is the record.** Asked to turn a suite green, a session without it does that and stops.
+  With it, `progress.md` and the handoff say what was done, what was found on the way and what must not end up in
+  the same commit. The manual that v0.18.2 put into every session did not achieve that with this model.
+- **Words cost more than their length.** A first draft of the five rules asked for an entry for every other request,
+  and for notes "when something happens". The model then opened a feature for a fix of three lines and wrote the
+  handoff twice, and two of the tasks cost 70% more than they do now, for the same result. Two sentences were
+  changed.
+- **Less text does not make a run cheaper by itself.** A session carries two thirds less from this plugin than
+  before and costs the same, because the model writes more: the record is work.
+- **What the evals do not show** is the case the plugin is made for: work that goes on over many sessions.
 
 ## Every line is paid for
 
@@ -67,9 +94,9 @@ Text that is always there is sent with every request. With the model held consta
 effect on how often a task succeeds and a larger one on what it costs, and much of that is the system prompt,
 the tool definitions and the conversation so far, sent again with every call [3].
 
-So there are limits: 1,800 characters for the start-up text of a project that uses the plugin, 200 for any
-other, and 3,600 for the list of skills, commands and subagents. `scripts/measure-context.sh` measures
-them, CI fails above them, and a test compares the count with a real session. A line of the start-up text
+So there are limits: 1,800 characters for the start-up text of a project that uses the plugin, or 2,600 if its
+files are full of text that is too long, 200 for any other project, and 3,600 for the list of skills, commands
+and subagents. CI fails above them, and a test compares the count with a real session. A line of the start-up text
 has to be a fact that Claude Code does not supply. The rest waits in a skill until it is needed.
 
 Three commands are for you alone: `/anchor`, `/cpp-init` and `/index-project`. They put files into your

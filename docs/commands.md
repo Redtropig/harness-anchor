@@ -1,7 +1,7 @@
 # Command manual
 
-<!-- doc-align: 058ff6a3e2949da0ead26fe9cc50b664a927e685 · 2026-12-23 · harness-anchor v0.19.0 -->
-> **Aligned with commit** [`058ff6a`](https://github.com/Redtropig/harness-anchor/commit/058ff6a3e2949da0ead26fe9cc50b664a927e685) (harness-anchor v0.19.0, 2026-12-23).
+<!-- doc-align: c057cd1ed6529471db286faf9668c5c1d1a42f87 · 2026-12-23 · harness-anchor v0.19.0 -->
+> **Aligned with commit** [`c057cd1`](https://github.com/Redtropig/harness-anchor/commit/c057cd1ed6529471db286faf9668c5c1d1a42f87) (harness-anchor v0.19.0, 2026-12-23).
 > Each command was read against its file under `commands/` and the script behind it. Which
 > commands the agent can run, and that the others work when typed, is tested in real sessions
 > (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.
@@ -34,8 +34,8 @@ Three things hold for all of them:
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
 It does not matter in which folder of the project you are. The project is the nearest folder above with a
-`feature_list.json`, in the same git repository. `/cpp-init` and `/sanitize` look for the nearest build file
-in the same way, so the C/C++ part of a larger project can be a folder of its own.
+`feature_list.json`, in the same git repository. `/cpp-init` and `/sanitize` find the C/C++ project in the
+same way, by its build file, so it can be a folder of its own in a larger project.
 
 ---
 

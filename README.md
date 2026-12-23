@@ -51,9 +51,10 @@ An empty `command -v` only shows that a tool is not on `PATH`: VS-bundled LLVM
 needs `vcvars`, and Homebrew's is keg-only.
 
 **State that lived in the chat, and a compaction ate it.** Feature status,
-progress and handoff live in files. The plugin tells the summary what to keep,
-gives the agent the state again after a compaction, and lets you know when the
-handoff has fallen behind your commits.
+progress and handoff live in files, and the agent brings them up to date when a
+piece of work is done. The plugin tells the summary what to keep, gives the agent
+the state again after a compaction, and lets you know when the handoff has fallen
+behind your commits.
 
 **The change that quietly grew.** One active feature at a time. The agent is told
 which one it is, and to say so when a request falls outside it.
@@ -65,19 +66,15 @@ which one it is, and to say so when a request falls outside it.
   <img src=".github/assets/lifecycle-light.svg" width="100%" alt="Four moments in one session. SessionStart, PostToolUse and PostToolUseFailure give the agent context. PreCompact tells the compaction summary what to keep. Stop shows a message to you. Skills and commands write the state files, which are tracked in git, and the next SessionStart reads them back.">
 </picture>
 
-A session then opens with this in the agent's context. It is real output from an
-anchored project, with only the path shortened:
+A session then opens with this in the agent's context, followed by the
+[five rules](hooks/rules.md). It is real output from an anchored project:
 
 ```text
 <harness-anchor-state>
-Plugin:           harness-anchor v0.18.2
-Project root:     /Users/you/invoice-service
-Active feature:   feat-3: PDF export pipeline
-Project type:     generic
-Platform:         darwin
-TOC freshness:    fresh (efda5d85892b)
-Golden rules:     3 rule(s) — /harness-anchor:gc scans changed code against them
-Next action:      Wire the renderer into the CLI, then run scripts/lint.sh. (session-handoff.md, 1 commit behind)
+Plugin:          harness-anchor v0.19.0
+Active feature:  feat-3: PDF export pipeline
+Next action:     Wire the renderer into the CLI, then run `scripts/lint.sh`. (session-handoff.md, 1 commit behind)
+Golden rules:    3, in golden-rules.md
 </harness-anchor-state>
 ```
 
@@ -87,7 +84,7 @@ Next action:      Wire the renderer into the CLI, then run scripts/lint.sh. (ses
 |---|---|
 | Claude Code, git and bash | Everything. On Windows, bash comes from [Git for Windows](https://git-scm.com/downloads/win) |
 | Python 3 or Node.js, either one | Reading `feature_list.json`. With neither, the hooks still run and skip the checks that depend on it |
-| Node.js | `/index-project`, and the archival and ledger checks in `/session-end` |
+| Node.js | `/index-project`, and the archiving, sorting and checks in `/session-end`. Without it, the agent writes the entries by hand |
 
 From your shell:
 
@@ -204,6 +201,9 @@ session.
 - **It never blocks.** No hook returns `deny` or `block`. The agent can read a
   warning and overrule it.
 - **It never refactors on its own.** `/gc` reports drift and stops there.
+- **It does not promise better code.** In [our evals](docs/design.md#what-the-evals-say),
+  small tasks came out right with and without it. The difference is what the next
+  session finds in the files.
 - **It makes no network calls and installs nothing.** The hooks and scripts are
   bash, plus a few Node scripts that use only built-in modules.
 - **It adds little to a session.** A project that uses it carries about 4,700
@@ -218,10 +218,10 @@ adds `.clang-format`, `.clang-tidy` and `scripts/lint.sh`. CMake and Meson
 projects also get a matching `init.sh`, and CMake projects get
 `scripts/sanitizer-build.sh`.
 
-When clang-tidy is on `PATH` and `compile_commands.json` exists, PostToolUse
-checks each C/C++ file the agent edits. `/sanitize` builds with ASan and UBSan
-and runs the tests. `cpp-build-doctor` reads the compiler output when a build
-breaks.
+In a project that is set up, with clang-tidy on `PATH` and a
+`compile_commands.json`, PostToolUse checks each C/C++ file the agent edits.
+`/sanitize` builds with ASan and UBSan and runs the tests. `cpp-build-doctor`
+reads the compiler output when a build breaks.
 
 Sanitizer coverage depends on the platform. TSan and LSan do not exist on
 Windows; [the Windows notes](skills/cpp-sanitizers/platform/windows.md) list
