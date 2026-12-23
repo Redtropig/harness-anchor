@@ -12,12 +12,13 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { scopeOf } from './lib/evidence.mjs';
 import { inPaths } from './lib/fingerprint.mjs';
 
 const [root, file] = process.argv.slice(2);
 const ANYWHERE = [
     /(^|\/)(tests?|specs?|__tests__|e2e|docs?)\//i,       // a folder of tests or documents
-    /(^|[._-])(tests?|spec|conftest)[._-][^/]*$/i,         // test_cart.py, cart_test.go, cart.spec.ts
+    /(^|[/._-])(tests?|spec|conftest)[._-][^/]*$/i,        // src/test_cart.py, cart_test.go, cart.spec.ts
     /Tests?\.\w+$/,                                        // CartTest.java
     /\.(md|markdown|rst|adoc)$/i,
     /(^|\/)\./,                                            // .gitignore, .github/workflows/ci.yml
@@ -29,7 +30,7 @@ try {
     active = JSON.parse(readFileSync(join(root, 'feature_list.json'), 'utf8').replace(/^\uFEFF/, ''))
         .features.filter((feature) => feature?.status === 'in-progress');
 } catch { /* nothing can be said */ }
-const paths = active.map(({ scope_paths: own }) => (Array.isArray(own) ? own.filter((path) => typeof path === 'string' && path.trim()) : []));
+const paths = active.map(scopeOf);
 
 if (active.length && paths.every((own) => own.length) && !ANYWHERE.some((kind) => kind.test(file)) && !inPaths(file, paths.flat())) {
     const all = paths.flat();

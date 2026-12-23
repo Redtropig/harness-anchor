@@ -82,6 +82,8 @@ version=$(sed -nE 's/.*"version": "([0-9.]+)".*/\1/p' "$PLUGIN_ROOT/.claude-plug
 has   "the version, to be able to ask for it"  "harness-anchor v$version"
 all_rules "at the start"
 has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1,2 -- "
+mkdir "$T/R&D"; cp -R "$PLUGIN_ROOT/hooks" "$PLUGIN_ROOT/scripts" "$PLUGIN_ROOT/.claude-plugin" "$T/R&D/"
+real=$PLUGIN_ROOT; PLUGIN_ROOT="$T/R&D"; start startup; PLUGIN_ROOT=$real; has "also from a folder with an ampersand in its name" '/R&D/scripts/evidence.mjs" run'
 # The same PATH without the folders that have Node, and with links to what else is in them.
 mkdir "$T/tools"; nodeless="$T/tools"; IFS=: read -ra folders <<< "$PATH"
 for d in "${folders[@]}"; do [ -e "$d/node" ] || [ -e "$d/node.exe" ] || nodeless="$nodeless:$d"; done

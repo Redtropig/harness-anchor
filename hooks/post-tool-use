@@ -106,7 +106,8 @@ ledger_edit() {
 \`node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --feature <id> --criterion <n> -- <command>\` runs a check and enters it. \`pass --feature <id>\` marks the feature when each criterion has one." ;;
     esac
     printf '%s' "$found"
-    [ "$result" -le 3 ] || [ -n "$found" ]   # else it did not run
+    # 0 and 3 are its own answers. With anything else and not a word, it has not run.
+    case "$result" in 0|3) ;; *) [ -n "$found" ] ;; esac
 }
 
 # $1 = project root, $2 = a file, relative to it. Whether that is outside the declared paths.

@@ -64,10 +64,12 @@ ha_hook() {
     # SIGTERM until that child is done. The input and output of the guard are closed, or a
     # caller that reads this hook through a pipe would wait for the guard.
     set -m
-    "$1" > "$HA_TEMP/out" 2>/dev/null < /dev/null &
-    work=$!
-    { sleep 5; kill -9 -- "-$work"; } > /dev/null 2>&1 < /dev/null &
-    guard=$!
+    {   # What bash 3.2 itself says now and then ("child setpgid: Operation not permitted") goes away here.
+        "$1" > "$HA_TEMP/out" < /dev/null &
+        work=$!
+        { sleep 5; kill -9 -- "-$work"; } > /dev/null < /dev/null &
+        guard=$!
+    } 2>/dev/null
     if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null

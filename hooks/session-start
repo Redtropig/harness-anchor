@@ -89,6 +89,7 @@ $(state "$root" "$source")
         # A session that was running when the project was set up has never had the rules. Its
         # transcript shows that. A forked one has no transcript yet and is taken to have them.
         rules=$(cat "$PLUGIN_ROOT/hooks/rules.md")
+        shopt -u patsub_replacement 2>/dev/null   # since bash 5.2, "&" in the new text would mean the old one
         if command -v node >/dev/null 2>&1; then rules="${rules//'${CLAUDE_PLUGIN_ROOT}'/$PLUGIN_ROOT}"
         else rules=$(grep -vF '${CLAUDE_PLUGIN_ROOT}' <<< "$rules"); fi   # what they say takes Node
         case "$source" in
