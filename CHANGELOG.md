@@ -21,6 +21,8 @@ Repository and documentation only. No hook, skill, command or script changed.
   `repository`. The marketplace description no longer calls itself a local
   development marketplace. Its id stays `harness-anchor-local`, because renaming
   a marketplace has no migration path for people who already added it.
+- **`LICENSE` names Redtropig as the copyright holder.** It carried an earlier git
+  display name, "Llama", which reads as Meta's model. The terms are unchanged.
 
 ### Fixed
 
