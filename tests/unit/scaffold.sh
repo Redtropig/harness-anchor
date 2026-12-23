@@ -46,7 +46,7 @@ expect_true "init.sh executable"  "[ -x '$ROOT/fresh-proj/init.sh' ]"
 expect_eq "state files follow the umask" "$(ls -l "$ROOT/umask-ref" | cut -c1-10)" "$(ls -l "$ROOT/fresh-proj/AGENTS.md" | cut -c1-10)"
 # There was no .gitignore, so one is created, and git sees none of the runtime files.
 expect_contains "gitignore: created" ".gitignore" "$(line_of "$out" written)"
-mkdir "$ROOT/fresh-proj/.harness-anchor"; echo 1 > "$ROOT/fresh-proj/.harness-anchor/pulse-s1.tsv"
+mkdir "$ROOT/fresh-proj/.harness-anchor"; echo 1 > "$ROOT/fresh-proj/.harness-anchor/fail-s1.tsv"
 expect_eq "gitignore: runtime files invisible" "" "$(git -C "$ROOT/fresh-proj" status --porcelain | grep -F .harness-anchor)"
 expect_true "no name placeholder" "! grep -rq 'PROJECT_NAME_PLACEHOLDER' '$ROOT/fresh-proj/feature_list.json' '$ROOT/fresh-proj/golden-rules.md'"
 expect_contains "name substituted" '"project": "fresh-proj"' "$(cat "$ROOT/fresh-proj/feature_list.json")"
@@ -147,19 +147,19 @@ out=$(bash "$SC" --target "$P" --overwrite .gitignore)
 expect_eq "gitignore: written on approval"  "written: .gitignore" "$(line_of "$out" written)"
 expect_true "gitignore: as --render showed" "cmp -s '$ROOT/ign-render' '$P/.gitignore'"
 # Ask git, not the file: a rule glued to its neighbour is present but does nothing.
-expect_true "gitignore: rule works"         "git -C '$P' check-ignore -q .harness-anchor/pulse.tsv"
+expect_true "gitignore: rule works"         "git -C '$P' check-ignore -q .harness-anchor/fail.tsv"
 expect_true "gitignore: old rules survive"  "git -C '$P' check-ignore -q node_modules/x && git -C '$P' check-ignore -q a.log"
 
 # Logs tracked before the rule existed do not make /anchor ask again: git reports a
 # tracked file as not ignored, whatever the rules say.
-mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/last-compact.meta"; git -C "$P" add -f .harness-anchor
+mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/stop-s1"; git -C "$P" add -f .harness-anchor
 expect_true "gitignore: tracked logs, not asked again" "! grep -q '^conflicts.*gitignore' <<< \"\$(bash '$SC' --target '$P')\""
 
 # An allow-list can ignore some of the plugin's files and re-include others, so one
 # made-up name says nothing about the rest.
 P="$ROOT/ign-allow"; mkrepo "$P"; printf '*\n!*/\n!.gitignore\n!*.md\n!*.json\n' > "$P/.gitignore"
 bash "$SC" --target "$P" --overwrite .gitignore >/dev/null
-mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/drift-1.md"; echo 1 > "$P/.harness-anchor/pulse-s1.tsv"
+mkdir "$P/.harness-anchor"; echo 1 > "$P/.harness-anchor/drift-1.md"; echo 1 > "$P/.harness-anchor/fail-s1.tsv"
 expect_eq "gitignore: covers all runtime files" "" "$(git -C "$P" add -A -n | grep -F .harness-anchor)"
 
 # Git does not read a symlinked .gitignore. A rule there would do nothing, and

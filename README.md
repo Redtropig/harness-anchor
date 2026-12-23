@@ -165,7 +165,6 @@ Claude loads these when the task matches, so you don't have to invoke them.
 | Evidence | `anti-hallucination-gates`, `self-correction-loop`, `test-coverage-design` |
 | Governance | `capturing-golden-rules`, `context-budget-discipline`, `docs-lookup` |
 | C/C++ | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` |
-| Meta | `using-harness-anchor`, injected when a session starts |
 
 `docs-lookup` tries a documentation MCP server first if you have one, such as
 Context7 or Microsoft Learn, and falls back to web search.
@@ -188,10 +187,10 @@ report, and leave the changes to the agent that called them.
 
 | Event | What it does | Reaches |
 |---|---|---|
-| `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
+| `SessionStart` | Says which feature is active, what the next action is and how old that note is, with five short rules about the state files. A project that does not use the plugin gets one line | Agent |
 | `PostToolUse` | After an edit: says so if two features in the ledger share an id, or if the file is evidence for a feature that has passed. Runs clang-tidy on C/C++ files when `compile_commands.json` exists | Agent |
 | `PostToolUseFailure` | Says so, once, when the same call has failed three times and the files have not changed in between | Agent |
-| `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file. Records the branch, uncommitted files and handoff age for the notice after compaction | The summary |
+| `PreCompact` | Tells the compaction summary what else to keep: the active feature, how far each criterion is met, and decisions not yet in a file | The summary |
 | `Stop` | Mentions, at most once per session, that the handoff is three or more commits behind | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The

@@ -31,7 +31,7 @@ fail() { echo "  FAIL $*"; FAIL=$((FAIL+1)); }
 # tests/README.md and CI both call out in their own comments.
 HOOKS=""
 for _h in hooks/*; do
-    case "$_h" in *.json|*.cmd) continue ;; esac
+    case "$_h" in *.*) continue ;; esac
     [ -f "$_h" ] || continue
     HOOKS="$HOOKS $_h"
 done
@@ -80,12 +80,8 @@ else
 fi
 
 echo "[3/5] eol=lf attributes + clean index..."
-# Beyond the hooks: the shared lib, and the meta-skill — awk-consumed by
-# hooks/session-start for the conditional-region filter and the injection length
-# count, so its marker anchors and byte counts must not shift with a CRLF
-# checkout (.gitattributes says exactly this). Nothing else in the repo verifies
-# that pin; it was added in v0.14.0 and this check never learned about it.
-for h in $HOOKS scripts/lib/portable.sh skills/using-harness-anchor/SKILL.md; do
+# Beyond the hooks: the shared lib, and the rules that hooks/session-start prints.
+for h in $HOOKS scripts/lib/portable.sh hooks/rules.md; do
     attr=$(git check-attr eol -- "$h" 2>/dev/null | sed 's/.*: eol: //')
     if [ "$attr" = "lf" ]; then ok "eol=lf: $h"; else fail "missing eol=lf attribute: $h (got '$attr')"; fi
 done

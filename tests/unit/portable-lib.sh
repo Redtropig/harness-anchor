@@ -38,6 +38,17 @@ expect_eq "hook: nor does the guard of its limit"  "$left" ""
 start=$(date +%s); { /bin/sleep 4 & } | hook 'echo in time' > "$F/out"; expect_eq "hook: input that stays open is waited for a second" "$(cat "$F/out") $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "in time quickly"
 rm -rf "$F"
 
+# ---- a command with a limit ----
+expect_eq "within: what the command prints" "$(ha_within 5 sh -c 'echo "$1 and $2"' x "a b" c)" "a b and c"
+start=$(date +%s); out=$(ha_within 1 sh -c 'echo early; sleep 4; echo late')
+expect_eq "within: a slow one is stopped"   "$out $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "early quickly"
+# macOS has neither timeout nor gtimeout, unless somebody installed them.
+NO=$(mktemp -d); for t in sh date sleep perl; do ln -s "$(command -v $t)" "$NO/$t"; done
+start=$(date +%s); out=$(PATH="$NO"; ha_within 1 sh -c 'echo early; sleep 4; echo late' 2>/dev/null)
+expect_eq "within: also without timeout"    "$out $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "early quickly"
+expect_eq "within: and passes on the result" "$(PATH="$NO"; ha_within 5 sh -c 'exit 3'; echo $?)" "3"
+rm -rf "$NO"
+
 # ---- fixed-point walk-up ----
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
 mkdir -p "$ROOT/proj/src/deep"
@@ -171,7 +182,7 @@ chmod 000 "$G/src/b 新.c"; prev=$(state); printf 'ten\n' > "$G/src/a.c"; differ
 rm "$G/src/b 新.c"; prev=$(state); rm "$G/src/a.c"; differs "a deletion"
 g checkout -q -- src/a.c; g add -A; prev=$(state)
 printf 'x\n' > "$G/debug.log"; mkdir -p "$G/.harness-anchor" "$G/sub/.harness-anchor"
-printf 'x\n' > "$G/.harness-anchor/pulse-1.tsv"; printf 'x\n' > "$G/sub/.harness-anchor/pulse-1.tsv"
+printf 'x\n' > "$G/.harness-anchor/fail-1.tsv"; printf 'x\n' > "$G/sub/.harness-anchor/fail-1.tsv"
 same "ignored files and our own logs"
 printf 'x\n' > "$G/src/c.c"; prev=$(state)
 if [ "$(ha_code_state "$G/src")" = "$prev" ]; then ok "asked from a subdirectory"; else bad "asked from a subdirectory"; fi

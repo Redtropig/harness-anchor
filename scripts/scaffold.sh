@@ -76,7 +76,7 @@ fi
 # git would report those as not ignored whatever the rules say.
 runtime_ignored() {
     local name=""
-    for name in pulse-x.tsv verify-x.log drift-x.md jest-x.json last-compact.meta; do
+    for name in fail-x.tsv stop-x verify-x.log drift-x.md jest-x.json; do
         git -C "$TARGET" check-ignore --no-index -q ".harness-anchor/$name" 2>/dev/null || return 1
     done
 }

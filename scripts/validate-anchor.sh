@@ -9,7 +9,7 @@
 #   [3-4/12] Every SKILL.md has name + description frontmatter (description ≤500 chars; see learn-harness gotchas #12); every skills/cpp-* scopes itself to C/C++ within the first 80 chars (invariant #5, skill half); every skill naming Context7/WebSearch also references docs-lookup rather than inlining the waterfall (invariant #9). Neither was enforced before v0.18.0; both non-vacuity guarded
 #   [5/12]   Every agent has name + description frontmatter (≤500 chars) + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
 #   [6/12]   Every command has a description (≤500 chars) + a well-shaped allowed-tools list
-#   [7/12]   SessionStart hook is executable and produces valid JSON when run; meta-skill conditional regions (cpp-only + os-<name>) well-formed, jointly flat, taxonomy-whitelisted
+#   [7/12]   SessionStart hook is executable and produces valid JSON when run
 #   [8/12]   Commands directory consistency (each commands/*.md is a usable /command)
 #   [9/12]   Every template referenced from commands/anchor.md + cpp-init.md AND from scaffold.sh's template map exists
 #   [10/12]  Command↔script wiring: the four mechanism scripts exist + executable + bash -n; every ${CLAUDE_PLUGIN_ROOT}/scripts/* referenced by a command/agent md resolves
@@ -58,7 +58,7 @@ for f in \
     hooks/run-hook.cmd \
     hooks/pre-compact \
     hooks/session-start \
-    skills/using-harness-anchor/SKILL.md \
+    hooks/rules.md \
     README.md \
     CLAUDE.md \
     LICENSE \
@@ -156,8 +156,8 @@ while IFS= read -r skill; do
 
     # Invariant #5, skill half (v0.18.0): a C/C++ skill must scope itself to C/C++
     # inside the first 80 chars — the window invariant #6 says carries the trigger
-    # load. cpp-detect.sh gates the injected meta-skill regions and the two C/C++
-    # commands, but NOT skill loading: skills are chosen by description matching,
+    # load. cpp-detect.sh gates the two C/C++ commands, but NOT skill
+    # loading: skills are chosen by description matching,
     # so this string is the whole gate. Nothing checked it before, and the
     # invariant's old wording asked for something else entirely (a build-system
     # reference), which three of the four skills correctly do not have.
@@ -277,65 +277,6 @@ if [ -x hooks/session-start ]; then
     fi
 else
     fail "hooks/session-start not executable"
-fi
-# Injection-source sanity: conditional regions (cpp-only + os-<name>) in the
-# meta-skill must be JOINTLY FLAT — properly ordered, non-nested, non-interleaved,
-# closed, end-name matching. The session-start filter is a single on/off boolean
-# shared by BOTH families: a nested pair lets the inner 'end' clear the skip early and
-# leak the rest of the outer region into generic injections, and a stray 'end'
-# before 'start' swallows the file tail — in both cases raw start/end COUNTS
-# still match, so this scan subsumes a plain count balance (miscounts surface
-# as "unclosed region" / "end without start").
-ms="skills/using-harness-anchor/SKILL.md"
-if [ -f "$ms" ]; then
-    seq_err=$(awk '
-        function open_r(name) { if (inr) { printf "nested start (%s inside %s) at line %d", name, cur, NR; bad=1; exit } inr=1; cur=name; n++ }
-        function close_r(name) { if (!inr) { printf "end without start (%s) at line %d", name, NR; bad=1; exit } if (name != cur) { printf "mismatched end (%s closes %s) at line %d", name, cur, NR; bad=1; exit } inr=0 }
-        /^<!-- cpp-only-start -->$/ { open_r("cpp-only"); next }
-        /^<!-- cpp-only-end -->$/   { close_r("cpp-only"); next }
-        /^<!-- os-[a-z0-9]+-start -->$/ { t=$0; sub(/^<!-- /,"",t); sub(/-start -->$/,"",t); open_r(t); next }
-        /^<!-- os-[a-z0-9]+-end -->$/   { t=$0; sub(/^<!-- /,"",t); sub(/-end -->$/,"",t); close_r(t); next }
-        END { if (!bad) { if (inr) printf "unclosed region (%s) at EOF", cur; else printf "OK %d", n } }
-    ' "$ms")
-    case "$seq_err" in
-        OK*) ok "meta-skill conditional regions properly sequenced (${seq_err#OK } region(s), jointly flat)" ;;
-        *)   fail "meta-skill conditional-region sequencing: ${seq_err}" ;;
-    esac
-    # Well-formedness: any line containing 'cpp-only' must be EXACTLY one of the two
-    # markers, alone on its line. A malformed variant (e.g. a bare '<!-- cpp-only -->'
-    # copied from prose) matches neither awk pattern — it leaks into the injection as
-    # text — and the balance count above stays blind to it.
-    malformed=$(grep -n 'cpp-only' "$ms" | grep -vE '^[0-9]+:<!-- cpp-only-(start|end) -->$' || true)
-    if [ -z "$malformed" ]; then
-        ok "meta-skill cpp-only lines are well-formed (exact markers, own line)"
-    else
-        fail "meta-skill malformed cpp-only line(s) — would slip past the awk filter: $(printf '%s' "$malformed" | head -1)"
-    fi
-    malformed_os=$(grep -n '<!-- os-' "$ms" | grep -vE '^[0-9]+:<!-- os-[a-z0-9]+-(start|end) -->$' || true)
-    if [ -z "$malformed_os" ]; then
-        ok "meta-skill os-region lines are well-formed (exact markers, own line)"
-    else
-        fail "meta-skill malformed os-region line(s) — would slip past the awk filter: $(printf '%s' "$malformed_os" | head -1)"
-    fi
-    # os-<name> whitelist: unknown names are dropped by the filter on EVERY
-    # platform (fail-slim) — content behind a typo'd name silently never ships.
-    bad_os=""
-    for n in $(grep -oE '<!-- os-[a-z0-9]+-(start|end) -->' "$ms" 2>/dev/null | sed -E 's/^<!-- os-([a-z0-9]+)-(start|end) -->$/\1/' | sort -u); do
-        case " $HA_OS_TAXONOMY " in *" $n "*) : ;; *) bad_os="$bad_os $n" ;; esac
-    done
-    if [ -z "$bad_os" ]; then
-        ok "meta-skill os-region names within taxonomy ($HA_OS_TAXONOMY)"
-    else
-        fail "meta-skill os-region name(s) outside taxonomy:$bad_os (allowed: $HA_OS_TAXONOMY)"
-    fi
-    # os markers are only FILTERED in the injected meta-skill; in any other
-    # SKILL.md they ride into context as inert marker text when the skill fires.
-    inert=$(grep -ln '<!-- os-' skills/*/SKILL.md 2>/dev/null | grep -v 'using-harness-anchor' || true)
-    if [ -z "$inert" ]; then
-        ok "no inert os markers outside the injected meta-skill"
-    else
-        fail "os markers in non-injected SKILL.md (inert — use platform/<os>.md instead): $(printf '%s' "$inert" | head -1)"
-    fi
 fi
 echo ""
 

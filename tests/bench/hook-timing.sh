@@ -129,7 +129,7 @@ report "pre-compact" $((e - s))
 # ---- Completeness guard: the enumeration above must cover every hook on disk ----
 # Same discipline as tests/windows-compat.sh [0/5]: a benchmark that silently
 # skips a hook reports all-green while the 5s budget goes unmeasured for it.
-n_disk=$(find "$PLUGIN_ROOT/hooks" -maxdepth 1 -type f ! -name '*.json' ! -name '*.cmd' | grep -c .)
+n_disk=$(find "$PLUGIN_ROOT/hooks" -maxdepth 1 -type f ! -name '*.*' | grep -c .)
 n_bench=$((PASS + WARN + FAIL))
 if [ "$n_bench" -eq "$n_disk" ]; then
     echo "  OK    coverage: benchmarked $n_bench of $n_disk hook(s) on disk"

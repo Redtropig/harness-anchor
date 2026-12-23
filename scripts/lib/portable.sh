@@ -13,7 +13,7 @@
 # Functions: ha_platform_init, ha_hook, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
-#   ha_commits_behind, ha_next_action, ha_cut.
+#   ha_commits_behind, ha_next_action, ha_cut, ha_within.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -450,4 +450,14 @@ ha_cut() {
         fi
         printf '%s' "${whole:-$cut}"
     ) 2>/dev/null
+}
+
+ha_within() {
+    # $1 = seconds, then a command. After that time the command is stopped, together with
+    # what it has started. macOS has no timeout command, but it has perl.
+    local t=""
+    for t in timeout gtimeout; do
+        if command -v "$t" >/dev/null 2>&1; then "$t" "$@"; return; fi
+    done
+    perl -e '$t = shift; setpgrp; $SIG{ALRM} = sub { kill -9, $$ }; alarm $t; system { $ARGV[0] } @ARGV; exit($? >> 8)' "$@" 2>/dev/null
 }

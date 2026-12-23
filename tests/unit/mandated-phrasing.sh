@@ -31,8 +31,7 @@ for f in commands/cpp-init.md \
          skills/cpp-static-analysis/SKILL.md \
          skills/cpp-formatting/SKILL.md \
          templates/AGENTS.md.tpl \
-         skills/anti-hallucination-gates/SKILL.md \
-         skills/using-harness-anchor/SKILL.md
+         skills/anti-hallucination-gates/SKILL.md
 do
     if [ ! -f "$f" ]; then bad "site missing: $f"; continue; fi
     if grep -qF 'not found (as of ' "$f"; then ok "dated mandated form: $f"

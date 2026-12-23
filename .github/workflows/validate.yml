@@ -195,7 +195,7 @@ jobs:
         run: |
           set -uo pipefail
           files=()
-          while IFS= read -r f; do files+=("$f"); done < <(find hooks -type f ! -name '*.json' ! -name '*.cmd'; find scripts tests -type f -name '*.sh'; find templates -type f -name '*.sh.tpl')
+          while IFS= read -r f; do files+=("$f"); done < <(find hooks -type f ! -name '*.*'; find scripts tests -type f -name '*.sh'; find templates -type f -name '*.sh.tpl')
           printf 'Linting %d files:\n' "${#files[@]}"; printf '  %s\n' "${files[@]}"
           echo "== full findings, all levels (informational) =="
           shellcheck --severity=style --exclude=SC1091 "${files[@]}" || true

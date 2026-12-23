@@ -6,7 +6,7 @@ Test layers, in order of cost:
 |---|---|---|---|
 | `scripts/validate-anchor.sh` | Plugin self-consistency: file structure, JSON validity, skill/agent/command frontmatter (incl. `allowed-tools` shape), hook output shape | <1s | No |
 | `tests/unit/` | **Script unit tests**: `index-builder` summary extraction (every comment marker + truncation + `## Decisions` preservation + binary/lockfile skip) and **`## Directory map`**, `toc-freshness` status branches, `feature_list.schema.json` enforcement + **fixture id-uniqueness**, **`feature-list-sort` actionable-first reorder** (idempotent + lossless), **`feature-list-validate` id-uniqueness** (default + `--check` + read-only), **`progress-prepend` newest-first insert**, **C/C++ tool discovery**, **doc-drift symbol scan**, **mandated negative-capability phrasing**, **full command names in shipped text**, **`doc-align` marker integrity** (sha resolves, is an ancestor of HEAD, agrees with the abbreviated form), **eval cases** (complete, one per skill, their projects build) | About a minute | No |
-| `tests/hook-contracts/` | Hook **contract**: given synthetic stdin, hook produces expected JSON | <5s each, except the two watchdog tests that deliberately wait one out (`session-start-timeout` and `stop-prompt-timeout`, ~6s each) | No |
+| `tests/hook-contracts/` | Hook **contract**: given synthetic stdin, hook produces expected JSON | <5s each, except `timeout.sh`, which waits out the 5s limit of a hook | No |
 | `tests/bench/` | Hook **timing**: wall-clock per hook vs. the 5s budget (invariant #7), plus a coverage guard that fails if a hook on disk is not benchmarked | <20s | No |
 | `tests/cpp-detection/` | **Build system detection**: `cpp-detect.sh` identifies CMake/Meson/Make/Bazel, plus a negative `non-cpp-fixture` → `is_cpp_project:false` (invariant #5) | <1s | No |
 | `tests/platform/` | **Real sessions** with a scripted model: what the model and the user actually receive from the hooks, commands and subagents ([details](platform/README.md)) | ~1s per session | The Claude Code program, but no login and no paid call |
@@ -41,15 +41,15 @@ hook as a prefix, so the current set for any hook is
 
 | Hook | Covered behaviour |
 |---|---|
-| SessionStart | Valid JSON with the state block, and valid JSON even in a non-anchored dir; the compact-caution line; meta-skill slimming (frontmatter stripped, cpp-only / os-region gating); the state-budget sentinel; honest degradation with no JSON engine; the R1 watchdog capping at ~5s with no truncated output |
+| SessionStart | Which facts and rules an anchored project gets, and what is left out when there is nothing to say; one line for any other project; the state without the rules after a resume; an upper limit whatever the state files contain; the same with Node and with no JSON engine |
 | PostToolUse | Duplicate ids in the ledger and an edit to a passed feature's evidence are pointed out, with Python and with Node; silence about new modules, ordinary edits, repeated edits and non-anchored projects; nothing written into the project; what becomes of clang-tidy's findings; Windows path normalization |
 | PostToolUseFailure | The third identical failure with the files in the same state is pointed out once; a change to them by any tool starts the count again; the same result with Python, Node and neither; interrupted calls, subagents, and projects outside git |
-| Stop | The reminder that the handoff is behind, once per session and with nothing but a `systemMessage`; silence while background work runs, for a handoff just rewritten, and without git; the R1 watchdog under a wedged JSON engine |
-| PreCompact | The instructions added to the summary, as plain text with the active feature named; the marker written with every field and overwritten on a second compaction; trigger recorded verbatim; the uncommitted count leaving out the plugin's own files |
+| Stop | The reminder that the handoff is behind, once per session and with nothing but a `systemMessage`; silence while background work runs, for a handoff just rewritten, and without git |
+| PreCompact | The instructions added to the summary, as plain text with the active feature named; no file written |
 
-Two of these deliberately take longer than the rest: `session-start-timeout.sh`
-and `stop-prompt-timeout.sh` each wedge a dependency and wait out the 5s
-watchdog, so they cost ~6s each. That is the measurement, not a slow test.
+`timeout.sh` runs every registered hook with a Python and a Node that hang. Each has
+to end after 5 seconds, silently, and leave nothing running. It takes about 6 seconds,
+because that is what it measures.
 
 ## Fixtures
 

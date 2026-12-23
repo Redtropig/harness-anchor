@@ -16,7 +16,7 @@ on:
       - 'commands/**'
       - 'hooks/**'
       - 'scripts/**'
-      - 'skills/using-harness-anchor/**'
+      - 'skills/**'
       - 'templates/**'
       - 'tests/platform/**'
       - '.github/workflows/platform.yml'

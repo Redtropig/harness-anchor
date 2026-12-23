@@ -136,7 +136,7 @@ echo '# TOC' > "$M/svc/PROJECT-TOC.md"
 ( cd "$M" && git add -A && git commit -qm init )
 printf '<!-- generated-at-commit: %s -->\n' "$(git -C "$M" rev-parse HEAD)" > "$M/svc/PROJECT-TOC.md"
 echo 1 > "$M/svc/.harness-anchor/verify-1.log"; ( cd "$M" && git add -A && git commit -qm logs )
-for d in svc other; do echo 1 > "$M/$d/.harness-anchor/pulse-s1.tsv"; done; echo b >> "$M/lib.c"
+for d in svc other; do echo 1 > "$M/$d/.harness-anchor/fail-s1.tsv"; done; echo b >> "$M/lib.c"
 out=$(bash "$PC" --target "$M/svc" --skip-init)
 source_col=$(printf '%s\n' "$out" | sed -n '/^source\/other:/,/^$/p' | grep -v '^source\|^$')
 structure=$(printf '%s\n' "$out" | sed -n '/^### TOC structural changes/,$p' | tail -n +2)

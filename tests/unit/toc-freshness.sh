@@ -94,7 +94,7 @@ h_run=$(cd "$ROOT/runtime" || exit 1; git rev-parse HEAD)
 printf '<!-- generated-at-commit: %s -->\n' "$h_run" > "$ROOT/runtime/PROJECT-TOC.md"
 mkdir "$ROOT/runtime/.harness-anchor" "$ROOT/runtime/svc/.harness-anchor"; echo 1 > "$ROOT/runtime/.harness-anchor/verify-1.log"
 ( cd "$ROOT/runtime" || exit 1; git add -A; git commit -qm logs )
-echo 1 > "$ROOT/runtime/.harness-anchor/pulse-s1.tsv"; echo 1 > "$ROOT/runtime/svc/.harness-anchor/pulse-s2.tsv"
+echo 1 > "$ROOT/runtime/.harness-anchor/fail-s1.tsv"; echo 1 > "$ROOT/runtime/svc/.harness-anchor/fail-s2.tsv"
 expect "fresh(runtime files at any depth)" "fresh" "$(bash "$TF" "$ROOT/runtime")"
 # The exclusion is that directory, not everything sharing its prefix.
 mkdir "$ROOT/runtime/.harness-anchor-notes"; echo n > "$ROOT/runtime/.harness-anchor-notes/n.md"
