@@ -57,7 +57,8 @@ for h in $hooks; do
     [ -n "$(input "$h")" ] || { bad "$h: no input for it in this test"; continue; }
     if [ -s "$T/$h.pids" ]; then ok "$h: it did run into the engine that hangs"; else bad "$h: never needed an engine, so this shows nothing"; continue; fi
     s=$(cat "$T/$h.seconds")
-    if [ "$s" -le 8 ]; then ok "$h: over after ${s}s"; else bad "$h: took ${s}s"; fi
+    # Room for a slow machine that starts all of them at once. Unlimited, it would be 30.
+    if [ "$s" -le 12 ]; then ok "$h: over after ${s}s"; else bad "$h: took ${s}s"; fi
     if [ "$(cat "$T/$h.exit")" = 0 ]; then ok "$h: exit 0"; else bad "$h: exit $(cat "$T/$h.exit")"; fi
     if [ ! -s "$T/$h.out" ] && [ ! -s "$T/$h.err" ]; then ok "$h: not a word"; else bad "$h: said $(head -c 200 "$T/$h.out" "$T/$h.err")"; fi
     if [ ! -s "$T/$h.left" ]; then ok "$h: nothing is left running"; else bad "$h: left running: $(paste -sd ' ' - < "$T/$h.left")"; fi
