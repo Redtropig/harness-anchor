@@ -55,7 +55,7 @@ out=$(run_hook "$T"); ctx=$(decode_ctx "$out")
 sline=$(printf '%s' "$ctx" | grep 'State budget:' || true)
 [ -n "$sline" ] && ok "sentinel line present" || bad "sentinel missing"
 printf '%s' "$sline" | grep -q 'progress.md' && ok "sentinel names progress.md" || bad "progress.md not on sentinel line: $sline"
-printf '%s' "$sline" | grep -q '/session-end' && ok "sentinel points at /session-end" || bad "no /session-end pointer on sentinel line: $sline"
+printf '%s' "$sline" | grep -q '/harness-anchor:session-end' && ok "sentinel points at session-end" || bad "no session-end pointer on sentinel line: $sline"
 len=${#ctx}
 if [ "$len" -le 12000 ]; then ok "context ${len} <= 12000"; else bad "context ${len} > 12000"; fi
 

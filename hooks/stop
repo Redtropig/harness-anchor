@@ -65,7 +65,7 @@ main() {
         # session start heuristic: file older than 30 minutes is "stale this session"
         pm=$(ha_mtime "$project_root/progress.md")
         if [ -n "$pm" ] && [ $((now_epoch - pm)) -gt 1800 ]; then
-            reminders+=("progress.md may not have been updated this session. If durable memory is still chat-only (golden-rule stubs, decisions, milestones), flush it to disk now — then /session-end writes handoff + log.")
+            reminders+=("progress.md may not have been updated this session. If durable memory is still chat-only (golden-rule stubs, decisions, milestones), flush it to disk now — then /harness-anchor:session-end writes handoff + log.")
         fi
     fi
 
@@ -73,7 +73,7 @@ main() {
     if [ -f "$project_root/session-handoff.md" ]; then
         hm=$(ha_mtime "$project_root/session-handoff.md")
         if [ -n "$hm" ] && [ $((now_epoch - hm)) -gt 86400 ]; then
-            reminders+=("session-handoff.md is >24h old. /session-end will refresh it.")
+            reminders+=("session-handoff.md is >24h old. /harness-anchor:session-end will refresh it.")
         fi
     fi
 
