@@ -90,6 +90,8 @@ hasnt "with everything shown, nothing is missing" "without evidence"
 
 echo "=== what is no evidence ==="
 ledger in-progress
+e run --feature checkout -- echo ready; is "a check that is for no criterion is run" "$rc" 0
+is    "and not entered" "$(get f.evidence)" null; has "it says how to" "--criterion"
 e run --criterion 1 -- 'echo "3 failed" && false | cat'
 is    "a failure in the middle of a pipe is a failure" "$rc" 1
 is    "a failed check is not entered" "$(get f.evidence)" null
@@ -126,6 +128,12 @@ has   "output is shown while the command runs" "first"; is "a check that is stop
 if [ "$rc" -ne 0 ]; then ok "nor is that a success"; else bad "a stopped check ends with 0"; fi
 rm "$P/src/hay.py"
 
+name() { e run -- "$1"; sed -n 's/.*output in \.harness-anchor\/\(.*\)-2[0-9]*T[0-9]*Z.*/\1/p' <<< "$out"; }
+is    "a log is named after what was run" "$(name 'echo hi there')" "echo-hi-there"
+is    "and not after its environment"      "$(name 'env A=1 B="x" echo hi')" "echo-hi"
+is    "or the shell around it"             "$(name "sh -c 'echo hi'")" "echo-hi"
+is    "whatever that is"                   "$(name ': ???')" "check"
+
 echo "=== where it is run ==="
 ledger in-progress
 IN="$P/web" e run --criterion 1 -- 'test -f index.js && pwd'
@@ -153,6 +161,8 @@ e run --log-only --feature checkout --criterion 2 -- false; failed=$(grep -o '\.
 e add "$log" "$failed"
 is    "add enters what such a log says" "$(get "c.map((c) => [c.command, c.criteria, c.log === '$log'])")" '[["echo 48 passed",[1,3],true]]'
 has   "but not a failure" "$failed"
+e run --log-only --feature checkout -- echo ready; e add "$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)"
+is    "nor what is for no criterion" "$rc $(get c.length)" "0 1"; has "which it says" "for no criterion"
 echo "47 passed" > "$P/.harness-anchor/typed.log"; e add --criterion 1 .harness-anchor/typed.log
 is    "nor a file that no check has written" "$rc" 2
 printf '[evidence] {"command": "true", ' > "$P/.harness-anchor/cut.log"; e add --criterion 1 .harness-anchor/cut.log

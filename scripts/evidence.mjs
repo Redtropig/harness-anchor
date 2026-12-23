@@ -12,8 +12,7 @@
  *        Runs the command here, in bash with pipefail, shows what it prints, and saves that
  *        in .harness-anchor/. If it passes, it is entered as evidence for these criteria (1
  *        is the first). Run again, a command replaces its earlier result and keeps its
- *        criteria. Without a feature and a criterion, or with --log-only, only the log is
- *        written.
+ *        criteria. Without a criterion, or with --log-only, only the log is written.
  *   note [--feature <id>] --criterion <n>... <what was looked at, and what was seen>
  *        For what no command can tell.
  *   add  [--feature <id>] [--criterion <n>]... <log>...
@@ -105,7 +104,10 @@ function change(edit) {
     } finally { rmdirSync(lock); }
 }
 
-/** Puts `check` into the evidence of `feature`, in place of an earlier result of the same. */
+/**
+ * Puts `check` into the evidence of `feature`, in place of an earlier result of the same, and
+ * says so. A check that is for no criterion shows nothing about the feature.
+ */
 function enter(feature, check) {
     const old = feature.evidence ?? {};
     const { timestamp, commit, artifacts, checks, ...rest } = typeof old === 'object' && !Array.isArray(old) ? old
@@ -115,21 +117,16 @@ function enter(feature, check) {
         : other?.command === check.command && other.dir === check.dir);
     const all = Array.isArray(checks) ? checks : [];
     // What a command has shown before, it shows now as well.
-    const shows = new Set([...numbersOf(all.find(same) ?? {}), ...check.criteria]);
-    const entry = { ...check, criteria: [...shows].sort((a, b) => a - b) };
+    const shows = [...new Set([...numbersOf(all.find(same) ?? {}), ...check.criteria])].sort((a, b) => a - b);
+    if (!shows.length) { say(`not entered, because it is for no criterion: \`${cut(check.command, 80)}\`. --criterion <n> says which it shows`); return null; }
     feature.evidence = {
         timestamp: seconds(check.at), commit: check.commit ?? commit ?? 'none', artifacts: artifacts ?? [],
-        checks: [...all.filter((other) => !same(other)), entry], ...rest,
+        checks: [...all.filter((other) => !same(other)), { ...check, criteria: shows }], ...rest,
     };
-    return entry;
-}
-
-/** What is said after something was entered. */
-function sayEntered(feature, entry) {
     const missing = unshown(feature);
-    say(`entered for '${feature.id}'${entry.criteria.length ? `, ${criteria(entry.criteria)}` : ', but for no criterion. --criterion <n> says which it is for'}. ${
-        missing.length ? `Still without evidence: ${missing.map((n) => named(feature, n)).join(', ')}`
-            : feature.status === 'pass' ? 'Every criterion has evidence' : 'Every criterion has evidence, so `pass` can mark it'}`);
+    say(`entered for '${feature.id}', ${criteria(shows)}. ${missing.length ? `Still without evidence: ${missing.map((n) => named(feature, n)).join(', ')}`
+        : feature.status === 'pass' ? 'Every criterion has evidence' : 'Every criterion has evidence, so `pass` can mark it'}`);
+    return feature;
 }
 
 // ---- what a check notes about the code ----
@@ -215,7 +212,8 @@ async function execute(command, path) {
 function keep(output, command) {
     // Without a ledger the project does not have git ignore that folder, so it stays where it is.
     if (!existsSync(ledgerPath)) return output;
-    const name = command.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 30).replace(/-$/, '') || 'check';
+    const name = command.replace(/^\s*(env\s+)?(\w+=("[^"]*"|'[^']*'|\S*)\s+)*((ba|z)?sh\s+-c\s+)?/, '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 30).replace(/-$/, '') || 'check';
     const time = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
     mkdirSync(logs, { recursive: true });
     for (let n = 1; ; n++) {
@@ -254,7 +252,7 @@ async function run({ feature: id, criteria: wanted, logOnly, words }) {
     if (!isFor || logOnly) return;
     change((ledger) => {
         const feature = pick(ledger, isFor.id);
-        if (exit === 0) return sayEntered(feature, enter(feature, check)) ?? true;
+        if (exit === 0) return enter(feature, check);
         const earlier = checksOf(feature).find((other) => other.command === command && other.dir === dir);
         if (feature.status === 'pass') return say(`not entered, because it failed. '${feature.id}' is pass, so ask whether that still holds`) ?? null;
         if (!earlier) return say('not entered, because it failed') ?? null;
@@ -276,7 +274,7 @@ function note({ feature: id, criteria: wanted, words }) {
     const isFor = pick(read().ledger, id);
     checkNumbers(isFor, wanted);
     const check = { criteria: wanted, note: seen, ...stateOf(codeFiles(root), isFor) };
-    change((ledger) => { const feature = pick(ledger, isFor.id); sayEntered(feature, enter(feature, check)); });
+    change((ledger) => enter(pick(ledger, isFor.id), check));
 }
 
 function add({ feature: id, criteria: wanted, words }) {
@@ -290,12 +288,14 @@ function add({ feature: id, criteria: wanted, words }) {
         return { word, id: id ?? feature, check: { ...check, criteria: wanted.length ? wanted : check.criteria, log: slashes(relative(root, resolve(word))) } };
     });
     change((ledger) => {
+        let entered = null;
         for (const { word, id: whose, check } of checks) {
             const feature = pick(ledger, whose);
             checkNumbers(feature, check.criteria);
-            if (check.exit === 0) sayEntered(feature, enter(feature, check));
-            else say(`not entered, because it failed: ${word}`);
+            if (check.exit !== 0) say(`not entered, because it failed: ${word}`);
+            else entered = enter(feature, check) ?? entered;
         }
+        return entered;
     });
 }
 
