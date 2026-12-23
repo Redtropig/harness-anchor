@@ -80,6 +80,25 @@ if [ $((t1 - t0)) -lt 9 ]; then echo "  OK   watchdog bounds GR-4"; PASS=$((PASS
 
 expect_contains "--count" "7 4" "$(bash "$GRC" --target "$ROOT/proj" --count)"
 
+# ---- rules that have been there for long: is their reason still there? ----
+A="$ROOT/aged"; mkdir -p "$A"; git init -q "$A"
+recent=$(date +%Y-%m-%d)
+ago() { node -e 'console.log(new Date(Date.now() - process.argv[1] * 864e5).toISOString().slice(0, 10))' "$1"; }   # days
+rule() { printf '### GR-%s — rule %s\n- **Why / origin:** %s\n- **Check:** manual review (since 2020-01-01)\n\n' "$1" "$1" "$2"; }
+{ rule 1 'floats lost a cent (a1b2c3d, 2026-01-15, Opus 4.6), the second time'; rule 2 "a new one ($recent, Opus 5.6)"
+  rule 3 'asked for by Ann [user] (2025-01-15)'; rule 4 'no date at all'; } > "$A/golden-rules.md"
+git -C "$A" add -A; GIT_AUTHOR_DATE=2025-06-01T00:00:00Z GIT_COMMITTER_DATE=2025-06-01T00:00:00Z git -C "$A" -c user.name=t -c user.email=t@e commit -qm rules
+rule 40 'not committed yet' >> "$A/golden-rules.md"
+out=$(bash "$GRC" --target "$A"); aged=$(grep '^Older than' <<< "$out")
+expect_contains "an old rule, with its date and the model of that time" "GR-1 (2026-01-15, Opus 4.6)" "$aged"
+expect_contains "one without a date is as old as its line in git" "GR-4 (2025-06-01)" "$aged"
+for n in 2 3 40; do expect_not_contains "GR-$n is new, or the user's, or nobody can tell" "GR-$n " "$aged "; done
+if command -v node >/dev/null 2>&1; then
+  { rule 5 "just now ($(ago 178))"; rule 6 "($(ago 183))"; rule 7 "($(ago 400))"; } > "$A/golden-rules.md"; aged=$(bash "$GRC" --target "$A" | grep '^Older than')
+  expect_not_contains "not quite half a year" "GR-5" "$aged"; expect_contains "a little more, and more than a year" "GR-6 ($(ago 183)), GR-7 (" "$aged"
+fi
+expect_not_contains "nothing old, nothing to say" "Older than" "$(rule 2 "a new one ($recent)" > "$A/golden-rules.md"; bash "$GRC" --target "$A")"
+
 # ---- absent file ----
 mkdir -p "$ROOT/none"
 expect_contains "absent file"        "no golden-rules.md" "$(bash "$GRC" --target "$ROOT/none")"
