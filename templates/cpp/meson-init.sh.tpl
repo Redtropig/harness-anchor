@@ -31,20 +31,21 @@ done
 echo ""
 
 echo "[3/4] Meson setup..."
-if meson setup builddir >builddir-setup.log 2>&1; then
+mkdir -p .harness-anchor   # for the logs; git ignores it
+if meson setup builddir >.harness-anchor/init-setup.log 2>&1; then
     echo "  OK:      setup succeeded"
     [ -f builddir/compile_commands.json ] && ln -sf builddir/compile_commands.json compile_commands.json
 else
-    echo "  FAIL:    meson setup failed — see builddir-setup.log"
+    echo "  FAIL:    meson setup failed — see .harness-anchor/init-setup.log"
     FAIL=1
 fi
 echo ""
 
 echo "[4/4] Meson compile..."
-if meson compile -C builddir >builddir-compile.log 2>&1; then
+if meson compile -C builddir >.harness-anchor/init-compile.log 2>&1; then
     echo "  OK:      compile succeeded"
 else
-    echo "  FAIL:    compile failed — see builddir-compile.log"
+    echo "  FAIL:    compile failed — see .harness-anchor/init-compile.log"
     FAIL=1
 fi
 echo ""
