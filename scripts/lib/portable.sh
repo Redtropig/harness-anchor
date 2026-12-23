@@ -10,9 +10,9 @@
 # cannot extract yields empty, which callers treat as "check unavailable"
 # (warn-only: silent skip, never an infra error in agent context).
 #
-# Functions: ha_platform_init, ha_hook, ha_normalize_path, ha_find_project_root,
-#   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
-#   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
+# Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
+#   ha_project_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
+#   ha_json_valid, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
 #   ha_commits_behind, ha_next_action, ha_cut, ha_within.
 
 # ---- platform ----
@@ -57,7 +57,7 @@ ha_hook() {
     HOOK_STDIN=""
     # shellcheck disable=SC2034  # the hook's own function reads it
     [ -t 0 ] || IFS= read -r -d '' -t 1 HOOK_STDIN || true
-    out=$(mktemp) || exit 0
+    out=$(ha_temp) || exit 0
     # With job control, each job has a process group of its own, and a signal to the group
     # reaches the children too. SIGKILL, because a shell that waits for a child puts off
     # SIGTERM until that child is done. The input and output of the guard are closed, or a
@@ -75,13 +75,20 @@ ha_hook() {
     exit 0
 }
 
+ha_temp() {
+    # mktemp, also with a TMPDIR that is not there: the one of Linux gives up then.
+    mktemp "$@" 2>/dev/null || TMPDIR=/tmp mktemp "$@" 2>/dev/null
+}
+
 ha_normalize_path() {
     printf '%s' "${1//\\//}"
 }
 
 ha_find_project_root() {
-    # Fixed-point walk-up looking for feature_list.json. Terminates on /,
-    # drive roots (C:/), '.', and UNC roots alike — dirname(x)==x is the stop.
+    # The nearest folder at or above $1 with a feature_list.json. It has to be in the same
+    # repository: a submodule or a clone inside a project is a project of its own.
+    # Fixed-point walk-up. Terminates on /, drive roots (C:/), '.', and UNC roots alike —
+    # dirname(x)==x is the stop.
     local dir parent i=0
     dir="$(ha_normalize_path "${1:-}")"
     while [ -n "$dir" ] && [ "$i" -lt 64 ]; do
@@ -89,12 +96,22 @@ ha_find_project_root() {
             printf '%s' "$dir"
             return 0
         fi
+        [ ! -e "$dir/.git" ] || break
         parent="$(dirname "$dir")"
         [ "$parent" = "$dir" ] && break
         dir="$parent"
         i=$((i + 1))
     done
     return 1
+}
+
+ha_project_dir() {
+    # $1 = a folder → the folder of the project it is in, or that folder itself if it is in
+    # none. A script takes "the project" from here, because a session can start in any
+    # folder of it. scripts/lib/project.mjs has the same for Node.
+    local dir=""
+    dir=$(cd "$1" 2>/dev/null && pwd) || return 1
+    ha_find_project_root "$dir" || printf '%s' "$dir"
 }
 
 # ---- engine detection (cached per process) ----
@@ -273,7 +290,8 @@ ha_flist_active() {
     # $1 = feature_list.json → "id: name" of first in-progress feature, or the
     # literal "(no in-progress feature)" when the file parses but none is
     # in-progress. Empty output = no engine / unreadable (engines only —
-    # arbitrary user JSON is beyond the bash tier by design).
+    # arbitrary user JSON is beyond the bash tier by design). ha_flist_trouble
+    # says which of the two it is.
     [ -f "${1:-}" ] || return 0
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
@@ -285,8 +303,10 @@ try:
     with open(sys.argv[1], encoding='utf-8-sig') as f:
         d = json.load(f)
     line = "(no in-progress feature)"
-    for feat in d.get('features', []):
-        if feat.get('status') == 'in-progress':
+    features = d.get('features', [])
+    assert isinstance(features, list)
+    for feat in features:
+        if isinstance(feat, dict) and feat.get('status') == 'in-progress':
             line = "%s: %s" % (feat.get('id', '?'), feat.get('name', ''))
             break
     sys.stdout.buffer.write((line + "\n").encode('utf-8', 'replace'))
@@ -308,6 +328,15 @@ console.log(hit === null ? "(no in-progress feature)" : hit);
     esac
 }
 
+ha_flist_trouble() {
+    ha_json_engine_init
+    if [ "$HA_JSON_ENGINE" = "none" ]; then
+        printf 'reading feature_list.json takes Python or Node'
+    else
+        printf 'feature_list.json is not valid JSON, or has no list of features'
+    fi
+}
+
 ha_mtime() {
     stat -L -c %Y "$1" 2>/dev/null || stat -L -f %m "$1" 2>/dev/null
 }
@@ -327,7 +356,7 @@ ha_code_state() {
     [ ! "$top" -ef "${HOME:-}" ] || return 0
     (
         cd "$top" || exit 0
-        tmp=$(mktemp -d) || exit 0
+        tmp=$(ha_temp -d) || exit 0
         trap 'rm -rf "$tmp"' EXIT
         git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard \
             -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' > "$tmp/names" || exit 0
@@ -453,11 +482,22 @@ ha_cut() {
 }
 
 ha_within() {
-    # $1 = seconds, then a command. After that time the command is stopped, together with
-    # what it has started. macOS has no timeout command, but it has perl.
-    local t=""
-    for t in timeout gtimeout; do
-        if command -v "$t" >/dev/null 2>&1; then "$t" "$@"; return; fi
-    done
-    perl -e '$t = shift; setpgrp; $SIG{ALRM} = sub { kill -9, $$ }; alarm $t; system { $ARGV[0] } @ARGV; exit($? >> 8)' "$@" 2>/dev/null
+    # $1 = seconds, then a command, which is stopped after that time. For hooks: whatever
+    # the command has started goes on until the hook ends, and is stopped with it. That is
+    # why this does without timeout(1), which would put the command into a process group
+    # that ha_hook knows nothing of. Its output goes through a file, or a child that is
+    # left over would keep the caller's $(...) waiting.
+    local limit="$1" out="" work="" guard="" result=0
+    shift
+    out=$(ha_temp) || return 1
+    "$@" > "$out" 2>/dev/null < /dev/null &
+    work=$!
+    { sleep "$limit"; kill -9 "$work"; } > /dev/null 2>&1 < /dev/null &
+    guard=$!
+    wait "$work" 2>/dev/null; result=$?
+    kill -9 "$guard" 2>/dev/null
+    wait "$guard" 2>/dev/null
+    cat "$out"
+    rm -f "$out"
+    return "$result"
 }

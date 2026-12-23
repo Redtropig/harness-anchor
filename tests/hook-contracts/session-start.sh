@@ -21,10 +21,17 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 P="$T/shop"; mkdir -p "$P/web"
 commit() { git -C "$P" add -A; git -C "$P" -c user.name=t -c user.email=t@example.com commit -qm "$1" --allow-empty; }
 
+# What was said in two conversations, the way Claude Code writes it down.
+printf '{"type":"user","message":{"content":"hello"}}\n' > "$T/without.jsonl"
+$PYBIN - "$PLUGIN_ROOT/hooks/rules.md" "$T/with.jsonl" <<'PY'
+import json, sys
+json.dump({"attachment": {"content": [open(sys.argv[1], encoding="utf-8").read()]}}, open(sys.argv[2], "w"))
+PY
+
 text=""
 start() { # <source> [directory]: puts what the agent is told into $text
     local out
-    out=$(printf '{"session_id":"s","cwd":"%s","hook_event_name":"SessionStart","source":"%s"}' "${2:-$P}" "$1" |
+    out=$(printf '{"session_id":"s","transcript_path":"%s","cwd":"%s","hook_event_name":"SessionStart","source":"%s"}' "$T/with.jsonl" "${2:-$P}" "$1" |
         CLAUDE_PROJECT_DIR="${2:-$P}" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null)
     text=$(ha_json_field hookSpecificOutput.additionalContext <<< "$out")
     [ -z "$out" ] || printf '%s' "$out" | ha_json_valid || bad "$1: not valid JSON: $(head -c 200 <<< "$out")"
@@ -53,6 +60,7 @@ hasnt "no state"              "<harness-anchor-state>"
 hasnt "no rules"              "feature_list.json"
 start resume; if [ -z "$text" ]; then ok "nothing again when it is resumed"; else bad "said again: $text"; fi
 
+start startup; hasnt "and does not name a command the agent could not start as its own" "/harness-anchor:anchor sets it up"
 echo "=== an anchored project in good order ==="
 cat > "$P/feature_list.json" <<'JSON'
 { "project": "shop", "features": [
@@ -125,6 +133,22 @@ commit long; printf '<!-- generated-at-commit: %s -->\n## Files\n' "$(git -C "$P
 seq 1 5000 | sed 's|.*|- `src/file&.js` — a file|' >> "$P/PROJECT-TOC.md"
 start compact; all_rules "with everything too long"; fits "with everything too long" "$MOST"
 
+echo "=== a ledger that is broken ==="
+for broken in '{ "features": [ { "id": "a", } ] }' '<<<<<<< HEAD' '{ "features": { "a": 1 } }'; do
+    printf '%s' "$broken" > "$P/feature_list.json"; start startup
+    has   "it says what is wrong: $broken" "Active feature:  unknown, because feature_list.json is not valid JSON"
+    hasnt "and does not blame Python"      "Python"
+done
+
+echo "=== set up while the session was running, and resumed ==="
+printf '{ "features": [] }' > "$P/feature_list.json"
+resumed() { # <transcript>
+    text=$(printf '{"source":"resume","transcript_path":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$P" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null | ha_json_field hookSpecificOutput.additionalContext)
+}
+resumed "$T/without.jsonl"; all_rules "a conversation that has not had them"
+resumed "$T/with.jsonl";    has "one that has gets the state" "Active feature:"; hasnt "and not the rules again" "done_criteria"
+resumed "$T/none.jsonl";    hasnt "nor does one without a transcript, like a forked one" "done_criteria"
+
 echo "=== without Python, and without Node too ==="
 S="$T/shim"; mkdir "$S"
 printf '{ "project": "shop", "features": [ { "id": "pay", "name": "Payment", "description": "d", "status": "in-progress", "done_criteria": ["c"] } ] }' > "$P/feature_list.json"
@@ -133,7 +157,7 @@ if command -v node >/dev/null 2>&1; then PATH="$S:$PATH" HA_JSON_ENGINE='' start
 printf '#!/bin/sh\nexit 127\n' > "$S/node"; chmod +x "$S/node"
 out=$(printf '{"source":"startup"}' | PATH="$S:$PATH" HA_JSON_ENGINE='' CLAUDE_PROJECT_DIR="$P" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null)
 text=$(ha_json_field hookSpecificOutput.additionalContext <<< "$out")
-has "without either, it says what it cannot tell" "Active feature:  unknown"
+has "without either, it says what it cannot tell" "Active feature:  unknown, because reading feature_list.json takes Python or Node"
 has "and still knows its version" "harness-anchor v$version"
 all_rules "without either"
 

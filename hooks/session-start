@@ -3,9 +3,9 @@
 # what this project's state files say right now, and the few rules that go with them.
 #
 #   project                        what the agent gets
-#   without feature_list.json      one line that says how to begin
+#   without feature_list.json      one line that says who can change that
 #   anchored                       the state, and hooks/rules.md
-#   anchored, resumed or forked    the state alone: the rules are still in the conversation
+#   anchored, resumed or forked    the state alone, if the conversation has had the rules
 #
 # Every session pays for this text, so a line has to be a fact, and one that Claude Code
 # does not supply already. What the files contain is cut to length here, so the text has
@@ -42,7 +42,7 @@ state() {
 
     active=$(ha_flist_active "$root/feature_list.json")
     case "$active" in
-        "")                         active="unknown, because reading feature_list.json takes Python or Node" ;;
+        "")                         active="unknown, because $(ha_flist_trouble)" ;;
         "(no in-progress feature)") active="none" ;;
     esac
     echo "Active feature:  $(ha_cut "$active" 150)"
@@ -86,7 +86,7 @@ state() {
 }
 
 main() {
-    local source="" root="" text=""
+    local source="" root="" text="" rules="" given=""
     ha_json_engine_init   # once here, or every $(...) below looks for one again
     source=$(printf '%s' "$HOOK_STDIN" | ha_json_field source)
 
@@ -96,15 +96,20 @@ main() {
         text="<harness-anchor-state>
 $(state "$root" "$source")
 </harness-anchor-state>"
+        # A session that was running when the project was set up has never had the rules. Its
+        # transcript shows that. A forked one has no transcript yet and is taken to have them.
+        rules=$(cat "$PLUGIN_ROOT/hooks/rules.md")
         case "$source" in
-            resume|fork) : ;;
-            *) text="$text
-
-$(cat "$PLUGIN_ROOT/hooks/rules.md")" ;;
+            resume|fork)
+                given=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field transcript_path)")
+                if [ ! -f "$given" ] || grep -qF "${rules%%$'\n'*}" "$given"; then rules=""; fi ;;
         esac
+        text="$text${rules:+
+
+$rules}"
     else
         case "$source" in resume|fork) return 0 ;; esac
-        text="harness-anchor is installed, but this project does not use it. If the user asks for it, /harness-anchor:anchor sets it up."
+        text="harness-anchor is installed, but this project does not use it. Only the user can change that, by typing /harness-anchor:anchor."
     fi
 
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' \
