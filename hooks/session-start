@@ -79,8 +79,9 @@ state() {
     done
     [ -z "$long" ] || echo "State files:     too long: $long. /harness-anchor:session-end archives or trims them"
 
+    # Only where the build file at the top leaves no doubt. Make and Bazel build anything.
     if [ ! -f "$root/.clang-format" ] && [ ! -f "$root/.clang-tidy" ] &&
-       grep -qE '"build_file": *"' <<< "$(ha_within 2 bash "$PLUGIN_ROOT/scripts/cpp-detect.sh" --target "$root" 2>/dev/null)"; then
+       grep -qE '"build_system": *"(cmake|meson)"' <<< "$(ha_within 2 bash "$PLUGIN_ROOT/scripts/cpp-detect.sh" --target "$root" 2>/dev/null)"; then
         echo "C/C++:           no .clang-format and no .clang-tidy. The user can add them with /harness-anchor:cpp-init"
     fi
 }
