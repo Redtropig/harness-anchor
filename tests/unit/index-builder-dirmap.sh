@@ -20,10 +20,10 @@ git init -q
 git config user.email t@e.com
 git config user.name t
 
-mkdir -p scripts skills/docs-lookup skills/cpp
+mkdir -p scripts skills/alpha skills/cpp
 printf '# readme\n' > README.md
 printf '# a\n'      > scripts/a.sh
-printf '# docs\n'   > skills/docs-lookup/SKILL.md
+printf '# docs\n'   > skills/alpha/SKILL.md
 printf '# cpp\n'    > skills/cpp/SKILL.md
 git add -A
 git commit -qm init
@@ -38,7 +38,7 @@ hasline "- \`.\` (root) — 1 file, 2 subdirs"
 hasline "- \`scripts/\` — 1 file"
 hasline "- \`skills/\` — 0 files, 2 subdirs"
 hasline "- \`skills/cpp/\` — 1 file"
-hasline "- \`skills/docs-lookup/\` — 1 file"
+hasline "- \`skills/alpha/\` — 1 file"
 
 if grep -qF '## Files' "$toc"; then ok "## Files still present (additive)"; else bad "## Files lost"; fi
 

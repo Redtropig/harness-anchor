@@ -74,7 +74,7 @@ while IFS= read -r f; do
     [ -z "$p" ] || found="${found}$(printf '%s\n' "$p" | sed "s|^|$f:|")
 "
 done < <(find skills agents commands -type f -name '*.md' | sort)
-if [ "$scanned" -lt 30 ]; then bad "only $scanned files scanned — the list above is broken"; else ok "$scanned files scanned"; fi
+if [ "$scanned" -lt 15 ]; then bad "only $scanned files scanned — the list above is broken"; else ok "$scanned files scanned"; fi
 if [ -z "$found" ]; then ok "every script call is quoted and every dispatch uses the full name"
 else bad "not runnable as written:"; printf '%s' "$found" | cut -c1-190; fi
 

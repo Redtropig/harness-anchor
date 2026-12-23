@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
-# mandated-phrasing.sh — The negative-capability wording rule spans seven files
-# and was, through v0.16.0, held together by instruction alone. v0.16.0's own
-# review found it drifted (finding M6: four sites, three wordings), and its
-# release then drifted AGAIN between commands/cpp-init.md and the docs/ page
-# that restates it (caadb8e -> 5963123). This makes it mechanical.
-#
-# docs/commands.md is on the list precisely because it is the site that has
-# actually drifted twice. A checklist that omits the file with the worst track
-# record certifies the wrong thing.
-#
-# The rule: a negative capability conclusion is written
-#     searched <scope>, not found (as of <YYYY-MM-DD>)
-# so it carries BOTH its search scope and its observation date. The literal
-# `not found (as of ` is the anchor every site must share.
+# mandated-phrasing.sh — Where the text asks for a tool to be reported as missing, it shows
+# the same form everywhere:
+#     searched <places>, not found (as of <date>)
+# A note without the places is wrong about where, and one without the date about when. The
+# files drifted apart twice while nothing checked them.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -45,13 +36,6 @@ done
 banned_hits=$(grep -rniE 'not installed|on this machine' templates/ 2>/dev/null || true)
 if [ -z "$banned_hits" ]; then ok "templates/ emit no banned phrasing"
 else bad "templates/ emit banned phrasing:"; printf '%s\n' "$banned_hits"; fi
-
-# ---- 3. init-verification must actually reference the re-check ----
-if grep -qF 'not found (as of ' skills/init-verification/SKILL.md; then
-    ok "init-verification references the dated form it re-checks"
-else
-    bad "init-verification does not reference the dated form"
-fi
 
 echo ""
 echo "mandated-phrasing: $PASS passed, $FAIL failed"

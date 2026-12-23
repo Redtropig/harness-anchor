@@ -2,8 +2,7 @@
 /**
  * state-archive.mjs — Move cold history out of the hot state files, verbatim.
  *
- * Hot-window contract (fixed defaults; documented in feature-state-keeper /
- * context-budget-discipline):
+ * What stays in the live files (fixed):
  *   progress.md        keeps the newest PROGRESS_KEEP sections (prepend contract puts
  *                      newest first); older sections move to progress-archive.md,
  *                      prepended so the archive stays newest-archived-first.

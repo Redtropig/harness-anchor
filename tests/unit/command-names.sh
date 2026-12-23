@@ -97,7 +97,7 @@ while IFS= read -r f; do scan prose "$f"; done < <(find templates -type f | sort
 scan prose docs/troubleshooting.md
 while IFS= read -r f; do scan code "$f"; done < <(find hooks scripts -type f ! -name '*.json' | sort)
 
-if [ "$scanned" -lt 60 ]; then bad "only $scanned files scanned — the file lists above are broken"; else ok "$scanned shipped files scanned"; fi
+if [ "$scanned" -lt 40 ]; then bad "only $scanned files scanned — the file lists above are broken"; else ok "$scanned shipped files scanned"; fi
 if [ -z "$hits" ]; then ok "every command is named in full"
 else bad "short command names in shipped text:"; printf '%s' "$hits" | cut -c1-170; fi
 

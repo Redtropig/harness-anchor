@@ -57,7 +57,10 @@ Stop. Read this before doing anything.
    Judgement-shaped negatives ("this is impossible", "that won't work") are
    deliberately **out of scope**: they carry no evidence path, and admitting them
    would turn the contract into unverifiable moralising.
-9. **docs-lookup is the canonical procedure** for unfamiliar tools/APIs/errors/library behavior. New skills MUST reference it rather than inlining Context7 → WebSearch waterfalls — the failure-mode detection and calibrated-uncertainty fallback live in one place by design.
+9. **What a tool, a library or Claude Code does is looked up or tried out, never recalled.**
+   Text here that relies on such a fact names its source or a test, and the date where it can
+   change. Rule 5 in `hooks/rules.md` asks the same of the agent. How to search is the
+   model's own craft: do not write a procedure for it.
 10. **Windows/Git-Bash is a supported surface.** `tests/windows-compat.sh` must pass:
     no direct `python3` invocation in hooks (JSON goes through `scripts/lib/portable.sh`'s
     engine chain: python3 → python → py -3 → node → narrow bash); externally supplied

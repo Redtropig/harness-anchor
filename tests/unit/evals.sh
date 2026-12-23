@@ -45,11 +45,9 @@ done
 if [ -z "$telling" ]; then ok "no prompt names a part of this plugin"; else bad "prompts that name a part of this plugin:$telling"; fi
 
 # ---- 3. every skill the model can load is watched for ----
-without="context-budget-discipline docs-lookup init-verification project-indexing self-correction-loop"
 watched=$(grep -h -A3 '^    tool: Skill$' tests/evals/*/case.yaml | grep 'input_match:')
 for f in skills/*/SKILL.md; do
     n=$(basename "$(dirname "$f")")
-    case " $without " in *" $n "*) continue ;; esac
     if grep -q "$n" <<< "$watched"; then ok "a case watches for $n"; else bad "no case watches for $n"; fi
 done
 

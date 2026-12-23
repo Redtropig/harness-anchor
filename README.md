@@ -159,15 +159,13 @@ Arguments, prerequisites and outputs are in the [command manual](docs/commands.m
 
 Claude loads these when the task matches, so you don't have to invoke them.
 
-| Area | Skills |
+| Skill | Loaded when |
 |---|---|
-| State | `project-indexing`, `feature-state-keeper`, `init-verification` |
-| Evidence | `anti-hallucination-gates`, `self-correction-loop`, `test-coverage-design` |
-| Governance | `capturing-golden-rules`, `context-budget-discipline`, `docs-lookup` |
-| C/C++ | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` |
-
-`docs-lookup` tries a documentation MCP server first if you have one, such as
-Context7 or Microsoft Learn, and falls back to web search.
+| `feature-state-keeper` | A feature starts, changes its status or is handed over |
+| `anti-hallucination-gates` | Something is about to be called done, or missing |
+| `test-coverage-design` | The question is what the tests leave out |
+| `capturing-golden-rules` | The same mistake happens again |
+| `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` | C/C++ work of that kind |
 
 ## Subagents
 
