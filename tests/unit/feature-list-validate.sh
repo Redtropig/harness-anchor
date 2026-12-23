@@ -183,6 +183,19 @@ expect_exit "checks written by hand" 0 "$rc"
 check "$(three both pass "$(ran 1,2,3)" '"logs/none.txt"')"
 expect_exit "a missing file next to them" 3 "$rc"; has "is still missed" "'both' (logs/none.txt)"
 
+# ---- long after: only a feature that says where it lives can be outdated by later work ----
+mkdir -p "$R/pay" "$R/cart"; echo one > "$R/pay/card.py"; echo one > "$R/cart/total.py"; rg add -A; rg commit -qm "two folders"
+enter() { (cd "$R" && node "$PLUGIN_ROOT/scripts/evidence.mjs" "$@") > /dev/null 2>&1; }
+check '{ "id": "pay", "status": "in-progress", "done_criteria": ["x"], "scope_paths": ["pay/**"] }' '{ "id": "all", "status": "in-progress", "done_criteria": ["x"] }'
+for id in pay all; do enter run --feature "$id" --criterion 1 -- true; enter pass --feature "$id"; done
+later() { out=$(node "$VALIDATE" "$R/feature_list.json" 2>&1); rc=$?; }
+later; if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "two features have just passed"; else bad "exit $rc: $out"; fi
+echo two > "$R/cart/total.py"; later
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "work on another part is nothing to report"; else bad "exit $rc: $out"; fi
+echo two > "$R/pay/card.py"; rg add -A; rg commit -qm "another card"; later
+expect_exit "work on its own part is no error" 0 "$rc"; has "but worth knowing" "'pay'"; has "with the commit it was last changed in" "$(rg rev-parse --short HEAD)"
+case "$out" in *"'all'"*) bad "it says that of a feature that has not said where it lives: $out" ;; *) ok "and nothing of a feature that has not said where it lives" ;; esac
+
 # ---- a status that is none of the four ----
 check '{ "id": "a", "status": "done", "done_criteria": ["x"] }' '{ "id": "b", "status": "in progress", "done_criteria": ["x"] }' "$open"
 expect_exit "a status nobody knows" 3 "$rc"; has "is named" "'a' (done), 'b' (in progress)"

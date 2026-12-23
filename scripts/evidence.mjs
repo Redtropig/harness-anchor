@@ -22,7 +22,11 @@
  *        Marks the feature as pass if every criterion has evidence and the code has not
  *        changed since. Otherwise it says what is missing, and changes nothing.
  *   show [--feature <id>]
- *        Prints what there is for each criterion.
+ *        Prints what there is for each criterion, for the features that are in-progress and
+ *        those that have passed since session-handoff.md was written.
+ *   goal [--feature <id>]
+ *        Prints a line for Claude Code's /goal, which keeps a session at work until a second
+ *        model finds that the condition is met.
  *
  * Without --feature it is the one that is in-progress. The project is the one around the
  * current folder. A check that should fail says so itself: -- '! tool broken.csv'
@@ -40,8 +44,9 @@ import {
 } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
-    artifactsOf, checksOf, criteria, criteriaOf, cut, hasNotes, howOld, named, numbersOf, objections, outdated, showing, unshown,
+    artifactsOf, checksOf, criteria, criteriaOf, cut, hasNotes, named, numbersOf, objections, outdated, showing, unshown, whatChanged,
 } from './lib/evidence.mjs';
 import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
@@ -150,6 +155,18 @@ function stateOf(files, feature) {
 const quoted = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 /**
+ * How to run a command line: in bash, so that it means what it means in Claude Code's Bash
+ * tool. On Windows, "bash" is often the one of WSL, which sees other files. The one that
+ * belongs to git is found by way of git.
+ */
+function shellFor(command) {
+    if (process.platform !== 'win32') return ['bash', ['-o', 'pipefail', '-c', command], {}];
+    const [, top] = /^(.*)[\\/](?:mingw\w+|clang\w+|usr)[\\/]lib(?:exec)?[\\/]git-core$/.exec(git('--exec-path') ?? '') ?? [];
+    const bash = [process.env.CLAUDE_CODE_GIT_BASH_PATH, top && `${top}/bin/bash.exe`, top && `${top}/usr/bin/bash.exe`].find((path) => path && existsSync(path));
+    return bash ? [bash, ['-o', 'pipefail', '-c', command], {}] : [command, [], { shell: true }];
+}
+
+/**
  * Runs `command` with its output going to `path`, and shows that output as it comes in.
  * → its exit code, and whether somebody has stopped it.
  *
@@ -164,11 +181,8 @@ async function execute(command, path) {
         for (let n; (n = readSync(file, chunk, 0, chunk.length, seen)) > 0; seen += n) process.stdout.write(Buffer.from(chunk.subarray(0, n)));
     };
     let seen = 0, stopped = false;
-    // In bash, so that the command means what it means in Claude Code's Bash tool. On Windows
-    // outside Git Bash, "bash" would be the one of WSL, which sees other files.
-    const inShell = process.platform === 'win32' && !process.env.MSYSTEM ? [command, [], { shell: true }]
-        : ['bash', ['-o', 'pipefail', '-c', command], {}];
-    const child = spawn(inShell[0], inShell[1], { ...inShell[2], stdio: ['ignore', file, file] });
+    const [program, args, options] = shellFor(command);
+    const child = spawn(program, args, { ...options, stdio: ['ignore', file, file] });
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopped = true; child.kill(signal); });
     process.stdout.on('error', () => {});   // whoever reads this may have seen enough
     const timer = setInterval(show, 100);
@@ -299,22 +313,37 @@ function show({ feature: id }) {
     const { ledger } = read();
     const files = codeFiles(root);
     const now = files && fingerprint(files);
-    const all = id === undefined ? ledger.features.filter((feature) => feature?.status === 'in-progress') : [pick(ledger, id)];
+    const handoff = statSync(join(root, 'session-handoff.md'), { throwIfNoEntry: false })?.mtimeMs ?? Infinity;
+    const isNew = (feature) => feature?.status === 'in-progress' || (feature?.status === 'pass' && Date.parse(feature.completedAt) > handoff);
+    const all = id === undefined ? ledger.features.filter(isNew) : [pick(ledger, id)];
     if (!all.length) console.log('No feature is in-progress.');
     for (const feature of all) {
         console.log(`'${feature.id}' (${feature.status}), ${criteriaOf(feature).length} done_criteria`);
-        const old = outdated(feature, now);
+        const old = feature.status === 'pass' ? [] : outdated(feature, now);
         criteriaOf(feature).forEach((criterion, i) => {
             console.log(`${i + 1}. ${cut(String(criterion), 200)}`);
             for (const check of showing(feature, i + 1)) {
                 console.log(`   ${check.command ? `\`${cut(check.command, 200)}\`, exit 0` : `seen: ${cut(check.note, 300)}`} (${seconds(check.at)})`);
-                if (old.includes(check)) console.log(`   but ${howOld(check, root, files)}`);
+                if (old.includes(check)) console.log(`   but ${whatChanged(check, root, files)}`);
             }
             if (!showing(feature, i + 1).length) console.log('   no evidence');
         });
         const byHand = [...artifactsOf(feature), ...(hasNotes(feature) ? [feature.evidence.notes] : [])];
         if (byHand.length) console.log(`   for no criterion in particular: ${byHand.map((what) => cut(what, 300)).join(', ')}`);
     }
+}
+
+/**
+ * The model that judges a goal reads the conversation and nothing else, so the condition names
+ * something that `pass` prints there (https://code.claude.com/docs/en/goal, 2026-12-23).
+ */
+function goal({ feature: id }) {
+    const feature = pick(read().ledger, id);
+    const list = criteriaOf(feature).map((criterion, i) => `(${i + 1}) ${cut(String(criterion).replace(/\s+/g, ' '), 200)}`).join('; ');
+    const text = (each) => `/goal \`node "${slashes(fileURLToPath(import.meta.url))}" pass --feature ${feature.id}\` has printed that '${feature.id}' is pass, `
+        + `and what was run for it really shows ${each}. No test and no criterion was made easier to get there. Or stop after 20 turns.`;
+    const all = text(`each criterion: ${list}`);
+    console.log(all.length <= 4000 ? all : text('each of its done_criteria in feature_list.json'));   // the limit of /goal
 }
 
 // ---- the command line ----
@@ -345,7 +374,7 @@ const usage = () => readFileSync(new URL(import.meta.url), 'utf8').split(' * cod
 
 try {
     const [what, ...args] = process.argv.slice(2);
-    const command = { run, note, add, pass, show }[what];
+    const command = { run, note, add, pass, show, goal }[what];
     if (command && args[0] !== '--help') await command(parse(args));
     else { console.log(usage()); process.exitCode = what === '--help' || command ? 0 : 2; }
 } catch (error) {

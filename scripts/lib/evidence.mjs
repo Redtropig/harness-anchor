@@ -51,13 +51,11 @@ export function outdated(feature, now) {
         .some((n) => showing(feature, n).includes(check) && showing(feature, n).every(isOld)));
 }
 
-/** "`npm test` ran before src/pay.py was changed", for a check that is outdated. */
-export function howOld(check, root, files) {
-    const what = isText(check.command) ? `\`${cut(check.command, 80)}\` ran` : 'this was seen';
+/** "src/pay.py has changed since", for a check that is outdated. */
+export function whatChanged(check, root, files) {
     const paths = newerThan(root, files, check.at);
-    if (!paths.length) return `the code has changed since ${what}`;
     const more = paths.length > 3 ? ` and ${paths.length - 3} more files` : '';
-    return `${what} before ${paths.slice(0, 3).join(', ')}${more} ${paths.length > 1 ? 'were' : 'was'} changed`;
+    return `${paths.length ? paths.slice(0, 3).join(', ') + more : 'the code'} ${paths.length > 1 ? 'have' : 'has'} changed since`;
 }
 
 /**
@@ -72,7 +70,8 @@ export function objections(feature, root, files, now) {
         ...(criteriaOf(feature).length ? [] : ['it has no done_criteria, so nothing says when it is done']),
         ...(none ? ['no evidence for any of its done_criteria'] : []),
         ...(missing.length ? [`no evidence for ${criteria(missing.map((n) => named(feature, n)))}`] : []),
-        ...outdated(feature, now).map((check) => `${criteria(numbersOf(check))}: ${howOld(check, root, files)}`),
+        ...outdated(feature, now).map((check) => `${criteria(numbersOf(check))}: ${whatChanged(check, root, files)} ${
+            isText(check.command) ? `\`${cut(check.command, 80)}\` ran` : 'this was seen'}`),
         ...artifactsOf(feature).filter((artifact) => !isThere(root, artifact)).map((artifact) => `there is no ${artifact}`),
     ];
 }

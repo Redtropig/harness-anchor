@@ -22,7 +22,8 @@
  *       invalid JSON. Ids in a sibling feature_archive.json are part of the namespace
  *       (hot∩archive collision ⇒ exit 3; corrupt archive ⇒ exit 1).
  *       Exit 0 can still print a line, about what cannot be settled here: a log may be
- *       in another checkout, and a commit may be gone after a squash.
+ *       in another checkout, a commit may be gone after a squash, and the code of a feature
+ *       that says where it lives (`scope_paths`) may have changed since its checks.
  *
  *   node feature-list-validate.mjs --before <file> [path]
  *       The same right after an edit, for the hook: <file> holds what was there before, and
@@ -257,6 +258,15 @@ if (missing.size > 0) {
 }
 if (elsewhere.size > 0) {
     console.log(`Evidence that is not in this checkout: ${listed(elsewhere)}. Fine if the check ran in another one; otherwise the entry is wrong.`);
+}
+// The code goes on changing after a feature has passed. Whether that concerns the feature can
+// be told only if it has said where it lives, and so has its latest check.
+const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint).at(-1)]).filter(([, check]) => check);
+const files = scoped.length ? codeFiles(root) : null;
+for (const [f, { scope }] of files ? scoped : []) {
+    if (fingerprint(files, scope.paths) === scope.fingerprint) continue;
+    const last = git('', 'log', '-1', '--format=%h of %as', '--', ...scope.paths).stdout?.trim();
+    console.log(`The code of '${f.id}' (${scope.paths.join(', ')}) has changed since its checks${last ? `; the last commit there is ${last}` : ''}. /harness-anchor:verify checks it again.`);
 }
 const unknown = unknownCommits();
 for (const id of bare) unknown.delete(id.slice(1, -1));

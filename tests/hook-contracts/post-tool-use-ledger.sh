@@ -56,7 +56,7 @@ ledger "$old" "$(feature pay in-progress null)" > "$P/feature_list.json"
 now=$(cat "$P/feature_list.json"); passed=${now/\"status\": \"in-progress\"/\"status\": \"pass\"}
 edits "$passed"; silent "every criterion checked, with this code"
 printf '%s\n' "$now" > "$P/feature_list.json"; echo two > "$P/src/pay/card.py"
-edits "$passed"; has "checked before the last change" "\`true\` ran before src/pay/card.py was changed"
+edits "$passed"; has "checked before the last change" "src/pay/card.py has changed since \`true\` ran"
 edits "${passed/\"id\": \"pay\"/\"id\": \"pay\", \"note\": \"x\"}"; silent "the same feature later: its code may go on changing"
 printf '%s\n' "$now" > "$P/feature_list.json"; printf '%s\n' "$passed" > "$P/feature_list.json"; says feature_list.json
 silent "if Claude Code does not tell what was there before, old and new cannot be told apart"

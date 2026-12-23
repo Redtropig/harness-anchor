@@ -188,6 +188,19 @@ ledger in-progress; e run --criterion 1 -- echo 47 passed; echo three > "$P/src/
 is    "it only looks" "$rc" 0
 has   "each criterion" "2. A card is charged once"; has "what has shown it" "echo 47 passed"; has "and whether that is about this code" "src/pay.py"
 
+echo "# Handoff" > "$P/session-handoff.md"; touch -t 202001010000 "$P/session-handoff.md"
+for n in 1 2 3; do e run --criterion $n -- echo 47 passed; done; e pass; e show
+has   "a feature that has passed since the last handoff is shown as well" "'checkout' (pass)"
+touch "$P/session-handoff.md"; e show; hasnt "an older one is not" "'checkout'"
+
+echo "=== goal ==="
+ledger in-progress; e goal
+is    "one line to paste" "$(grep -c '' <<< "$out") $(cut -c1-6 <<< "$out")" "1 /goal "
+has   "with the criteria" "(2) A card is charged once"; has "what will show that it is reached" "evidence.mjs\" pass --feature checkout"; has "and an end" "stop after"
+node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); l.features[0].done_criteria = Array(40).fill("Works ".repeat(40)); fs.writeFileSync(process.argv[1], JSON.stringify(l))' "$P/feature_list.json"; e goal
+if [ "${#out}" -le 4000 ] && [ "${#out}" -gt 100 ]; then ok "never longer than /goal takes: ${#out} characters"; else bad "${#out} characters for /goal"; fi
+ledger planned; e goal; is "without an active feature there is no goal" "$rc" 2
+
 echo "=== side by side ==="
 ledger in-progress
 (cd "$P" && for i in 1 2 3 4 5 6 7 8; do node "$E" run --criterion 1 -- "echo $i" > /dev/null 2>&1 & done; wait)
