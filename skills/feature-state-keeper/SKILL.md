@@ -19,7 +19,7 @@ To pick up the work, read the handoff and the top of `feature_list.json`, where 
 
 One feature is `in-progress` at a time, unless AGENTS.md says that this project works on several.
 
-- **The user asks for something else.** Say what is open and in what state before you start, and keep the two apart: the unfinished changes of the active feature do not end up in the same commit. A small fix needs no feature of its own and does not change the active one. Anything larger becomes a feature: `planned` if it can wait. If it goes first, the active one goes back to `planned`, or to `blocked` with a `blockedReason`.
+- **The user asks for something else.** Say what is open and in what state before you start, and keep the two apart: the unfinished changes of the active feature do not end up in the same commit. A small fix needs no entry in `feature_list.json` and does not change the active feature. Anything larger becomes a feature: `planned` if it can wait. If it goes first, the active one goes back to `planned`, or to `blocked` with a `blockedReason`.
 - **You find more work yourself.** Tell the user, and do not start it. What is more than a small fix becomes a `planned` feature.
 
 ## Adding a feature
