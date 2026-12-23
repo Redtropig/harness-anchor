@@ -504,8 +504,9 @@ can resume from disk, not from chat memory.
    (golden-rules count and size) · TOC structural changes since the anchor. If the script
    fails the ritual stops and reports — the gathering is never hand-replayed (writes follow it).
 2. Identifies the active feature from the facts (asks if none).
-3. **Overwrites** `session-handoff.md` (timestamp, active feature, what's in flight,
-   build/test/lint state, the ONE next action, risks; ≤ 300 words).
+3. **Overwrites** `session-handoff.md` (timestamp, active feature, the ONE next action,
+   what's in flight, build/test/lint state, risks; ≤ 300 words). The next session's banner
+   shows the next action, and how many commits the file is behind.
 4. **Prepends** a dated entry to `progress.md` (append-only history) — via
    `progress-prepend.mjs`, which inserts after the header without loading the whole file.
 5. Updates `feature_list.json` status if warranted (`pass` only with evidence; else

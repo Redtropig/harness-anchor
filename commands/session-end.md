@@ -29,10 +29,10 @@ consumes its facts.
    were we working on this session?"* — use the answer for the progress entry.
 
 3. **Write `session-handoff.md`** (overwrite). Fields: ISO-8601 UTC timestamp ·
-   active feature id · what's in flight (2-5 bullets) · build/test/lint state
-   (from the init.sh fact + this session's runs, with timestamps) · **next
-   session's first action** (ONE concrete thing — the most important field) ·
-   risks. Keep ≤ 300 words.
+   active feature id · `## Next action` (ONE concrete thing, first of the
+   sections: the next session's banner shows exactly this) · what's in flight
+   (2-5 bullets) · build/test/lint state (from the init.sh fact + this session's
+   runs, with timestamps) · open questions · risks. Keep ≤ 300 words.
 
 4. **Prepend the `progress.md` entry.** Compose the section (template shape:
    `## YYYY-MM-DD HH:MM — Session N`, Accomplished / Files changed / Evidence

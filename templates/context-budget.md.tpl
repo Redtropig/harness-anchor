@@ -9,7 +9,7 @@
 |---|---|---|---|
 | `using-superpowers` | superpowers SessionStart | ~1500 | If superpowers is installed — its own budget, separate from harness-anchor's cap |
 | harness-anchor injection (= the three parts below) | this plugin's SessionStart | **generic ≈1250 / C-C++ ≈1630 measured / 2400 cap** | Hard-capped at 9500 chars, because Claude Code passes on at most 10,000 |
-| ├ state banner | `<harness-anchor-state>` block | ~150 | active feature, project type, TOC freshness, golden-rules count, state-budget sentinel, handoff head (first 10 lines) |
+| ├ state banner | `<harness-anchor-state>` block | ~150 | active feature, project type, TOC freshness, golden-rules count, state-budget sentinel, next action from the handoff |
 | ├ TOC view | `<project-toc>` adaptive block | leftover-sized (~1700 available on a generic project) | full `## Files` when it fits; directory map (or just its top levels) on large repos |
 | └ meta-skill body | `using-harness-anchor` SKILL.md | ~1050 generic / ~1200 C-C++ | injected slimmed (no frontmatter; cpp-only regions gated by cpp-detect; os-<name> regions gated by HA_OS); truncated last if the cap would be exceeded |
 

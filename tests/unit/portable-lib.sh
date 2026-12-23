@@ -213,5 +213,125 @@ expect_eq "written in the same second as the last commit" "$(ha_commits_behind "
 work_at 1700000001; expect_eq "and a commit one second later" "$(ha_commits_behind "$R" h.md)" "1"
 expect_eq "nor can a folder outside git"      "$(ha_commits_behind "$ROOT/proj" feature_list.json)" ""
 
+# ---- ha_next_action: the one line of a handoff that matters ----
+H="$ROOT/handoff.md"
+next_is() { cat > "$H"; expect_eq "$1" "$(ha_next_action "$H")" "$2"; }
+next_is "its own section, first" "Wire the renderer into the CLI." <<'MD'
+# Session Handoff
+
+**Last updated**: 2026-12-01
+
+## Next action
+
+<!-- The ONE concrete thing
+to do first. -->
+
+Wire the renderer into the CLI.
+
+## In flight
+- something else
+MD
+next_is "the section name used until v0.18.1" "Run the migration, then drop the old table." <<'MD'
+# Session Handoff
+
+> Single-page "what's the state of work right now" for the next agent.
+
+**Active feature**: db
+
+## What's in flight
+- the migration
+
+## Open question / next-session first action
+<!-- The ONE concrete thing the next session should do first -->
+- Run the migration, then drop
+  the old table.
+- A second item that is not the next action.
+MD
+next_is "the title does not count" "Add the cart page." <<'MD'
+# Session Handoff — Next.js shop
+
+**Active feature**: cart
+
+## Next action
+Add the cart page.
+MD
+next_is "nor does a heading that only mentions the next agent" "Finish the parser." <<'MD'
+# Session Handoff
+
+## What the next agent must NOT touch
+- the payments table
+
+## Next steps
+1. Finish the parser.
+2. Write the docs.
+MD
+next_is "a heading that opens with the words goes first" "Wire the cart." <<'MD'
+## Risks for the next step
+Never touch payments.
+
+## Status and next steps
+Nothing is broken.
+
+## ➡️ 1. Next action
+Wire the cart.
+MD
+next_is "a heading that ends with them, if there is no better one" "Write the docs." <<'MD'
+## Risks for the next step
+Never touch payments.
+
+## Status / next steps
+Write the docs.
+MD
+next_is "a Chinese heading for what not to do" "把渲染器接入命令行。" <<'MD'
+## 接下来不要动的文件
+- payments.py
+
+## 二、下一步
+- 把渲染器接入命令行。
+MD
+next_is "steps as headings of their own" "Wire the cart" <<'MD'
+# Session Handoff
+
+## Next steps
+
+### 1. Wire the cart
+Start with the button.
+
+### 2. Test it
+MD
+next_is "what's next" "Ship it." <<'MD'
+## What's next?
+Ship it.
+MD
+next_is "a Chinese heading" "把渲染器接入命令行。" <<'MD'
+# 交接
+
+## 下一步
+- 把渲染器接入命令行。
+MD
+next_is "a line instead of a section" "implement the parser" <<'MD'
+# Session Handoff
+Active feature: feat-1
+**Next action:** implement the parser
+MD
+next_is "a template nobody filled in" "" <<'MD'
+# Session Handoff
+
+## Next action
+
+<!-- The ONE concrete thing to do first. -->
+
+## In flight
+MD
+next_is "no word about what is next" "" <<'MD'
+# Session Handoff
+Everything works.
+MD
+{ printf '## Next action\n'; printf 'w%.0s' $(seq 1 900); echo; } > "$H"
+expect_eq "cut to 300 characters" "$(ha_next_action "$H" | wc -c | tr -d ' ')" "300"
+{ printf '## Next action\n'; printf '结%.0s' $(seq 1 900); echo; } > "$H"
+expect_eq "characters, not bytes, in any locale" "$(LC_ALL=C ha_next_action "$H" | wc -c | tr -d ' ')" "900"
+expect_eq "no such file" "$(ha_next_action "$ROOT/none.md")" ""
+
 echo ""; echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

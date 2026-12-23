@@ -164,9 +164,10 @@ This file is **overwritten** at end of session — it should reflect *current* s
 Required fields:
 - Last updated timestamp
 - Active feature id
+- `## Next action`: the ONE concrete thing to do first. The next session's banner shows
+  the first paragraph of this section, so keep it the first section
 - What's in flight (2-5 bullets)
 - Build/test/lint state (pass/fail/not-run + timestamp)
-- The ONE concrete next action
 - Risks / things to avoid
 
 Aim for ≤ 300 words. The next session should be able to resume from this alone.

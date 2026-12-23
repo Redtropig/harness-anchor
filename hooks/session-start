@@ -6,7 +6,7 @@
 #   - TOC freshness (git-commit anchor algorithm)
 #   - Project type (cpp|generic, via scripts/cpp-detect.sh)
 #   - State-file budget sentinel (only when a budgeted file exceeds its cap; see step 2d)
-#   - Session handoff head (first 10 lines of session-handoff.md)
+#   - Next action (from session-handoff.md, with how far that file is behind)
 #   - Compact notice line (only when the hook fired with stdin source=="compact")
 #   - Platform line (HA_OS taxonomy: windows (Git-Bash) | darwin | linux)
 #   - using-harness-anchor SKILL.md body (the meta-skill, injected slimmed:
@@ -203,12 +203,23 @@ main() {
         toc_status="absent (run /harness-anchor:index-project to create PROJECT-TOC.md)"
     fi
 
-    # ---- 4. Session handoff head ----
-    handoff_head=""
-    handoff_file="$PROJECT_DIR/session-handoff.md"
-    if [ -f "$handoff_file" ]; then
-        handoff_head=$(head -n 10 "$handoff_file" 2>/dev/null || true)
-        handoff_head="${handoff_head:0:600}"   # the user's text must not push out the rules
+    # ---- 4. Next action, from the last session's handoff ----
+    next_action=""
+    [ -f "$flist" ] && next_action="(no session-handoff.md — /harness-anchor:session-end writes it)"
+    if [ -f "$PROJECT_DIR/session-handoff.md" ]; then
+        next_action=$(ha_next_action "$PROJECT_DIR/session-handoff.md")
+        if [ -n "$next_action" ]; then
+            behind=$(ha_commits_behind "$PROJECT_DIR" session-handoff.md)
+            case "$behind" in
+                "") handoff_age="" ;;
+                0)  handoff_age=", up to date" ;;
+                1)  handoff_age=", 1 commit behind" ;;
+                *)  handoff_age=", $behind commits behind" ;;
+            esac
+            next_action="$next_action (session-handoff.md$handoff_age)"
+        else
+            next_action="(not found in session-handoff.md — read the file)"
+        fi
     fi
 
     # ---- 5. Assemble banner ----
@@ -277,13 +288,9 @@ State budget:     ${state_budget_line}"
 C/C++ setup:      ${cpp_init_hint}"
     fi
 
-    if [ -n "$handoff_head" ]; then
+    if [ -n "$next_action" ]; then
         banner="${banner}
-Last session handoff (first 10 lines):
-${handoff_head}"
-    else
-        banner="${banner}
-Last session handoff: (no session-handoff.md — run /harness-anchor:anchor or /harness-anchor:session-end)"
+Next action:      ${next_action}"
     fi
 
     banner="${banner}

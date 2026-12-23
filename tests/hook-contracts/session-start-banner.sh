@@ -57,7 +57,7 @@ cat > feature_list.json <<'EOF'
   "features": [
     {
       "id": "feat-1",
-      "name": "Feature One",
+      "name": "Feature One — 结算",
       "description": "test feature",
       "status": "in-progress",
       "done_criteria": ["build"]
@@ -95,7 +95,22 @@ else
     assert_json_valid "$output"
     assert_contains "SessionStart" "$output"
     assert_contains "harness-anchor-state" "$output"
-    assert_contains "feat-1" "$output"
+    # Decoded, because this also has to hold on Windows, where Python reads and prints
+    # in the system's code page unless told otherwise.
+    ctx=$(printf '%s' "$output" | ha_json_field hookSpecificOutput.additionalContext)
+    assert_contains "feat-1: Feature One — 结算" "$ctx"
+    assert_contains "src/main.cpp. — entry point" "$ctx"
+    # The handoff was committed with everything else, so nothing has moved past it.
+    assert_contains "Next action:      implement parser (session-handoff.md, up to date)" "$output"
+    for n in 1 2; do echo $n >> work.c; git add work.c; git commit -qm work; done
+    output=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+    assert_contains "implement parser (session-handoff.md, 2 commits behind)" "$output"
+    cp "$PLUGIN_ROOT/templates/session-handoff.md.tpl" session-handoff.md
+    output=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+    assert_contains "Next action:      (not found in session-handoff.md" "$output"
+    rm session-handoff.md
+    output=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" CLAUDE_PROJECT_DIR="$TMPDIR" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null || true)
+    assert_contains "Next action:      (no session-handoff.md" "$output"
 fi
 
 # ---- Negative: non-anchored dir ----
@@ -112,6 +127,8 @@ if [ -z "$output2" ]; then
 else
     assert_json_valid "$output2"
     assert_contains "SessionStart" "$output2"
+    # /session-end refuses a project that is not anchored, so it is not suggested there.
+    case "$output2" in *"Next action:"*) echo "  FAIL suggests a handoff"; FAIL=$((FAIL+1)) ;; *) echo "  OK   says nothing about a handoff"; PASS=$((PASS+1)) ;; esac
 fi
 
 # ---- /cpp-init recommendation: anchored C/C++ project missing clang config ----

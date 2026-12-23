@@ -13,7 +13,7 @@
 # Functions: ha_platform_init, ha_normalize_path, ha_find_project_root,
 #   ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_active, ha_mtime, ha_python, ha_code_state,
-#   ha_commits_behind, ha_cut.
+#   ha_commits_behind, ha_next_action, ha_cut.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -334,6 +334,72 @@ ha_commits_behind() {
             git -C "$1" rev-list --count --since="@$((written + 1))" HEAD -- .
         fi
     } 2>/dev/null
+}
+
+ha_next_action() {
+    # $1 = session-handoff.md → its next action on one line, at most 300 characters.
+    # That is the first paragraph, list item or subheading below a heading that opens
+    # with words such as "Next action", "Next steps", "What's next" or 下一步. Failing
+    # that, a line "Next action: ...", and failing that, a heading with those words after
+    # a slash or an "and". Empty if there is none: comments do not count, so a template
+    # nobody filled in has no next action.
+    local text=""
+    [ -f "${1:-}" ] || return 0
+    text=$(LC_ALL=C awk '
+        function plain(t) { sub(/^[ \t]*([-*+]|[0-9]+[.)])[ \t]+/, "", t); gsub(/^[ \t]+|[ \t]+$/, "", t); return t }
+        function rank(h,   n, i, part) {    # 1: it opens with the words, 2: a part of it does
+            h = tolower(h)
+            if (h ~ /(下一步|接下来)[^ ]*(不|勿|别)/) return 0
+            if (h ~ /^[ \t0-9.)*_]*(下一步|接下来)/) return 1
+            if (h ~ /( |、)(下一步|接下来)/) return 2
+            n = split(h, part, /[\/|&]| and |—|–| - /)
+            for (i = 1; i <= n; i++) {
+                sub(/^[^a-z]+/, "", part[i]); sub(/^((the|my|our|your|immediate|recommended|suggested|proposed) )+/, "", part[i])
+                if (part[i] ~ /^(next|first)[- ]?(session)?(.s)?[- ]*(first )?(concrete )?(action|step)/ ||
+                    part[i] ~ /^(what.?.?.s|up) next|^next( up| session)?[ \t:?]*$/) return i == 1 ? 1 : 2
+            }
+            return 0
+        }
+        function done() {                   # this section has given its answer
+            if (found == "") return
+            if (inside == 1) { first = found; exit }
+            if (second == "") second = found
+            found = ""; inside = 0
+        }
+        {
+            sub(/\r$/, ""); rest = $0; line = ""
+            while (rest != "") {            # cut out comments, also over several lines
+                if (comment) {
+                    i = index(rest, "-->"); if (i == 0) break
+                    rest = substr(rest, i + 3); comment = 0
+                } else {
+                    i = index(rest, "<!--"); if (i == 0) { line = line rest; break }
+                    line = line substr(rest, 1, i - 1); rest = substr(rest, i + 4); comment = 1
+                }
+            }
+        }
+        line ~ /^#+[ \t]/ {
+            match(line, /^#+/); level = RLENGTH; h = substr(line, level + 1)
+            done()
+            if (inside && level > depth) { found = plain(h); done(); next }
+            inside = level > 1 ? rank(h) : 0; depth = level
+            next
+        }
+        !inside {
+            if (other == "" && tolower(line) ~ /^[ \t*_-]*next[^:]*action[^:]*:/) {
+                other = line; sub(/^[^:]*:[ \t*_]*/, "", other)
+            }
+            next
+        }
+        line ~ /^[ \t]*$/ { done(); next }
+        {
+            if (line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) done()   # the next item
+            if (inside) found = (found == "" ? "" : found " ") plain(line)
+        }
+        END { if (first == "" && inside == 1) first = found
+              if (second == "" && inside == 2) second = found
+              print (first != "" ? first : other != "" ? other : second) }' "$1" 2>/dev/null)
+    ha_cut "$text" 300
 }
 
 ha_cut() {

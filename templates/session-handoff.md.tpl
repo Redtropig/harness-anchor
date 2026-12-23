@@ -1,13 +1,17 @@
 # Session Handoff
 
-> Single-page "what's the state of work right now" for the next agent.
-> Overwritten at every `/harness-anchor:session-end` (budget: ≤ 300 words / ~4KB — this file never grows). For history, see `progress.md`.
+> What the next session needs to know right now. `/harness-anchor:session-end` overwrites it
+> every time (budget: ≤ 300 words / ~4KB — this file never grows). For history, see `progress.md`.
 
 **Last updated**: YYYY-MM-DD HH:MM
 **Last session**: N (see progress.md entry N)
 **Active feature**: <feature-id from feature_list.json>
 
-## What's in flight
+## Next action
+
+<!-- The ONE concrete thing the next session should do first. The start-up banner shows it. -->
+
+## In flight
 
 <!-- 2-5 bullet points: what was just being worked on -->
 
@@ -19,9 +23,9 @@
 - Last tests:
 - Last lint:
 
-## Open question / next-session first action
+## Open questions
 
-<!-- The ONE concrete thing the next session should do first -->
+<!-- What the user still has to decide -->
 
 ## Risks / things to NOT touch
 
