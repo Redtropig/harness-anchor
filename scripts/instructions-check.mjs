@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 /**
  * instructions-check.mjs — What AGENTS.md and CLAUDE.md tell an agent to use, and is not
- * there: files, npm scripts, make targets, imports. An agent follows a line that is out of
- * date and fails, and seldom corrects it.
+ * there any more. An agent follows a line that is out of date and fails, and seldom corrects
+ * it.
  *
- * It reads code in backticks and in code blocks, links and @imports. Not every word with a
- * slash is a path, so a file is only named if git has had it, or if it looks like a file of
- * this project: it has an extension, or its first folder is there. What a build makes is
- * left out, and so are patterns, placeholders and commands for another folder.
- * Not noticed: options and commands of programs, and text without backticks.
+ * It reads code in backticks and in code blocks, links, and @imports, and names
+ *   - a file or folder that git has had and that is gone, with the commit and the new name.
+ *     One that never was is an example, a pattern, or a place in another project;
+ *   - a link or an import that leads nowhere;
+ *   - `npm run <script>` and `make <target>` if there is no such script or target here, and
+ *     the command is not for another folder.
+ * Not noticed: options and commands of programs, text without backticks, and in a shallow
+ * clone what was removed before its history begins.
  *
  * Usage: instructions-check.mjs [--target <dir>]     any folder of the project
  * Exit:  0, with one line per finding and at most 20 · 2 usage error
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { projectDir } from './lib/project.mjs';
 
 const [flag, given] = process.argv.slice(2);
@@ -25,69 +28,119 @@ if ((flag !== undefined && flag !== '--target') || !statSync(given ?? '.', { thr
 }
 const root = projectDir(given ?? '.');
 const git = (...args) => {
-    const { status, stdout } = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
-    return status === 0 ? stdout.trim() : '';
+    const options = { encoding: 'utf8', timeout: 20_000, maxBuffer: 2 ** 28 };   // a long history can take a while
+    const { status, stdout } = spawnSync('git', ['-C', root, '--literal-pathspecs', '-c', 'core.quotePath=false', ...args], options);
+    return status === 0 ? stdout.split('\n').filter(Boolean) : [];
 };
 const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return null; } };
+const isHere = (path) => existsSync(join(root, path));
 
-// ---- what is there ----
-let scripts = null;
-try { scripts = JSON.parse(read('package.json')).scripts ?? {}; } catch { /* no package.json, or none that can be read */ }
+// ---- commands ----
+const scriptsOf = (name) => { try { return JSON.parse(read(name)).scripts ?? {}; } catch { return null; } };
+const scripts = scriptsOf('package.json');
 const makefile = ['GNUmakefile', 'makefile', 'Makefile'].map(read).find((text) => text !== null);
-// With another file, or a rule for any name, nobody can tell without running make.
-const targets = makefile === undefined || /^\s*-?include\s|^[^\t#]*%[^:=]*:/m.test(makefile) ? null
+// With another file, a rule for any name, or a name in a variable, only make itself can tell.
+const targets = makefile === undefined || /^\s*-?include\s|^[^\t#]*%[^:=]*:|^[^\t#:=]*\$[({][^:=]*:/m.test(makefile) ? null
     : new Set([...makefile.matchAll(/^([^\s#:=][^#:=]*):(?!=)/gm)].flatMap(([, names]) => names.trim().split(/\s+/)));
+const tracked = git('ls-files');
+const inAnotherPackage = (script) => tracked.some((path) => path.endsWith('/package.json') && script in (scriptsOf(path) ?? {}));
 
-/** What is wrong with a path that somebody has written down, or ''. */
-function pathTrouble(word) {
-    const path = word.replace(/^["'(]+|["'),;]+$/g, '').replace(/^\.\//, '').replace(/(::.*|:\d+(-\d+)?|#.*)$/, '').replace(/\/$/, '');
-    const isPath = /^[\w.+-][\w.@+[\]()-]*(\/[\w.@+[\]()-]+)*$/.test(path) && !/^(path\/to\/|\.\.?$)/.test(path);
-    if (!isPath || existsSync(join(root, path))) return '';
-    const [first, ...rest] = path.split('/');
-    const hasExtension = /\.[A-Za-z][A-Za-z0-9]{0,9}$/.test(path);
-    // "card.py" may be in any folder. Without a slash, only history can tell a file from a word.
-    if (!rest.length && (!hasExtension || git('ls-files', '--', `*/${path}`))) return '';
-    if (git('check-ignore', '--', path) || /(^|\/)(node_modules|dist|build|target|out|\.harness-anchor)\//.test(`${path}/`)) return '';
+let isAway = false;   // after a cd, the rest of the line or the block is for another folder
+/** What is wrong with a line of commands: one phrase for each. */
+function commandTrouble(line) {
+    const trouble = [];
+    for (const part of line.split(/&&|\|\||[;|]/)) {
+        const command = part.trim().replace(/^[$>({\s]+/, '').replace(/^(\w+=\S*\s+)+/, '');
+        const [program, ...rest] = command.split(/\s+/);
+        if (program === 'cd' || program === 'pushd') isAway = true;
+        if (isAway || rest.some((word) => /^(-[CFIfrw]|--(prefix|filter|workspaces?|recursive|cwd|dir|directory|file)(=.*)?)$/.test(word))) continue;
+        const words = rest.filter((word) => !/^-|=/.test(word));   // no options, no variables
 
-    const gone = git('log', '-1', '--diff-filter=D', '--no-renames', '--format=%h %as', '--', path);
-    if (gone) {
-        const [commit, day] = gone.split(' ');
-        const move = git('show', '--format=', '--name-status', '-M', '--diff-filter=R', commit).split('\n').map((line) => line.split('\t')).find(([, from]) => from === path);
-        return `names ${path}, ${move ? `renamed to ${move[2]}` : 'removed'} in ${commit} (${day})`;
+        if (scripts && /^(npm|pnpm|yarn|bun)$/.test(program)) {
+            const script = /^run(-script)?$/.test(words[0]) ? words[1] : program === 'npm' && /^(test|start)$/.test(words[0]) ? words[0] : undefined;
+            const isKnown = !/^[\w:.-]+$/.test(script ?? '*') || script in scripts || inAnotherPackage(script)
+                || (script === 'start' && isHere('server.js'))
+                // The others also run programs that a package has brought.
+                || (program !== 'npm' && (!isHere('node_modules/.bin') || isHere(`node_modules/.bin/${script}`) || script.includes('.')));
+            if (!isKnown) trouble.push(`says \`${command}\`, but package.json has no script "${script}"`);
+        }
+        if (targets && program === 'make') {
+            const target = words.find((word) => /^[\w.-]+$/.test(word) && !/^\d+$/.test(word) && !targets.has(word));
+            if (target && words.every((word) => /^[\w./-]+$/.test(word))) trouble.push(`says \`${command}\`, but the Makefile has no target "${target}"`);
+        }
     }
-    const looksLikeOurs = rest.length && (existsSync(join(root, first)) || (hasExtension && !first.includes('.')));
-    return looksLikeOurs ? `names ${path}, which is not there${git('rev-parse', '--git-dir') ? ' and never was, says git' : ''}` : '';
+    return trouble;
 }
 
-/** What is wrong with a command: one phrase per problem. */
-function commandTrouble(command) {
-    if (/(^|[;&|]\s*)cd\s|\s(-C|--prefix|--filter|--workspace|-w|--cwd)[ =]/.test(command)) return [];
-    const [, script] = /\b(?:npm|pnpm|yarn|bun) run(?:-script)? ([\w:.-]+)/.exec(command) ?? /\bnpm (test|start)\b/.exec(command) ?? [];
-    const [, wanted = ''] = /(?:^|[;&|]\s*)make\s+([^;&|#]*)/.exec(command) ?? [];
-    return [
-        ...(script && scripts && !(script in scripts) && !(script === 'start' && existsSync(join(root, 'server.js'))) ? [`says \`${command}\`, but package.json has no script "${script}"`] : []),
-        ...(targets ? wanted.split(/\s+/).filter((word) => /^[\w.-]+$/.test(word) && !word.startsWith('-') && !targets.has(word)).slice(0, 1)
-            .map((word) => `says \`${command}\`, but the Makefile has no target "${word}"`) : []),
-    ];
+// ---- paths ----
+/** The path in `word`, without what is around it: `"./src/pay.py:12",` → src/pay.py. '' if it is none. */
+function pathIn(word) {
+    const path = word.replace(/^["'(]+|["'),;]+$/g, '').replace(/^\.\//, '').replace(/(::.*|:\d+(-\d+)?|#.*)$/, '').replace(/\/$/, '');
+    return !path || /[*?<>${}|\\"'`=,:]|^[-/~.]\/?$|^[-/~]|(^|\/)\.\.(\/|$)|\.{3}/.test(path) ? '' : path;
+}
+
+/** When git has lost each of `paths`: a Map of path → "renamed to docs/new.md in 1a2b3c4 (2026-12-23)". */
+function whatBecameOf(paths) {
+    const lost = new Map();
+    let commit = '';
+    // One walk through the history for all of them, the newest commit first.
+    for (const line of paths.length ? git('log', '--diff-filter=D', '--no-renames', '--relative', '--name-only', '--format=\x01%h %as', '--', ...paths) : []) {
+        if (line.startsWith('\x01')) { commit = line.slice(1); continue; }
+        for (const path of paths) if (!lost.has(path) && (line === path || line.startsWith(`${path}/`))) lost.set(path, commit);
+    }
+    for (const [path, found] of lost) {
+        const [id, day] = found.split(' ');
+        const moves = git('show', '--format=', '--name-status', '--relative', '-M', '--diff-filter=R', id).map((line) => line.split('\t'));
+        const [, from, to] = moves.find(([, old]) => old === path || old.startsWith(`${path}/`)) ?? [];
+        const rest = from?.slice(path.length);   // of a folder, the file in it
+        const target = to?.endsWith(rest) ? to.slice(0, to.length - rest.length) : '';
+        lost.set(path, `${from ? 'renamed' : 'removed'}${target && isHere(target) ? ` to ${target}` : ''} in ${id} (${day})`);
+    }
+    return lost;
 }
 
 // ---- what is written ----
-const findings = [];
-for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+const found = [];    // { where, trouble } or { where, how, path }, in the order of the text
+const names = new Set(tracked.map((path) => basename(path)));
+for (const file of ['AGENTS.md', 'CLAUDE.md']) {
     // Comments are not loaded. Their line breaks stay, for the numbers of the lines.
-    const text = (read(name) ?? '').replace(/<!--[\s\S]*?(-->|$)/g, (comment) => comment.replace(/[^\n]/g, ''));
-    let fence = false;
+    const text = (read(file) ?? '').replace(/<!--[\s\S]*?(-->|$)/g, (comment) => comment.replace(/[^\n]/g, ''));
+    let isBlock = false;
     text.split('\n').forEach((line, i) => {
-        if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
-        const code = fence ? [line.replace(/\s#\s.*$/, '').trim()] : [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1].trim());
-        const prose = fence ? '' : line.replace(/`[^`]*`/g, '');
-        const paths = [
-            ...code.flatMap((span) => (existsSync(join(root, span)) ? [] : span.split(/\s+/))),   // a name can have a space in it
-            ...[...prose.matchAll(/(?:^|\s)@([\w./-]+\.\w+)/g)].map((match) => match[1]),
-            ...[...prose.matchAll(/\]\(([^)\s:]+)\)/g)].map((match) => match[1]).filter((link) => !/^[#/]/.test(link)),
-        ];
-        for (const problem of new Set([...code.flatMap(commandTrouble), ...paths.map(pathTrouble)])) if (problem) findings.push(`${name}:${i + 1} ${problem}`);
+        const where = `${file}:${i + 1}`;
+        if (/^\s*(```|~~~)/.test(line)) { isBlock = !isBlock; isAway = false; return; }
+        const code = isBlock ? [line.replace(/\s#\s.*$/, '').trim()] : [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1].trim());
+        for (const span of code) {
+            if (!isBlock) isAway = false;
+            for (const trouble of commandTrouble(span)) found.push({ where, trouble });
+            if (isHere(span)) continue;   // a name can have a space in it
+            for (const word of span.split(/\s+/)) {
+                const path = pathIn(word);
+                // Without a slash it needs an extension, and "card.py" may be in any folder.
+                if (path && !isHere(path) && (path.includes('/') || /\/["'),;]*$/.test(word) || (/\.[A-Za-z]\w{0,9}$/.test(path) && !names.has(path)))) found.push({ where, how: 'names', path });
+            }
+        }
+        if (isBlock) return;
+        const prose = line.replace(/`[^`]*`/g, '');
+        const links = [...prose.matchAll(/\]\(([^)\s:]+)\)/g)].filter(([, link]) => /[./]/.test(link)).map(([, link]) => ['links to', link]);
+        const imports = [...prose.matchAll(/(?:^|\s)@([\w./-]+\.(?:mdc?|markdown|rst|adoc|txt|json|ya?ml|toml))\b/g)].map(([, path]) => ['imports', path]);
+        for (const [how, word] of [...links, ...imports]) {
+            const path = pathIn(word.replace(/%20/g, ' '));
+            if (path && !isHere(path)) found.push({ where, how, path });
+        }
     });
 }
-for (const finding of findings.slice(0, 20)) console.log(finding);
-if (findings.length > 20) console.log(`and ${findings.length - 20} more`);
+// What is not checked out here is still there. What git ignores comes from a build or belongs to one person.
+const candidates = [...new Set(found.map(({ path }) => path).filter(Boolean))].filter((path) => !tracked.some((name) => name === path || name.startsWith(`${path}/`)));
+const ignored = new Set(candidates.length ? git('check-ignore', '--', ...candidates) : []);
+const lost = whatBecameOf(candidates.filter((path) => !ignored.has(path) && !/(^|\/)(node_modules|dist|build|target|out|\.harness-anchor)(\/|$)/.test(path)));
+
+const findings = new Set(found.map(({ where, trouble, how, path }) => {
+    if (trouble) return `${where} ${trouble}`;
+    if (lost.has(path)) return `${where} ${how} ${path}, ${lost.get(path)}`;
+    return how !== 'names' && candidates.includes(path) && !ignored.has(path) ? `${where} ${how} ${path}, which is not there` : '';
+}));
+findings.delete('');
+const lines = [...findings];
+for (const line of lines.slice(0, 20)) console.log(line);
+if (lines.length > 20) console.log(`and ${lines.length - 20} more`);

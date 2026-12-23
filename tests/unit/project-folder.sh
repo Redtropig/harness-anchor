@@ -23,8 +23,8 @@ printf '### GR-1 — no floats\n- **Why / origin:** a bug\n- **Check:** `grep -r
 { echo '# Progress'; for i in $(seq 22 -1 1); do printf '\n## Session %d\n\n- work\n' "$i"; done; } > "$P/progress.md"
 printf 'cmake_minimum_required(VERSION 3.20)\nproject(shop C)\n' > "$P/CMakeLists.txt"
 printf 'int total_of(void)\n{\n    return 1;\n}\n' > "$P/src/total.c"
-echo '`total_of` returns 1.' > "$P/README.md"; echo x > "$IN/a.txt"
-git -C "$P" add -A; git -C "$P" commit -qm start; git -C "$P" switch -qc work
+echo '`total_of` returns 1.' > "$P/README.md"; echo x > "$IN/a.txt"; echo x > "$P/src/gone.c"
+git -C "$P" add -A; git -C "$P" commit -qm start; git -C "$P" rm -q src/gone.c; git -C "$P" commit -qm "one file less"; git -C "$P" switch -qc work
 sed 's/return 1/return 2/' "$P/src/total.c" > "$T/c" && cat "$T/c" > "$P/src/total.c"; git -C "$P" commit -qam change
 
 # ---- reading ----

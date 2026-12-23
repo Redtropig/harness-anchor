@@ -166,7 +166,7 @@ ha_evidence "$TARGET" 2>/dev/null || echo "(unknown)"
 echo ""
 echo "### Instructions"
 if wrong=$(node "$SCRIPT_DIR/instructions-check.mjs" --target "$TARGET" 2>/dev/null); then
-    if [ -n "$wrong" ]; then printf '%s\n' "$wrong" | sed 's/^/- /'; else echo "- (nothing that is not there)"; fi
+    if [ -n "$wrong" ]; then printf '%s\n' "$wrong" | sed 's/^/- /'; else echo "- (nothing that is gone)"; fi
 else
     echo "- (needs Node)"
 fi

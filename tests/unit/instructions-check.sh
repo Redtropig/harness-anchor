@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit test for scripts/instructions-check.mjs: what AGENTS.md and CLAUDE.md tell an agent to
-# use, and is not there. An agent follows such a line, fails, and seldom corrects the file.
-# Most of what stands in backticks is no path, so half of this is about keeping quiet.
+# use, and is not there any more. An agent follows such a line, fails, and seldom corrects the
+# file. Most of what stands in backticks is no path, so half of this is about keeping quiet.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CHECK="$SCRIPT_DIR/../../scripts/instructions-check.mjs"
@@ -21,9 +21,14 @@ printf 'CC := cc\nall: build\n\nbuild test:\n\techo x\n' > "$P/Makefile"
 git -C "$P" add -A; git -C "$P" commit -qm start
 git -C "$P" rm -q scripts/old-lint.sh; git -C "$P" commit -qm "remove the lint script"; removed=$(git -C "$P" rev-parse --short HEAD)
 git -C "$P" mv docs/setup.md docs/install.md; git -C "$P" commit -qm "rename a page"
+mkdir "$P/legacy"; for f in a b c; do echo "a page about $f, long enough to be recognised" > "$P/legacy/$f.md"; done; git -C "$P" add -A; git -C "$P" commit -qm legacy
+git -C "$P" mv legacy archive; git -C "$P" commit -qm "rename a folder"
+echo "a page that moves twice, long enough" > "$P/docs/one.md"; git -C "$P" add -A; git -C "$P" commit -qm one
+git -C "$P" mv docs/one.md docs/two.md; git -C "$P" commit -qm two; git -C "$P" mv docs/two.md docs/three.md; git -C "$P" commit -qm three
 
 says() { out=$(node "$CHECK" --target "${1:-$P}" 2>&1); rc=$?; }
 manual() { printf '%s\n' "$@" > "$P/AGENTS.md"; says; }
+hasnt() { if [[ "$out" == *"$2"* ]]; then bad "$1: '$2' is in: $out"; else ok "$1"; fi; }
 has()  { if [[ "$out" == *"$2"* ]]; then ok "$1"; else bad "$1: no '$2' in: $out"; fi; }
 quiet() { if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "quiet: $1"; else bad "should be quiet: $1 — $out"; fi; }
 
@@ -31,11 +36,16 @@ quiet() { if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "quiet: $1"; else bad "sh
 manual '# Shop' '' 'Run `bash scripts/old-lint.sh src` first.'
 has "a script that was removed, with file and line" "AGENTS.md:3 names scripts/old-lint.sh"; has "since when" "removed in $removed"
 manual 'See `docs/setup.md`.';                     has "a page that was renamed, with its new name" "docs/install.md"
-manual 'The rates are in `src/pay/rates.json`.';   has "a file that never was, in a folder that is there" "src/pay/rates.json"; has "and it says that" "never"
+manual 'Old pages: `legacy/`';                     has "a folder that was renamed" "names legacy, renamed to archive"
+manual 'See `docs/one.md`.';                       has "a page that was renamed twice" "docs/one.md, renamed in"; hasnt "without a name that is gone as well" "docs/two.md"
 manual '- Test: `npm run lint`';                   has "a script that package.json lacks" 'package.json has no script "lint"'
 manual '- Check: `make lint`';                     has "a target that the Makefile lacks" 'the Makefile has no target "lint"'
-manual '@docs/style.md';                           has "an import that loads nothing" "docs/style.md"
-manual '[the plan](docs/plan.md)';                 has "a link that leads nowhere" "docs/plan.md"
+manual '`npm run build:web && npm run typecheck`'; has "the second command of a line" 'no script "typecheck"'
+manual '`npm run --silent lint -- --fix`';         has "a script behind an option" 'no script "lint"'
+manual '`make build && make gone`';                has "a second target" 'no target "gone"'
+manual '`make -j 4 build gone`';                   has "a target behind another one" 'no target "gone"'
+manual '@docs/style.md' '@golden-rules.md';        has "an import that loads nothing" "AGENTS.md:1 imports docs/style.md, which is not there"; has "also without a folder" "AGENTS.md:2 imports golden-rules.md"
+manual '[the plan](PLAN.md#next) and [a page](docs/setup.md)'; has "a link that leads nowhere" "links to PLAN.md, which is not there"; has "or led somewhere once" "links to docs/setup.md, renamed to docs/install.md"
 manual '```bash' 'npm run deploy   # to staging' '```'; has "a line of a code block" '"deploy"'
 printf 'Use `scripts/old-lint.sh`.\n' > "$P/CLAUDE.md"; echo '# Shop' > "$P/AGENTS.md"; says; has "CLAUDE.md as well" "CLAUDE.md:1"; rm "$P/CLAUDE.md"
 
@@ -44,19 +54,34 @@ manual '- `bash scripts/build.sh`, `./scripts/build.sh --fast`, `src/pay/card.py
 manual '- `npm test`, `npm run build:web`, `npm run build:web -- --watch`, `make build`, `make test`, `make`, `make CC=clang all`'; quiet "scripts and targets that are there"
 manual '`origin/main`, `application/json`, `owner/repo`, `@types/node`, `/usr/local/bin/x.sh`, `~/.config/x.json`, `https://example.com/a.html`'; quiet "slashes that are no path of this project"
 manual '`src/**/*.py`, `src/<name>.py`, `$HOME/x.sh`, `{a,b}/c.py`, `path/to/file.py`, `feature/x`, `a/b`, `1/2`, `and/or`'; quiet "patterns and placeholders"
+manual '`go test ./internal/...`, `pytest tests/...`, `git diff origin/main...HEAD`, `src/pay/rates.json`, `docs/NNNN-title.md`, `docs/short-name`, `vercel/next.js`'; quiet "examples, and files that this project never had"
+manual '`pay/card.py`, `#include "pay/card.h"`' '```ts' "import Button from '../components/Button'" "import { api } from '../src/api.ts'" '```'; quiet "paths below a folder for source, and those of code"
 manual '`dist/index.js`, `node_modules/.bin/eslint`, `.harness-anchor/tests.log`'; quiet "what a build makes"
 manual '<!-- see `scripts/old-lint.sh` -->' 'fine' '<!--' '`scripts/old-lint.sh`' '-->'; quiet "comments, which are not loaded"
+manual '`npm run test:*`, `npm run test:<kind>`, `npm run $TASK`, `make $(BIN)`, `make <target>`'; quiet "scripts and targets with a gap in them"
+manual '`pnpm run eslint .`, `yarn run tsc`, `bun run src/x.ts`, `yarn run gone`'; quiet "programs that other package managers find by themselves"
+mkdir -p "$P/node_modules/.bin"; echo x > "$P/node_modules/.bin/eslint"; says; has "unless the programs are there to look at" 'no script "tsc"'; hasnt "and this one is" '"eslint"'; rm -r "$P/node_modules"
+manual '```bash' 'cd web' 'npm run dev' 'make dev' '```'; quiet "commands after a cd, until the end of the block"
+manual '```bash' 'cd web' '```' '`npm run dev`'; has "and not any longer" 'no script "dev"'
+echo '{ "scripts": { "storybook": "x" } }' > "$P/web/package.json"; git -C "$P" add web/package.json; manual 'In `web/`: `npm run storybook`'; quiet "a script that another package has"; git -C "$P" rm -qf --cached web/package.json; rm "$P/web/package.json"
+manual '`make -f build.mk release`, `make -j4 build`, `make -j 4 build`'; quiet "options of make"
 manual '`cd web && npm run dev`, `npm --prefix web run dev`, `make -C web dev`, `pnpm --filter web run dev`'; quiet "commands for another folder"
 manual 'ask ann@example.com about @people and `user.name`, version `1.2.3`, `e.g.`, `Object.keys`, `foo.bar()`'; quiet "dots and ats"
 printf 'include other.mk\nbuild:\n\techo x\n' > "$P/Makefile"; manual '`make lint`'; quiet "a Makefile that includes another"
 printf '%%.o: %%.c\n\techo x\n' > "$P/Makefile"; manual '`make lint.o`'; quiet "or has rules for any name"
+printf 'BIN = shop\n$(BIN): x.c\n\techo x\n' > "$P/Makefile"; manual '`make shop`'; quiet "or names a target with a variable"
 rm "$P/AGENTS.md"; says; quiet "no such file"
 
 # ---- where it is asked ----
 manual 'Run `scripts/old-lint.sh`.'; says "$P/web/deep"; has "from any folder of the project" "AGENTS.md:1"
-mkdir "$T/plain"; echo 'Run `scripts/x.sh`.' > "$T/plain/AGENTS.md"; mkdir "$T/plain/scripts"; says "$T/plain"; has "without git there is no history, but still a missing file" "scripts/x.sh"
-seq 1 60 | sed 's/.*/`src\/pay\/none&.py`/' > "$P/AGENTS.md"; says
-if [ "$(grep -c names <<< "$out")" -le 20 ]; then ok "never more than 20 lines"; else bad "$(grep -c names <<< "$out") lines"; fi; has "and it says how many there are" "40 more"
+echo old > "$P/web/old.md"; git -C "$P" add -A; git -C "$P" commit -qm old; git -C "$P" mv web/old.md web/new.md; git -C "$P" commit -qm new
+echo '{ "features": [] }' > "$P/web/feature_list.json"; echo 'See `old.md`, `../scripts/old-lint.sh`.' > "$P/web/AGENTS.md"; says "$P/web"
+has   "in a project below the top of its repository" "names old.md, renamed to new.md"; rm "$P/web/feature_list.json" "$P/web/AGENTS.md"
+git clone -q --depth 1 "file://$P" "$T/shallow"; echo 'See `docs/setup.md`.' > "$T/shallow/AGENTS.md"; says "$T/shallow"; quiet "a clone without the history, where nobody can tell"
+git clone -q "$P" "$T/sparse"; if git -C "$T/sparse" sparse-checkout set scripts 2>/dev/null; then echo 'See `docs/install.md`.' > "$T/sparse/AGENTS.md"; says "$T/sparse"; quiet "a file that is not checked out here"; fi
+mkdir "$T/plain"; printf 'Run `scripts/x.sh`.\n\n[setup](SETUP.md)\n' > "$T/plain/AGENTS.md"; mkdir "$T/plain/scripts"; says "$T/plain"; has "without git there is no history, but still a link" "SETUP.md"; hasnt "and nothing else" "x.sh"
+seq 1 60 | sed 's/.*/[page](docs\/none&.md)/' > "$P/AGENTS.md"; says
+if [ "$(grep -c 'links to' <<< "$out")" -le 20 ]; then ok "never more than 20 lines"; else bad "$(grep -c 'links to' <<< "$out") lines"; fi; has "and it says how many there are" "40 more"
 node "$CHECK" --target "$T/no/such/place" >/dev/null 2>&1; rc=$?; if [ "$rc" -eq 2 ]; then ok "a folder that is not there: exit 2"; else bad "a folder that is not there: exit $rc"; fi
 
 echo ""
