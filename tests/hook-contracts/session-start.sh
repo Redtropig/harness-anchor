@@ -10,7 +10,7 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYBIN=$(ha_python) || { echo "this test needs Python"; exit 1; }
 
 NORMAL=1800     # a project in good order
-MOST=2200       # whatever the project's files contain
+MOST=2600       # whatever the project's files contain
 UNUSED=200      # a project that does not use the plugin
 
 PASS=0; FAIL=0
@@ -124,7 +124,7 @@ start startup; has "without the clang files" "/harness-anchor:cpp-init"
 touch "$P/.clang-tidy"; start startup; hasnt "with one of them" "/harness-anchor:cpp-init"; rm "$P/.clang-tidy"
 
 echo "=== whatever the files contain, the rules arrive ==="
-long=$(printf '长%.0s' $(seq 1 6000))
+long=$(printf '🧪%.0s' $(seq 1 6000))   # two units each, so nothing takes more room
 printf '{ "project": "shop", "features": [ { "id": "f", "name": "%s", "description": "d", "status": "in-progress", "done_criteria": ["c"] } ] }' "$long" > "$P/feature_list.json"
 printf '## Next action\n\n%s\n' "$long" > "$P/session-handoff.md"
 printf '### GR-1 — %s\n' "$long" > "$P/golden-rules.md"

@@ -51,6 +51,7 @@ warn() { echo "  WARN  $*"; }
 MAX_DESCRIPTION=250
 check_description() { # <file> <description>
     if [ -z "$2" ]; then fail "$1: description missing"
+    elif [[ "$2" == [\>\|]* ]]; then fail "$1: a folded description, which nothing here can measure. Write it on one line"
     elif [ "${#2}" -gt "$MAX_DESCRIPTION" ]; then fail "$1: description of ${#2} characters, more than $MAX_DESCRIPTION"
     elif [[ "$2" == *": "* ]]; then fail "$1: ': ' in the description, which needs quotes in YAML"
     else ok "$1: description of ${#2} characters"; fi
@@ -189,20 +190,23 @@ if [ -d agents ]; then
         else
             fail "$agent: missing single-level constraint line (invariant #3)"
         fi
-        # Fresh-dir contract: .harness-anchor/ is gitignored (invariant #4) and no hook
-        # creates it, so any agent that writes evidence there must `mkdir -p` it first —
-        # otherwise the redirect breaks when that agent runs first in a fresh clone/worktree.
-        if grep -q '\.harness-anchor/' "$agent"; then
-            if grep -q 'mkdir -p \.harness-anchor' "$agent"; then
-                ok "$agent creates .harness-anchor before writing evidence"
-            else
-                fail "$agent: writes .harness-anchor/ but no 'mkdir -p .harness-anchor' guard (fresh-dir contract)"
-            fi
-        fi
     done < <(find agents -name '*.md' 2>/dev/null)
 else
     warn "no agents/ directory"
 fi
+# Fresh-dir contract: .harness-anchor/ is gitignored (invariant #4), and whoever writes there
+# may be the first one in this clone or worktree. So a text that says "to `.harness-anchor/`"
+# or shows a redirection into it also says to `mkdir -p` it.
+writers=0
+while IFS= read -r f; do
+    writers=$((writers+1))
+    if grep -q 'mkdir -p \.harness-anchor' "$f"; then
+        ok "$f creates .harness-anchor before writing there"
+    else
+        fail "$f: writes to .harness-anchor/ without 'mkdir -p .harness-anchor' (fresh-dir contract)"
+    fi
+done < <(grep -rlE '(tee|>|to) `?\.harness-anchor/' agents commands skills --include='*.md')
+[ "$writers" -gt 0 ] || fail "no text writes to .harness-anchor/ any more, so the fresh-dir contract checks nothing"
 echo ""
 
 # ---- 6. Command frontmatter (description, no name required) ----
@@ -252,7 +256,11 @@ if [ -d commands ]; then
     for cmd in commands/*.md; do
         [ -e "$cmd" ] || continue
         cmd_name=$(basename "$cmd" .md)
-        ok "command /$cmd_name"
+        if grep -qx "# /harness-anchor:$cmd_name" "$cmd"; then
+            ok "$cmd opens with the name it is typed by"
+        else
+            fail "$cmd: no heading '# /harness-anchor:$cmd_name'"
+        fi
     done
 else
     warn "no commands/ directory (Phase 1 only — OK)"

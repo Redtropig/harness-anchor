@@ -3,8 +3,9 @@
 #
 #   1. Nothing that ships refers to a part of this plugin that is gone. An instruction that
 #      names a skill which no longer exists sends the agent looking for it. What is gone is
-#      read from git, so nobody has to keep a list: every skill, subagent, command and hook
-#      that was once in the repository and is not there now. CHANGELOG.md may name them.
+#      read from git, so nobody has to keep a list: every skill, subagent, command, hook and
+#      template that was once in the repository and is not there now. CHANGELOG.md may name
+#      them. A hook goes by the name of its event as well.
 #   2. Every harness-anchor:<name> exists.
 #   3. Every part is in the table of docs/design.md that says what it makes up for
 #      (CLAUDE.md, invariant #12).
@@ -26,12 +27,20 @@ name_of() { sed -nE 's#^(agents|commands)/([a-z0-9-]+)\.md$#\2#p; s#^skills/([a-
 if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != "false" ]; then
     echo "  SKIP what is gone: this needs the whole history (git fetch --unshallow)"
 else
-    gone=$(comm -23 <(git log --no-renames --diff-filter=D --name-only --format= -- skills agents commands hooks | name_of | sort -u) \
-                    <(git ls-files -- skills agents commands hooks | name_of | sort -u))
+    lost() { # <folder>...: files that git has seen there, and that are not there now
+        comm -23 <(git log --no-renames --diff-filter=D --name-only --format= -- "$@" | sort -u) <(git ls-files -- "$@" | sort -u)
+    }
+    gone=$(comm -23 <(lost skills agents commands hooks | name_of | sort -u) <(git ls-files -- skills agents commands hooks | name_of | sort -u))
+    # hooks/user-prompt-submit ran on UserPromptSubmit.
+    gone="$gone
+$(lost hooks | name_of | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2); print "" }' |
+        while IFS= read -r event; do grep -q "\"$event\"" hooks/hooks.json || echo "$event"; done)
+$(lost templates | sed 's#.*/##')"
+    gone=$(grep . <<< "$gone")
     if [ -n "$gone" ]; then ok "gone, says git: $(paste -sd ' ' - <<< "$gone")"; else bad "git knows of nothing that was removed, so this checks nothing"; fi
     hits=""
     for name in $gone; do
-        hits="$hits$(grep -rnE "(^|[^A-Za-z0-9_-])$name([^A-Za-z0-9_-]|\$)" "${shipped[@]}" | cut -c1-170 | sed "s|^|       $name: |")
+        hits="$hits$(grep -rnE "(^|[^A-Za-z0-9_-])${name//./\\.}([^A-Za-z0-9_-]|\$)" "${shipped[@]}" | cut -c1-170 | sed "s|^|       $name: |")
 "
     done
     hits=$(grep . <<< "$hits")

@@ -61,7 +61,9 @@ listed > "$T/listed"
 if [ "${1:-}" = "--list" ]; then cat "$T/listed"; exit 0; fi
 PROJECT=$(bash "$ROOT/tests/e2e-cpp-fixture/bootstrap.sh" 2>/dev/null)
 mkdir "$T/unused"
-anchored=$(started_in "$PROJECT" | length); unused=$(started_in "$T/unused" | length); lines=$(length < "$T/listed")
+started_in "$PROJECT" > "$T/anchored"
+grep -q '^<harness-anchor-state>' "$T/anchored" || { echo "measure-context: tests/e2e-cpp-fixture/bootstrap.sh made no anchored project" >&2; exit 2; }
+anchored=$(length < "$T/anchored"); unused=$(started_in "$T/unused" | length); lines=$(length < "$T/listed")
 
 echo "What every session carries, in characters:"
 row "start-up text, anchored project" "$anchored" "$START"

@@ -19,8 +19,9 @@ Stop. Read this before doing anything.
 1. **Warn-only hooks.** No hook may block: no `"permissionDecision": "deny"`, no `"decision": "block"`, no `"continue": false`. Each event has its own channel. SessionStart, PostToolUse and PostToolUseFailure add `additionalContext`, which the agent can act on. **PreCompact**'s plain stdout becomes part of the instructions for the summary; its `systemMessage` is discarded. **Stop** uses `systemMessage`, which only the user sees. It could also return `additionalContext`, but that makes the agent go on working, so this plugin does not.
 2. **What every session carries stays small.** The start-up text and the list of skills,
    commands and subagents are sent with every request, whether the session uses them or not.
-   The limits, in characters: 1,800 for the start-up text of an anchored project, 200 for
-   any other project, 3,600 for the list. `scripts/measure-context.sh` holds them and CI
+   The limits, in characters: 1,800 for the start-up text of an anchored project in good
+   order, 2,600 whatever its files contain, 200 for any other project, 3,600 for the list.
+   `scripts/measure-context.sh` and `tests/hook-contracts/session-start.sh` hold them, and CI
    fails above them. A line of the start-up text is a fact about this project that Claude
    Code does not supply itself. A way of working belongs in a skill, which costs nothing
    until it is loaded, or nowhere. (The hard limit is Claude Code's: of more than 10,000
