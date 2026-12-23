@@ -237,6 +237,7 @@ github_pat_[A-Za-z0-9_]{22,}|github-fine-grained-pat
 sk-[A-Za-z0-9_-]{20,}|api-secret-key
 xox[baprs]-[A-Za-z0-9-]{10,}|slack-token
 -----BEGIN [A-Z ]*PRIVATE KEY-----|private-key
+[Bb]earer +[A-Za-z0-9._~+/-]{16,}|bearer-token
 (api[_-]?key|secret|token|password|passwd)["' ]*[:=]["' ]*[^"' ]{12,}|credential-assignment
 PATTERNS
 done

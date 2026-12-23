@@ -111,8 +111,11 @@ fi
 SEC="$ROOT/secproj"; mkproj "$SEC"
 FAKE="ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"   # ghp_ + 36 chars -> github-token
 printf '# handoff\ntoken %s\n' "$FAKE" > "$SEC/session-handoff.md"
+printf '# log\ncurl -H "Authorization: Bearer abcdef0123456789xyz"\ncurl -H "Authorization: Bearer $TOKEN_OF_THE_SHOP"\n' > "$SEC/progress.md"
 out=$(bash "$PC" --target "$SEC" --skip-init)
 expect_contains "secret flagged (file:line + label)" "SECRET? session-handoff.md:2 (github-token)" "$out"
+expect_contains "a token in a command that was entered as evidence" "SECRET? progress.md:2 (bearer-token)" "$out"
+case "$out" in *"progress.md:3"*) echo "  FAIL a variable is taken for a token"; FAIL=$((FAIL+1));; *) echo "  OK   but not the name of a variable"; PASS=$((PASS+1));; esac
 case "$out" in
   *"$FAKE"*) echo "  FAIL secret value echoed in output"; FAIL=$((FAIL+1));;
   *)         echo "  OK   secret value never echoed"; PASS=$((PASS+1));;
