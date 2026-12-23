@@ -50,6 +50,17 @@ is "but not across the border of a project" "$W/web/src" '"is_cpp_project":false
 git init -q "$W/docs/theme"
 is "nor of a repository" "$W/docs/theme" '"is_cpp_project":false'
 
+# The folder of the project() call, not that of a part of the build, or of what a build has made.
+mkdir -p "$W/src/net" "$W/build"; echo 'add_library(n n.cpp)' | tee "$W/src/CMakeLists.txt" > "$W/src/net/CMakeLists.txt"; echo 'all:' > "$W/build/Makefile"
+for at in src/net build; do is "CMake: from $at/ the project is found" "$W/$at" '"is_cpp_project":true' "\"folder\":\"$W\""; done
+N="$T/meson"; mkdir -p "$N/src"; N=$(cd "$N" && pwd); git init -q "$N"; echo "project('n', 'cpp')" > "$N/meson.build"; echo "lib = library('n', 'n.cpp')" > "$N/src/meson.build"
+is "Meson: from src/ as well" "$N/src" '"build_system":"meson"' "\"folder\":\"$N\""
+B="$T/bazel"; mkdir -p "$B/services/auth/server/impl"; B=$(cd "$B" && pwd); git init -q "$B"; echo 'module(name = "b")' > "$B/MODULE.bazel"; echo 'cc_library(name = "a")' > "$B/services/auth/BUILD.bazel"
+echo 'int main() {}' > "$B/services/auth/server/impl/main.cc"; git -C "$B" add -A
+is "Bazel: from a package, and with sources far down" "$B/services/auth" '"is_cpp_project":true' "\"folder\":\"$B\""
+K="$T/make"; mkdir -p "$K/src"; K=$(cd "$K" && pwd); git init -q "$K"; echo 'all:' | tee "$K/Makefile" > "$K/src/Makefile"; echo 'int main() {}' > "$K/src/x.c"
+is "Make: the topmost, because one Makefile calls the others" "$K/src" '"build_system":"make"' "\"folder\":\"$K\""
+
 mkdir -p "$T/home/notes"; echo 'all:' > "$T/home/Makefile"; echo 'int main() {}' > "$T/home/x.c"
 is "outside a repository and a project, nothing above counts" "$T/home/notes" '"is_cpp_project":false'
 

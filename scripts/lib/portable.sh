@@ -72,7 +72,7 @@ ha_hook() {
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null
     wait "$guard" 2>/dev/null
-    rm -rf "$HA_TEMP"
+    rm -rf "$HA_TEMP" 2>/dev/null   # Windows refuses while a program still has a file open
     exit 0
 }
 
@@ -125,15 +125,20 @@ ha_project_dir() {
 }
 
 ha_build_dir() {
-    # $1 = a folder → the nearest one at or above it with a build file of C/C++, or $1 itself.
-    # Only within the project or the repository: what is above belongs to somebody else, and
-    # without either of them so does everything above $1.
+    # $1 = a folder → the folder of the C/C++ project it is in, or $1 itself if there is
+    # none. That is the nearest one, going up, whose build file starts a project. Parts of a
+    # CMake or Meson build have a file as well, and a build directory has a Makefile. Where
+    # nothing says so, it is the topmost one with a build file: one Makefile calls the others.
+    # Only within the project or the repository: what is above belongs to somebody else.
     local here="" dir="" found="" f=""
     here=$(cd "$1" 2>/dev/null && pwd) || return 1
     dir="$here"
     while :; do
-        for f in CMakeLists.txt meson.build BUILD.bazel BUILD WORKSPACE MODULE.bazel Makefile makefile GNUmakefile; do
-            [ ! -f "$dir/$f" ] || : "${found:=$dir}"
+        for f in "$dir/CMakeLists.txt" "$dir/meson.build"; do
+            if grep -qiE '^[[:space:]]*project[[:space:]]*\(' "$f" 2>/dev/null; then printf '%s' "$dir"; return 0; fi
+        done
+        for f in CMakeLists.txt meson.build MODULE.bazel WORKSPACE BUILD.bazel BUILD Makefile makefile GNUmakefile; do
+            [ ! -f "$dir/$f" ] || found="$dir"
         done
         if [ -f "$dir/feature_list.json" ] || [ -e "$dir/.git" ]; then break; fi
         [ "$(dirname "$dir")" != "$dir" ] || { found=""; break; }

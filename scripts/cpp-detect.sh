@@ -53,8 +53,12 @@ for d in . src include lib; do
 done
 
 # ---- without sources, only a build file that is for C/C++ alone will do ----
-# Make and Bazel build other languages just as well.
+# Make and Bazel build other languages just as well. Their sources can be further down.
 case "$build_system" in cmake|meson) : ;; *)
+    if [ "$has_cpp_sources" = "false" ] && [ "$build_system" != "unknown" ] &&
+       [ -n "$(git ls-files -- '*.c' '*.cc' '*.cpp' '*.cxx' 2>/dev/null | head -1)" ]; then
+        has_cpp_sources=true
+    fi
     if [ "$has_cpp_sources" = "false" ]; then
         printf '{"is_cpp_project":false,"build_system":"%s","build_file":null,"has_cpp_sources":false}\n' "$build_system"
         exit 0

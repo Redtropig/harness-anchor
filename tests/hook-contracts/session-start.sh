@@ -122,6 +122,8 @@ echo "=== a C/C++ project ==="
 printf 'cmake_minimum_required(VERSION 3.20)\nproject(x CXX)\n' > "$P/CMakeLists.txt"
 start startup; has "without the clang files" "/harness-anchor:cpp-init"
 touch "$P/.clang-tidy"; start startup; hasnt "with one of them" "/harness-anchor:cpp-init"; rm "$P/.clang-tidy"
+mkdir -p "$P/native/src"; mv "$P/CMakeLists.txt" "$P/native/"; echo 'int main() {}' > "$P/native/src/main.cpp"
+start startup; hasnt "nor if the C++ part is a folder of its own, where the files may well be" "/harness-anchor:cpp-init"; rm -r "$P/native"
 
 echo "=== whatever the files contain, the rules arrive ==="
 long=$(printf '🧪%.0s' $(seq 1 6000))   # two units each, so nothing takes more room

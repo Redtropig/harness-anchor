@@ -37,7 +37,8 @@ The files are named after the hook. A hook that is registered in `hooks/hooks.js
 | `pre-compact` | The instructions for the summary, as plain text, with the active feature. Nothing written |
 
 `timeout.sh` runs every hook with a Python and a Node that hang. Each has to end after 5 seconds without a
-word, and leave nothing running.
+word, and leave nothing running. `nested-repository.sh` has the agent go into a repository inside the
+project, such as a submodule: the hooks stay with the project the session was started in.
 
 ## Fixtures
 
