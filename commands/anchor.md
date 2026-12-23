@@ -44,6 +44,10 @@ decisions the script refuses to make.
      replaced**: every existing line stays. For this one, ask
      `[Add the line / Skip / Show diff]`; the `--render` and `--overwrite`
      calls are the same.
+   - `CLAUDE.md` is listed when Claude Code would read it **instead of**
+     `AGENTS.md`, so that the manual this command writes would never load. It is
+     added to in the same way: the one line `@AGENTS.md`, and every existing
+     line stays. Say why when you ask.
 
 4. **Print the script's next-steps block verbatim** (it is the report tail).
 

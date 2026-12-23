@@ -364,3 +364,24 @@ reporting a false zero.
 
 `bash tests/bench/hook-timing.sh` measures all five hooks against the budget and
 fails if any hook on disk is not benchmarked.
+
+## 17. The agent doesn't know what AGENTS.md or golden-rules.md says
+
+**Symptom:** A new session ignores the project's manual or its golden rules until it
+opens the file itself.
+
+**Cause:** Claude Code reads `AGENTS.md` by itself only if there is no `CLAUDE.md`,
+`.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or in a directory above it.
+Your personal `~/.claude/CLAUDE.md` does not count. Where one of those exists, it is
+read *instead*. `golden-rules.md` is never read by itself. Projects anchored before
+v0.18.2 have neither import.
+
+**Fix:** Add one line to each file, outside backticks:
+
+- `@AGENTS.md` to the `CLAUDE.md` next to `AGENTS.md`. Create that file if the one in
+  the way is somewhere else. If it is a link to a shared file, put `@../AGENTS.md` into
+  `.claude/CLAUDE.md` instead. Claude Code reads both.
+- `@golden-rules.md` to `AGENTS.md`.
+
+`/harness-anchor:anchor` offers the first and points out the second. `/memory` lists
+what was loaded.

@@ -3,8 +3,8 @@
 # conflict inertness (byte-identical), --overwrite allowlist, --render,
 # --cpp drops (incl. dotfiles), refusal exit codes, not-git fact, a repo with
 # no commits yet, failed renders (visible, target untouched) and failed writes
-# (visible), and the .gitignore rule for .harness-anchor/ (created, offered,
-# appended, never replaced).
+# (visible), the .gitignore rule for .harness-anchor/ (created, offered, appended,
+# never replaced), and the CLAUDE.md import that lets Claude Code read AGENTS.md.
 # Cases share fixtures where they can: every scaffold run is dozens of processes,
 # and the Windows CI leg pays several times over for each.
 set -uo pipefail
@@ -172,6 +172,61 @@ if ln -s ../shared-ignore "$P/.gitignore" 2>/dev/null && [ -L "$P/.gitignore" ];
 else
   echo "  SKIP gitignore symlink (no symlinks on this filesystem)"
 fi
+
+# ---- 5e. CLAUDE.md: Claude Code reads it INSTEAD of AGENTS.md, unless it imports that ----
+# None of the projects so far has one, so nothing may have been made up for them.
+expect_true "claude.md: none without need" "[ ! -e '$ROOT/fresh-proj/CLAUDE.md' ] && [ ! -e '$ROOT/unborn/CLAUDE.md' ]"
+P="$ROOT/cl"; mkrepo "$P"; printf '# House rules\n\nSee `@AGENTS.md`.' > "$P/CLAUDE.md"   # in backticks it is no import
+out=$(bash "$SC" --target "$P")
+expect_contains "claude.md: offered" "CLAUDE.md (would add the line @AGENTS.md)" "$(line_of "$out" conflicts)"
+expect_eq "claude.md: untouched so far" "$(printf '# House rules\n\nSee `@AGENTS.md`.')" "$(cat "$P/CLAUDE.md")"
+bash "$SC" --target "$P" --render CLAUDE.md > "$ROOT/cl-render"
+expect_eq "claude.md: written on approval" "written: CLAUDE.md" "$(line_of "$(bash "$SC" --target "$P" --overwrite CLAUDE.md)" written)"
+expect_eq "claude.md: the line is added, the rest stays" "$(printf '# House rules\n\nSee `@AGENTS.md`.\n\n@AGENTS.md')" "$(cat "$P/CLAUDE.md")"
+expect_true "claude.md: as --render showed" "cmp -s '$ROOT/cl-render' '$P/CLAUDE.md'"
+expect_true "claude.md: not offered again" "! grep -q '^conflicts.*CLAUDE' <<< \"\$(bash '$SC' --target '$P')\""
+
+# A file that hides AGENTS.md from somewhere else is not ours to edit: the import then
+# goes into a CLAUDE.md of its own, next to AGENTS.md.
+P="$ROOT/cl-dir"; mkrepo "$P"; mkdir "$P/.claude"; echo '# Team' > "$P/.claude/CLAUDE.md"
+out=$(bash "$SC" --target "$P")
+expect_contains "claude.md: created next to AGENTS.md" "CLAUDE.md" "$(line_of "$out" written)"
+expect_eq "claude.md: with the import only" "@AGENTS.md" "$(cat "$P/CLAUDE.md")"
+expect_contains "claude.md: says which file made it necessary" "note: Claude Code reads $(cd "$P" && pwd)/.claude/CLAUDE.md instead of AGENTS.md" "$out"
+P="$ROOT/cl-imp"; mkrepo "$P"; mkdir "$P/.claude"; echo '@../AGENTS.md' > "$P/.claude/CLAUDE.md"
+bash "$SC" --target "$P" >/dev/null; expect_true "claude.md: not needed if that file has the import" "[ ! -e '$P/CLAUDE.md' ]"
+mkdir -p "$ROOT/up/inner"; echo '# Everything below' > "$ROOT/up/CLAUDE.md"
+bash "$SC" --target "$ROOT/up/inner" >/dev/null; expect_eq "claude.md: a file in a directory above counts" "@AGENTS.md" "$(cat "$ROOT/up/inner/CLAUDE.md")"
+# An import is relative to the file it stands in, so the same line can mean another file.
+needs_own() { # $1 = label, $2 = file with the import, $3 = the import, $4 = project
+  mkdir -p "$(dirname "$ROOT/$2")" "$ROOT/$4"; echo "$3" > "$ROOT/$2"; bash "$SC" --target "$ROOT/$4" >/dev/null
+  expect_eq "claude.md: $1" "@AGENTS.md" "$(cat "$ROOT/$4/CLAUDE.md" 2>/dev/null)"
+}
+needs_own "the root of a monorepo imports its own manual" "mono1/CLAUDE.md" "@AGENTS.md" "mono1/packages/web"
+needs_own ".claude/CLAUDE.md means a file next to itself"  "mono2/.claude/CLAUDE.md" "@AGENTS.md" "mono2"
+needs_own "in a code block it is only shown"               "mono3/.claude/CLAUDE.md" "$(printf '```\n@../AGENTS.md\n```')" "mono3"
+needs_own "in a comment it does not count"                 "mono5/.claude/CLAUDE.md" "$(printf '<!-- @../AGENTS.md -->\n<!--\n@../AGENTS.md\n-->')" "mono5"
+mkdir -p "$ROOT/mono4/web"; echo "See @web/AGENTS.md for the web part" > "$ROOT/mono4/CLAUDE.md"; bash "$SC" --target "$ROOT/mono4/web" >/dev/null
+expect_true "claude.md: not needed if the one above imports this manual" "[ ! -e '$ROOT/mono4/web/CLAUDE.md' ]"
+mkdir -p "$ROOT/home/.claude" "$ROOT/home/work"; echo '# Mine, everywhere' > "$ROOT/home/.claude/CLAUDE.md"
+HOME="$ROOT/home" bash "$SC" --target "$ROOT/home/work" >/dev/null; expect_true "claude.md: the personal one in ~/.claude does not" "[ ! -e '$ROOT/home/work/CLAUDE.md' ]"
+
+P="$ROOT/cl-link"; mkrepo "$P"; echo '# Shared' > "$ROOT/shared-claude.md"
+if ln -s AGENTS.md "$P/CLAUDE.md" 2>/dev/null && [ -L "$P/CLAUDE.md" ]; then
+  out=$(bash "$SC" --target "$P")
+  expect_true "claude.md: a link to AGENTS.md is fine" "! grep -q CLAUDE.md <<< \"\$out\""
+  rm "$P/CLAUDE.md"; ln -s ../shared-claude.md "$P/CLAUDE.md"
+  out=$(bash "$SC" --target "$P" --overwrite CLAUDE.md; bash "$SC" --target "$P")
+  expect_eq "claude.md: a link to elsewhere is not written through" "# Shared" "$(cat "$ROOT/shared-claude.md")"
+  expect_contains "claude.md: but the way out is shown" "put the line @../AGENTS.md into .claude/CLAUDE.md" "$out"
+else
+  echo "  SKIP claude.md links (no symlinks on this filesystem)"
+fi
+
+# The rules load through AGENTS.md. One that was there before does not import them.
+expect_true "rules: imported by the template" "grep -qx '@golden-rules.md' '$ROOT/unborn/AGENTS.md'"
+P="$ROOT/old-agents"; mkrepo "$P"; echo '# Ours' > "$P/AGENTS.md"
+expect_contains "rules: an existing AGENTS.md is told how" "note: AGENTS.md does not import the rules" "$(bash "$SC" --target "$P")"
 
 # ---- 6. --cpp: refusals then drops ----
 mkgit "$ROOT/cppless"

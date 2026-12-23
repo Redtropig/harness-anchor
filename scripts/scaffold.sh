@@ -10,9 +10,10 @@
 # feature_list.json, golden-rules.md. Every other existing non-empty target
 # is reported under "conflicts (need decision)" for the caller to resolve
 # via AskUserQuestion → a follow-up --overwrite call.
-# .gitignore follows the same protocol but is only ever APPENDED to: it is a
-# target only while git does not ignore .harness-anchor/, --render prints the
-# user's file with the rule added, and --overwrite appends the rule.
+# .gitignore and CLAUDE.md follow the same protocol but are only ever APPENDED to:
+# --render prints the user's file with the addition, and --overwrite appends it.
+# .gitignore is a target only while git does not ignore .harness-anchor/, and
+# CLAUDE.md only where Claude Code would otherwise never read AGENTS.md.
 #
 # Usage:
 #   scaffold.sh [--target <dir>]                     generic scaffold
@@ -80,17 +81,20 @@ runtime_ignored() {
     done
 }
 
-render_tpl() { # $1 = template path, $2 = mode (subst|verbatim|append)
+render_tpl() { # $1 = template path, $2 = mode (subst|verbatim|append), $3 = target relpath
     if [ "$2" = "verbatim" ]; then
         cat "$1"
     elif [ "$2" = "append" ]; then
-        # Only what gets appended. After a last line with no newline the rule would
+        # Only what gets appended. After a last line with no newline the addition would
         # merge with it and break both, so that line is ended first.
-        if [ -s "$TARGET/.gitignore" ]; then
-            [ -z "$(tail -c 1 "$TARGET/.gitignore")" ] || echo
+        if [ -s "$TARGET/$3" ]; then
+            [ -z "$(tail -c 1 "$TARGET/$3")" ] || echo
             echo
         fi
-        printf '%s\n' '# harness-anchor runtime files (hook state, evidence logs)' '.harness-anchor/'
+        case "$3" in
+            .gitignore) printf '%s\n' '# harness-anchor runtime files (hook state, evidence logs)' '.harness-anchor/' ;;
+            CLAUDE.md)  printf '%s\n' '@AGENTS.md' ;;
+        esac
     else
         sed -e "s/PROJECT_NAME_PLACEHOLDER/${NAME_ESC}/g" \
             -e "s/2026-05-28T00:00:00Z/${NOW}/g" \
@@ -101,6 +105,29 @@ render_tpl() { # $1 = template path, $2 = mode (subst|verbatim|append)
 # ---- Build the active map: "template-relpath|target-relpath|mode" ----
 MODE_NAME="generic"
 NOTE=""
+note() { NOTE="${NOTE:+$NOTE
+}note: $1"; }
+# Does file $1 import file $2, an absolute path? An import is relative to the file it
+# stands in, and for a link that is the file behind it. In code or a comment it is none.
+imports() {
+    local file="$1" dir="" path=""
+    while [ -L "$file" ]; do
+        path=$(readlink "$file")
+        case "$path" in /*) file="$path" ;; *) file="$(dirname "$file")/$path" ;; esac
+    done
+    dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || return 1
+    while IFS= read -r path; do
+        case "$path" in /*) : ;; *) path="$dir/$path" ;; esac
+        [ "$(cd "$(dirname "$path")" 2>/dev/null && pwd -P)/$(basename "$path")" != "$2" ] || return 0
+    done < <(awk '
+        /^[ \t]*(```|~~~)/ { code = !code; next }
+        code { next }
+        { gsub(/`[^`]*`|<!--[^>]*-->/, "") }
+        /<!--/ { comment = 1 }
+        !comment
+        /-->/ { comment = 0 }' "$file" 2>/dev/null | tr -s '[:space:]' '\n' | sed -n 's/^@//p')
+    return 1
+}
 if [ "$CPP" -eq 0 ]; then
     MAP="AGENTS.md.tpl|AGENTS.md|subst
 golden-rules.md.tpl|golden-rules.md|subst
@@ -115,11 +142,45 @@ context-budget.md.tpl|context-budget.md|subst"
         if [ -L "$TARGET/.gitignore" ]; then
             # Git does not read a symlinked .gitignore, so a rule there would do
             # nothing, and writing it would change a file outside the project.
-            NOTE="note: git does not ignore .harness-anchor/, and it does not read a symlinked .gitignore — add the rule to .git/info/exclude"
+            note "git does not ignore .harness-anchor/, and it does not read a symlinked .gitignore — add the rule to .git/info/exclude"
         else
             MAP="${MAP}
 (no template)|.gitignore|append"
         fi
+    fi
+
+    # Claude Code reads AGENTS.md by itself only if none of these three exists here or in
+    # a directory above; the personal ~/.claude/CLAUDE.md does not count
+    # (https://code.claude.com/docs/en/memory#agents-md). Otherwise it reads that file
+    # INSTEAD, and AGENTS.md is seen only through an import.
+    here=$(cd "$TARGET" && pwd -P)
+    instead=""
+    dir=$(cd "$TARGET" && pwd)
+    while :; do
+        for f in CLAUDE.md .claude/CLAUDE.md CLAUDE.local.md; do
+            [ -f "$dir/$f" ] && [ "$dir/$f" != "${HOME:-}/.claude/CLAUDE.md" ] || continue
+            if [ "$dir/$f" -ef "$TARGET/AGENTS.md" ] || imports "$dir/$f" "$here/AGENTS.md"; then instead=""; break 2; fi
+            [ -n "$instead" ] || instead="$dir/$f"
+        done
+        parent=$(dirname "$dir")
+        [ "$parent" != "$dir" ] || break
+        dir="$parent"
+    done
+    if [ -n "$instead" ] && [ -L "$TARGET/CLAUDE.md" ]; then
+        # Writing through the link would change a file outside the project. A file that
+        # imports what the link points to is no way out: Claude Code reads nothing from
+        # outside the project until the user has approved it.
+        note "Claude Code reads CLAUDE.md, a link, instead of AGENTS.md — put the line @../AGENTS.md into .claude/CLAUDE.md, which it reads as well"
+    elif [ -n "$instead" ]; then
+        MAP="${MAP}
+(no template)|CLAUDE.md|append"
+        [ -s "$TARGET/CLAUDE.md" ] || note "Claude Code reads $instead instead of AGENTS.md, so a CLAUDE.md that imports AGENTS.md goes next to it"
+    fi
+    if [ -s "$TARGET/AGENTS.md" ] && ! imports "$TARGET/AGENTS.md" "$here/golden-rules.md"; then
+        case ",$OVERWRITE," in
+            *,AGENTS.md,*) : ;;
+            *) note "AGENTS.md does not import the rules — with the line @golden-rules.md in it, they load in every session" ;;
+        esac
     fi
 else
     MODE_NAME="cpp"
@@ -144,7 +205,7 @@ cpp/sanitizer-build.sh.tpl|scripts/sanitizer-build.sh|verbatim" ;;
             MAP="cpp/meson-init.sh.tpl|init.sh|verbatim
 ${MAP}" ;;
         *)
-            NOTE="note: build system '${build_system}' has no canned init.sh — existing init.sh kept; sanitizer setup is build-system-specific (see cpp-sanitizers skill)" ;;
+            note "build system '${build_system}' has no canned init.sh — existing init.sh kept; sanitizer setup is build-system-specific (see cpp-sanitizers skill)" ;;
     esac
 fi
 
@@ -155,7 +216,7 @@ if [ -n "$RENDER" ]; then
         if [ "$tgt" = "$RENDER" ]; then
             # An addition is only readable after what it is added to.
             if [ "$mode" = "append" ] && [ -s "$TARGET/$tgt" ]; then cat "$TARGET/$tgt" || exit 1; fi
-            render_tpl "$TPL_DIR/$tpl" "$mode" || { echo "scaffold: could not render '$RENDER'" >&2; exit 1; }
+            render_tpl "$TPL_DIR/$tpl" "$mode" "$tgt" || { echo "scaffold: could not render '$RENDER'" >&2; exit 1; }
             exit 0
         fi
     done <<EOF
@@ -189,7 +250,7 @@ copy_out() { # $1 = mode, $2 = destination
 }
 place() { # $1 = template path, $2 = mode, $3 = target relpath
     case "$3" in */*) mkdir -p "$TARGET/$(dirname "$3")" ;; esac
-    if render_tpl "$1" "$2" > "$SCRATCH" && [ -s "$SCRATCH" ] && copy_out "$2" "$TARGET/$3"; then
+    if render_tpl "$1" "$2" "$3" > "$SCRATCH" && [ -s "$SCRATCH" ] && copy_out "$2" "$TARGET/$3"; then
         case "$3" in *.sh) chmod +x "$TARGET/$3" ;; esac
         append written "$3"
     else
@@ -210,6 +271,7 @@ while IFS='|' read -r tpl tgt mode; do
         case "$tgt" in
             feature_list.json|golden-rules.md) append kept "$tgt" ;;
             .gitignore) append conflicts "$tgt (would add the line .harness-anchor/)" ;;
+            CLAUDE.md) append conflicts "$tgt (would add the line @AGENTS.md)" ;;
             *) append conflicts "$tgt" ;;
         esac
     else
