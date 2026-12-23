@@ -67,10 +67,11 @@ invariant, not a preference: no hook may emit `"permissionDecision": "deny"`,
 Every criterion starts false; the agent must produce a concrete evidence path
 (build log, test output, lint report) before a feature counts as done. That
 stance has one formal expression: under `feature_list.schema.json`,
-`evidence: null` means `status` cannot be `pass`. No hook or script runs that
-schema. An editor that follows the file's `$schema` key flags the pair, and so
-does an external validator; in a session, the refusal comes from the skills and
-from `/session-end`. `done_criteria` itself is a list of statements rather than
+`evidence: null` means `status` cannot be `pass`. An editor that follows the file's
+`$schema` key flags the pair, and so does an external validator. In a session the
+refusal comes from the skills and from `/session-end`, whose ledger check goes one
+step further than the schema can: it looks whether the evidence is there.
+`done_criteria` itself is a list of statements rather than
 booleans, so the default-false is a discipline. Negative claims are bound the
 same way: asserting something is absent requires the search scope actually
 covered and the date it was checked — an empty `command -v` proves nothing about

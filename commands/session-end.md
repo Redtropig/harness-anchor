@@ -46,6 +46,10 @@ consumes its facts.
    - Then `node ${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-sort.mjs feature_list.json`
      (best-effort). If step 1's ledger fact reported duplicate ids, resolve by
      renaming the NEWER entry per its suggestion before committing.
+   - If the ledger fact reports a `pass` without evidence, or evidence that was
+     not found, name those features to the user and ask: run the check now, or
+     take the `pass` back? Taken back, a feature becomes `in-progress`, or
+     `planned` while another one is active. Never change it without asking.
 
 6. **Archival (consent-gated).** Step 1's backlog fact is the dry-run. If it
    reported a backlog, ask: *"State files exceed their hot windows: <facts>.

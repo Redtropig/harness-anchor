@@ -68,6 +68,11 @@ expect_contains "init fail tail" "boom" "$out"
 out=$(bash "$PC" --target "$ROOT/ok" --skip-init)
 expect_contains "init skipped"  "init.sh: SKIPPED (--skip-init)" "$out"
 
+# ---- init.sh is the user's program: it sees none of the settings our own commands use ----
+printf 'env | grep -E "^(PYTHONUTF8|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)=" > seen.txt; exit 0\n' > "$ROOT/ok/init.sh"
+env -u PYTHONUTF8 -u GIT_OPTIONAL_LOCKS -u GIT_NO_LAZY_FETCH bash "$PC" --target "$ROOT/ok" >/dev/null; seen=$(cat "$ROOT/ok/seen.txt"); rm "$ROOT/ok/seen.txt"
+if [ -z "$seen" ]; then echo "  OK   init.sh runs in the user's own environment"; PASS=$((PASS+1)); else echo "  FAIL init.sh was given: $seen"; FAIL=$((FAIL+1)); fi
+
 # ---- absent init.sh ----
 mkproj "$ROOT/noinit"
 out=$(bash "$PC" --target "$ROOT/noinit")
@@ -83,6 +88,15 @@ if command -v node >/dev/null 2>&1; then
 EOF
   out=$(bash "$PC" --target "$ROOT/noinit")
   expect_contains "dup relay"   "Duplicate feature id(s)" "$out"
+
+  # What cannot be settled here is shown below an OK; a pass without evidence is not OK.
+  pass() { printf '{ "project": "p", "features": [ {"id":"far","name":"A","description":"d","status":"pass","evidence":%s} ] }' "$1" > "$ROOT/ok/feature_list.json"; }
+  pass '{"timestamp":"t","commit":"deadbeef00","artifacts":["session-handoff.md"]}'
+  expect_contains "a note, below OK" "- ledger: OK
+Evidence without a commit this repository has: 'far' (deadbeef00)." "$(bash "$PC" --target "$ROOT/ok" --skip-init)"
+  pass null; out=$(bash "$PC" --target "$ROOT/ok" --skip-init)
+  expect_contains "a pass without evidence" "Marked \"pass\" without evidence: 'far'." "$out"
+  case "$out" in *"ledger: OK"*) echo "  FAIL and calls the ledger OK"; FAIL=$((FAIL+1)) ;; *) echo "  OK   and does not call the ledger OK"; PASS=$((PASS+1)) ;; esac
 fi
 
 # ---- secrets scan + state hygiene (v0.15.0) ----

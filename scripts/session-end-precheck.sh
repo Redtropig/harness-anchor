@@ -141,6 +141,7 @@ if [ ! -f "$FLIST" ]; then
 elif command -v node >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/feature-list-validate.mjs" ]; then
     if lv=$(node "$SCRIPT_DIR/feature-list-validate.mjs" "$FLIST" 2>&1); then
         echo "- ledger: OK"
+        [ -z "$lv" ] || printf '%s\n' "$lv"
     else
         printf '%s\n' "$lv"
     fi

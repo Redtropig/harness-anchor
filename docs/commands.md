@@ -512,6 +512,9 @@ can resume from disk, not from chat memory.
 5. Updates `feature_list.json` status if warranted (`pass` only with evidence; else
    `blocked` / stays `in-progress`), keeps it **actionable-first** via `feature-list-sort.mjs`;
    a duplicate-id fact from step 1 is resolved by renaming the newer entry before committing.
+   For a `pass` with no evidence, or whose evidence was not found, it asks you whether to
+   run the check now or to take the `pass` back. Logs that belong to another checkout and
+   commits lost in a squash are only mentioned.
 6. **Archival (consent-gated)** — step 1's dry-run fact is the backlog; on a backlog
    (progress.md beyond its newest 20 sections / `pass` features beyond the 10 most recent) it
    **offers** archival to `progress-archive.md` / `feature_archive.json` (verbatim move,
