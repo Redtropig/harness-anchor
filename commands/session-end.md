@@ -32,7 +32,7 @@ Leave the project so that the next session, which knows nothing of this one, can
 5. **Ask about the rest**, in one question, and only about what applies:
    - *Archive old entries?* `node "${CLAUDE_PLUGIN_ROOT}/scripts/state-archive.mjs" --target "$(pwd)"` moves them, unchanged, into files that git tracks. `AGENTS.md` and `golden-rules.md` are not archived; if one is too long, propose what to cut. Rules marked `[user]` stay as they are.
    - *Anything learned that is not in a file yet?* A mistake that came back becomes a golden rule, a fact goes into `AGENTS.md`.
-   - *Rebuild the index?* Only if the project has one and files have come or gone.
+   - *Rebuild the index?* Only if the project has one and files have come or gone: `node "${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs" --target "$(pwd)"`.
    - *Commit the state files?* Only these, with a message such as `chore: handoff for <feature>`. Code is not part of it. If code is uncommitted, say so: a feature that is `pass` while its code is not committed cannot be built from the repository. Do not call a change old or unrelated without having read its diff.
 
    Before any commit, name each line marked `SECRET?` and recommend to remove the value.

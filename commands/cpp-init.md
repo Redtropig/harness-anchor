@@ -1,6 +1,7 @@
 ---
 description: Initialize C/C++ project-specific harness files (.clang-format, .clang-tidy, sanitizer build, init.sh tuned per build system). Run AFTER /anchor.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
+disable-model-invocation: true
 ---
 
 # /harness-anchor:cpp-init

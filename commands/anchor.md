@@ -1,6 +1,7 @@
 ---
 description: Scaffold harness-anchor state files (AGENTS.md, feature_list.json, init.sh, progress.md, session-handoff.md, PROJECT-TOC.md) into the current project.
 allowed-tools: Read, Write, Edit, Bash, AskUserQuestion, Glob
+disable-model-invocation: true
 ---
 
 # /harness-anchor:anchor

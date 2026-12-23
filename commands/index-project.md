@@ -1,6 +1,7 @@
 ---
 description: (Re)build PROJECT-TOC.md — one-line index of every git-tracked source file, with git-commit freshness anchor.
 allowed-tools: Bash, Read, Write
+disable-model-invocation: true
 ---
 
 # /harness-anchor:index-project
