@@ -5,12 +5,14 @@
  * it.
  *
  * It reads code in backticks and in code blocks, links, and @imports, and names
- *   - a file or folder that git has had and that is gone, with the commit and the new name.
- *     One that never was is an example, a pattern, or a place in another project;
+ *   - a file or folder that git has had and that is gone, with the commit and the new name, or
+ *     that nobody has committed it yet. One that never was is an example, a pattern, or a
+ *     place in another project;
  *   - a link or an import that leads nowhere;
  *   - `npm run <script>` and `make <target>` if there is no such script or target here, and
  *     the command is not for another folder.
- * Not noticed: options and commands of programs, scripts that pnpm, yarn or bun start without
+ * Not noticed: options and commands of programs, a script or target that only another folder of
+ * the project has (the text may mean that one), scripts that pnpm, yarn or bun start without
  * `run`, text without backticks, and the name of a file without a folder and an extension.
  * Where the history is missing or cut off, a last line says so.
  *
@@ -35,6 +37,8 @@ const ask = (...args) => {
     return status === 0 ? stdout.split('\n').filter(Boolean) : null;
 };
 const git = (...args) => ask(...args) ?? [];
+// What is gone since the last commit, staged or not. A file that is merely not checked out here is not in it.
+const goneNow = new Set(git('diff', '--name-only', '--no-renames', '--diff-filter=D', '--relative', 'HEAD'));
 const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return null; } };
 /** Is there such a file, or a folder with something in it? `git mv` leaves empty ones behind. */
 const isHere = (path) => {
@@ -49,7 +53,7 @@ const targetsOf = (text) => (/^\s*-?include\s|^[^\t#]*%[^:=]*:|^[^\t#:=]*\$[({][
     : new Set([...text.matchAll(/^([^\s#:=][^#:=]*):(?!=)/gm)].flatMap(([, names]) => names.trim().split(/\s+/))));
 const makefile = ['GNUmakefile', 'makefile', 'Makefile'].map(read).find((text) => text !== null);
 const targets = makefile === undefined ? null : targetsOf(makefile);
-const tracked = git('ls-files');
+const tracked = git('ls-files').filter((path) => !goneNow.has(path));
 // The text around a command may say which folder is meant.
 const inAnotherPackage = (script) => tracked.some((path) => path.endsWith('/package.json') && script in (scriptsOf(path) ?? {}));
 const inAnotherMakefile = (target, text) => tracked.some((path) => /\/(GNUm|m|M)akefile$/.test(path)
@@ -91,15 +95,15 @@ function pathIn(word) {
 }
 
 let isBlind = false;   // could git not say what has been removed?
-/** When git has lost each of `paths`: a Map of path → "renamed to docs/new.md in 1a2b3c4 (2026-12-23)". */
+/** What has become of each of `paths` that git has had: a Map of path → "renamed to docs/new.md in 1a2b3c4 (2026-12-23)". */
 function whatBecameOf(paths) {
     if (!paths.length) return new Map();
     // One walk through the history for all of them, the newest commit first.
     const log = ask('log', '--diff-filter=D', '--no-renames', '--relative', '--name-only', '--format=\x01%h %as', '--', ...paths);
     isBlind = log === null || git('rev-parse', '--is-shallow-repository')[0] !== 'false';
     const lost = new Map();   // path → the commit, and what it has deleted of it
-    let commit = '';
-    for (const line of log ?? []) {
+    let commit = '';   // the newest of all is what nobody has committed yet
+    for (const line of [...goneNow, ...(log ?? [])]) {
         if (line.startsWith('\x01')) { commit = line.slice(1); continue; }
         for (const path of paths) {
             if (line !== path && !line.startsWith(`${path}/`)) continue;
@@ -109,15 +113,16 @@ function whatBecameOf(paths) {
     }
     return new Map([...lost].map(([path, { commit: found, files }]) => {
         const [id, day] = found.split(' ');
-        const moves = new Map(git('show', '--format=', '--name-status', '--relative', '-M', '--no-rename-empty', '--diff-filter=R', id).map((line) => line.split('\t').slice(1)));
+        const moves = new Map(git(...(id ? ['show', '--format=', id] : ['diff', 'HEAD']), '--name-status', '--relative', '-M', '--no-rename-empty', '--diff-filter=R')
+            .map((line) => line.split('\t').slice(1)));
         // A folder has a new name if everything in it went to the same place, which was not there before.
         const targets = new Set(files.map((file) => {
             const to = moves.get(file), rest = file.slice(path.length);
             return to?.endsWith(rest) ? to.slice(0, to.length - rest.length) : null;
         }));
         let [target] = targets.size === 1 ? targets : [null];
-        if (target !== null && git('ls-tree', `${id}^`, '--', target).length) target = null;
-        return [path, `${target === null ? 'removed' : isHere(target) ? `renamed to ${target}` : 'renamed'} in ${id} (${day})`];
+        if (target !== null && git('ls-tree', id ? `${id}^` : 'HEAD', '--', target).length) target = null;
+        return [path, `${target === null ? 'removed' : isHere(target) ? `renamed to ${target}` : 'renamed'}${id ? ` in ${id} (${day})` : ', not committed yet'}`];
     }));
 }
 
@@ -135,8 +140,9 @@ for (const file of ['AGENTS.md', 'CLAUDE.md']) {
         for (const span of code) {
             if (!isBlock) isAway = false;
             for (const trouble of commandTrouble(span, line)) found.push({ where, trouble });
-            if (isHere(span)) continue;   // a name can have a space in it
-            for (const word of span.split(/\s+/)) {
+            if (isHere(span)) continue;
+            // A name can have a space in it, so the whole of it is looked at too, and what is in quotes.
+            for (const word of [span, ...span.match(/"[^"]+"|'[^']+'|\S+/g) ?? []]) {
                 const path = pathIn(word);
                 // Without a slash it needs an extension, and "card.py" may be in any folder.
                 if (path && !isHere(path) && (path.includes('/') || /\/["'),;]*$/.test(word) || (/\.[A-Za-z]\w{0,9}$/.test(path) && !names.has(path)))) found.push({ where, how: 'names', path });

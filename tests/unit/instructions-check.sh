@@ -15,7 +15,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@e GIT_COMMITTER_NAME=t GIT_COMMITTER
 P="$T/shop"; mkdir -p "$P/src/pay" "$P/scripts" "$P/docs" "$P/web/deep"
 git init -q -b main "$P"
 echo x > "$P/src/pay/card.py"; echo x > "$P/scripts/build.sh"; echo x > "$P/scripts/old-lint.sh"; echo long enough to be recognised > "$P/docs/setup.md"
-printf 'node_modules/\ndist/\n' > "$P/.gitignore"; echo '{ "features": [] }' > "$P/feature_list.json"; echo x > "$P/docs/a page.md"
+printf 'node_modules/\ndist/\n' > "$P/.gitignore"; echo '{ "features": [] }' > "$P/feature_list.json"; echo x > "$P/docs/a page.md"; echo x > "$P/docs/b page.md"
 printf '{ "scripts": { "test": "x", "build:web": "x" } }\n' > "$P/package.json"
 printf 'CC := cc\nall: build\n\nbuild test:\n\techo x\n' > "$P/Makefile"
 git -C "$P" add -A; git -C "$P" commit -qm start
@@ -28,6 +28,7 @@ git -C "$P" mv docs/one.md docs/two.md; git -C "$P" commit -qm two; git -C "$P" 
 
 says() { out=$(node "$CHECK" --target "${1:-$P}" 2>&1); rc=$?; }
 manual() { printf '%s\n' "$@" > "$P/AGENTS.md"; says; }
+is()   { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got '$2', expected '$3'"; fi; }
 hasnt() { if [[ "$out" == *"$2"* ]]; then bad "$1: '$2' is in: $out"; else ok "$1"; fi; }
 has()  { if [[ "$out" == *"$2"* ]]; then ok "$1"; else bad "$1: no '$2' in: $out"; fi; }
 quiet() { if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "quiet: $1"; else bad "should be quiet: $1 — $out"; fi; }
@@ -42,6 +43,9 @@ git -C "$P" mv oldpkg/x.py src/x.py; git -C "$P" rm -qr oldpkg; mkdir "$P/billin
 manual 'Old code: `oldpkg/`';                      has "a folder that was removed, but for one file" "names oldpkg, removed in"
 mkdir "$P/apart"; for f in x y; do echo "a part of $f that is only here" > "$P/apart/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm apart; git -C "$P" rm -q apart/x.py; git -C "$P" commit -qm "one less"
 git -C "$P" mv apart/y.py src/y.py; git -C "$P" commit -qm "and the last one moved"; manual 'Parts: `apart/`'; has "or that went in several steps, the last file to a folder that was there" "names apart, removed in"
+git -C "$P" rm -q "docs/a page.md"; git -C "$P" commit -qm "remove a page"
+manual 'See `docs/a page.md`.';                    has "a name with a space in it" "names docs/a page.md, removed in"
+manual '`cat "docs/a page.md" | head`, `open '"'docs/a page.md'"'`'; is "also as part of a command" "$(grep -c 'names docs/a page.md, removed in' <<< "$out")" 1
 manual 'See `docs/one.md`.';                       has "a page that was renamed twice" "docs/one.md, renamed in"; hasnt "without a name that is gone as well" "docs/two.md"
 manual '- Test: `npm run lint`';                   has "a script that package.json lacks" 'package.json has no script "lint"'
 manual '- Check: `make lint`';                     has "a target that the Makefile lacks" 'the Makefile has no target "lint"'
@@ -56,7 +60,7 @@ manual '```bash' 'npm run deploy   # to staging' '```'; has "a line of a code bl
 printf 'Use `scripts/old-lint.sh`.\n' > "$P/CLAUDE.md"; echo '# Shop' > "$P/AGENTS.md"; says; has "CLAUDE.md as well" "CLAUDE.md:1"; rm "$P/CLAUDE.md"
 
 # ---- what is there, or no path at all ----
-manual '- `bash scripts/build.sh`, `./scripts/build.sh --fast`, `src/pay/card.py:12`, `src/pay/`, `card.py`, `Makefile`, `docs/a page.md`, `"src/pay/card.py",`' '@docs/install.md' '[page](docs/install.md#step-2)'; quiet "what is there"
+manual '- `bash scripts/build.sh`, `./scripts/build.sh --fast`, `src/pay/card.py:12`, `src/pay/`, `card.py`, `Makefile`, `docs/b page.md`, `"src/pay/card.py",`' '@docs/install.md' '[page](docs/install.md#step-2)'; quiet "what is there"
 manual '- `npm test`, `npm run build:web`, `npm run build:web -- --watch`, `make build`, `make test`, `make`, `make CC=clang all`'; quiet "scripts and targets that are there"
 manual '`origin/main`, `application/json`, `owner/repo`, `@types/node`, `/usr/local/bin/x.sh`, `~/.config/x.json`, `https://example.com/a.html`'; quiet "slashes that are no path of this project"
 manual '`src/**/*.py`, `src/<name>.py`, `$HOME/x.sh`, `{a,b}/c.py`, `path/to/file.py`, `feature/x`, `a/b`, `1/2`, `and/or`'; quiet "patterns and placeholders"
@@ -85,6 +89,16 @@ rm "$P/AGENTS.md"; says; quiet "no such file"
 
 mkdir -p "$P/test/fixtures"; echo '{ "scripts": "none" }' > "$P/test/fixtures/package.json"; git -C "$P" add test; manual '`npm run lint`'; has "a broken package.json somewhere is no obstacle" 'no script "lint"'; git -C "$P" rm -qrf test; rm -f "$P/AGENTS.md"
 
+# ---- what this session has removed, and nobody has committed yet ----
+echo x > "$P/scripts/lint.sh"; mkdir "$P/old"; echo x > "$P/old/a.py"; echo "a page that is about to move, long enough" > "$P/docs/four.md"; git -C "$P" add -A; git -C "$P" commit -qm "before it"
+manual 'Run `scripts/lint.sh`. See `docs/four.md`, `old/`, [it](scripts/lint.sh).'; quiet "as long as it is there"
+rm -r "$P/scripts/lint.sh" "$P/old"; mv "$P/docs/four.md" "$P/docs/five.md"; says
+has   "a file that is gone and still in git's index" "AGENTS.md:1 names scripts/lint.sh, removed, not committed yet"; has "a folder" "names old, removed, not committed yet"; has "a link" "links to scripts/lint.sh, removed, not committed yet"
+git -C "$P" add -A; says
+has   "the same once it is staged" "AGENTS.md:1 names scripts/lint.sh, removed, not committed yet"; has "and git can tell the new name of a page" "names docs/four.md, renamed to docs/five.md, not committed yet"
+git -C "$P" commit -qm "after it"; says; has "and once it is committed" "names scripts/lint.sh, removed in $(git -C "$P" rev-parse --short HEAD)"; hasnt "it no longer says that it is not" "not committed yet"
+rm "$P/AGENTS.md"
+
 # ---- where it is asked ----
 manual 'Run `scripts/old-lint.sh`.'; says "$P/web/deep"; has "from any folder of the project" "AGENTS.md:1"
 echo old > "$P/web/old.md"; git -C "$P" add -A; git -C "$P" commit -qm old; git -C "$P" mv web/old.md web/new.md; git -C "$P" commit -qm new
@@ -92,7 +106,9 @@ echo '{ "features": [] }' > "$P/web/feature_list.json"; echo 'See `old.md`, `../
 has   "in a project below the top of its repository" "names old.md, renamed to new.md"; rm "$P/web/feature_list.json" "$P/web/AGENTS.md"
 git clone -q --depth 1 "file://$P" "$T/shallow"; echo 'See `docs/setup.md`.' > "$T/shallow/AGENTS.md"; says "$T/shallow"; hasnt "a clone without the history, where nobody can tell" "docs/setup.md"; has "and it says so" "history"
 echo 'See `docs/install.md`.' > "$T/shallow/AGENTS.md"; says "$T/shallow"; quiet "but not if everything is there"
-git clone -q "$P" "$T/sparse"; if git -C "$T/sparse" sparse-checkout set scripts 2>/dev/null; then echo 'See `docs/install.md`.' > "$T/sparse/AGENTS.md"; says "$T/sparse"; quiet "a file that is not checked out here"; fi
+git clone -q "$P" "$T/sparse"
+if git -C "$T/sparse" sparse-checkout set scripts 2>/dev/null && [ ! -e "$T/sparse/docs" ]; then echo 'See `docs/install.md`.' > "$T/sparse/AGENTS.md"; says "$T/sparse"; quiet "a file that is not checked out here"
+else echo "  SKIP a file that is not checked out here: this git has no sparse checkout"; fi
 mkdir "$T/plain"; printf 'Run `scripts/x.sh`.\n\n[setup](SETUP.md)\n' > "$T/plain/AGENTS.md"; mkdir "$T/plain/scripts"; says "$T/plain"; has "without git there is no history, but still a link" "SETUP.md"; hasnt "and nothing else" "x.sh"; has "and it says why" "history"
 seq 1 60 | sed 's/.*/[page](docs\/none&.md)/' > "$P/AGENTS.md"; says
 if [ "$(grep -c 'links to' <<< "$out")" -le 20 ]; then ok "never more than 20 lines"; else bad "$(grep -c 'links to' <<< "$out") lines"; fi; has "and it says how many there are" "40 more"
