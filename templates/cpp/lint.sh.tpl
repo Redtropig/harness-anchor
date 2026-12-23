@@ -34,7 +34,8 @@ fi
 FILES=("$@")
 if [ ${#FILES[@]} -eq 0 ]; then
     # Adjust per project if you want a narrower default (e.g. src/*.cpp).
-    while IFS= read -r f; do FILES+=("$f"); done < <(git ls-files '*.c' '*.cc' '*.cpp' '*.cxx')
+    # -z keeps paths that are not ASCII as they are; git escapes them otherwise.
+    while IFS= read -r -d '' f; do FILES+=("$f"); done < <(git ls-files -z '*.c' '*.cc' '*.cpp' '*.cxx')
 fi
 if [ ${#FILES[@]} -eq 0 ]; then
     echo "lint.sh: no C/C++ sources found (git ls-files)"

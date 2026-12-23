@@ -191,7 +191,9 @@ try {
     }
 
     const head = git('rev-parse', 'HEAD').slice(0, 12);
-    const files = git('ls-files').split('\n').filter(Boolean);
+    // -z: without it git quotes and escapes a path that is not ASCII, and the escaped
+    // name does not exist on disk, so the file would be counted as skipped.
+    const files = git('ls-files', '-z').split('\0').filter(Boolean);
 
     const entries = [];
     let skipped = 0;

@@ -221,7 +221,9 @@ fi
 
 # ---- 2. reverse-grep the docs -------------------------------------------------
 # Product/build artefacts are not documentation — skip them.
-MD_FILES=$(git ls-files '*.md' 2>/dev/null |
+# quotePath=false: git otherwise prints a name that is not ASCII escaped, and the
+# loop below skips it as a file that does not exist.
+MD_FILES=$(git -c core.quotePath=false ls-files '*.md' 2>/dev/null |
     grep -vE '^(\.harness-anchor/|evidence/|docs/superpowers/|node_modules/)' || true)
 [ -n "$MD_FILES" ] || { note "skipped — no documentation files tracked"; exit 0; }
 

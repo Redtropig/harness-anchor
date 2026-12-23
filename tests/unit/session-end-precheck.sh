@@ -30,12 +30,15 @@ EOF
 # ---- full pass path ----
 mkproj "$ROOT/ok"
 printf '#!/bin/sh\necho env ok\nexit 0\n' > "$ROOT/ok/init.sh"; chmod +x "$ROOT/ok/init.sh"
+mkdir "$ROOT/ok/sub dir"; echo a > "$ROOT/ok/sub dir/session-handoff.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm init )
 anchor=$(cd "$ROOT/ok" && git rev-parse HEAD)
 printf '<!-- generated-at-commit: %s -->\n# TOC\n' "$anchor" > "$ROOT/ok/PROJECT-TOC.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm toc )
 echo new > "$ROOT/ok/newfile.c"
+echo new > "$ROOT/ok/模块 b.c"   # git prints such a path escaped
 echo touch >> "$ROOT/ok/progress.md"
+echo touch >> "$ROOT/ok/sub dir/session-handoff.md"
 
 out=$(bash "$PC" --target "$ROOT/ok")
 expect_contains "header"        "## Session-end pre-check" "$out"
@@ -47,6 +50,11 @@ expect_contains "tree state entry" "progress.md" "$out"
 expect_contains "tree source col"  "source/other:" "$out"
 expect_contains "tree source entry" "newfile.c" "$out"
 expect_contains "toc changes"   "newfile.c" "$out"
+TAB=$(printf '\t')
+expect_contains "a state file below a directory with a space is a state file" "session-handoff.md" \
+  "$(printf '%s\n' "$out" | sed -n '/^state files:/,/^source/p')"
+expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
+expect_contains "a path outside ASCII, in the toc changes" "A(untracked)${TAB}模块 b.c" "$out"
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"
   expect_contains "ledger ok"      "ledger: OK" "$out"

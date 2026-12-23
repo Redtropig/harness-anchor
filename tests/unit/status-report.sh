@@ -43,7 +43,7 @@ EOF
 mkdir -p "$ROOT/proj/.harness-anchor"
 printf '## Drift Report\n\n### Verdict\n- CLEAN — no drift in scope\n' > "$ROOT/proj/.harness-anchor/drift-20260713.md"
 ( cd "$ROOT/proj" && git add -A && git commit -qm init )
-echo dirty > "$ROOT/proj/wip.txt"
+echo dirty > "$ROOT/proj/wip.txt"; echo dirty > "$ROOT/proj/草稿.txt"
 
 out=$(bash "$SR" --target "$ROOT/proj")
 expect_contains "header"          "## Status — proj-x" "$out"
@@ -52,6 +52,7 @@ expect_contains "counts planned"  "- planned: 1" "$out"
 expect_contains "counts archived" "- pass: 1 (+2 archived)" "$out"
 expect_contains "counts blocked"  "- blocked: 0" "$out"
 expect_contains "git dirty"       "?? wip.txt" "$out"
+expect_contains "git dirty, not ASCII" "?? 草稿.txt" "$out"
 expect_contains "toc absent"      "absent" "$out"
 expect_contains "handoff head"    "# Handoff" "$out"
 expect_contains "gr count"        "- golden rules: 2 rule(s) (1 mechanical)" "$out"

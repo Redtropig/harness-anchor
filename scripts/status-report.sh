@@ -168,7 +168,8 @@ fi
 echo ""
 echo "### Git working tree"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
-    tree=$(git -C "$TARGET" status --porcelain 2>/dev/null || true)
+    # quotePath=false: print a name that is not ASCII as it is, not escaped.
+    tree=$(git -C "$TARGET" -c core.quotePath=false status --porcelain 2>/dev/null || true)
     if [ -n "$tree" ]; then printf '%s\n' "$tree"; else echo "(clean)"; fi
 else
     echo "(not a git repo)"

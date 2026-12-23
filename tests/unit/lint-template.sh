@@ -29,7 +29,7 @@ make_fixture() {
 echo "STUB ARGS: $*"
 EOF
     chmod +x "$T/bin/clang-tidy"
-    (cd "$T" && git init -q && echo 'int main(){return 0;}' > src/a.cpp && git add src/a.cpp)
+    (cd "$T" && git init -q && echo 'int main(){return 0;}' > src/a.cpp && echo 'int m;' > 'src/模块 b.cpp' && git add src)
     printf '%s\n' "$T"
 }
 
@@ -59,6 +59,7 @@ mkdir -p "$T/.build"; echo '[]' > "$T/.build/compile_commands.json"
 out=$(run_lint "$T")
 if grep -q -- '-p .build' <<< "$out"; then ok "-p .build"; else fail "wrong -p: $out"; fi
 if grep -q 'src/a.cpp' <<< "$out"; then ok "git ls-files default set used"; else fail "default set missing: $out"; fi
+if grep -q 'src/模块 b.cpp' <<< "$out"; then ok "a path outside ASCII is linted under its real name"; else fail "escaped or missing: $out"; fi
 rm -rf "$T"
 
 echo "=== 4. explicit file args bypass ls-files ==="

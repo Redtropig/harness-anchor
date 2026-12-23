@@ -155,16 +155,20 @@ echo ""
 # report uncommitted source every time.
 NOT_RUNTIME=(':(top)' ':(top,exclude,glob)**/.harness-anchor/**')
 
+# Paths are shown to a reader, so they are printed as they are, not escaped. git
+# still puts quotes around one with a space.
+GIT=(git -C "$TARGET" -c core.quotePath=false)
+
 # ---- 5. Working tree, two columns (state files vs source) ----
 echo "### Working tree"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
-    porcelain=$(git -C "$TARGET" status --short -- "${NOT_RUNTIME[@]}" 2>/dev/null || true)
+    porcelain=$("${GIT[@]}" status --short -- "${NOT_RUNTIME[@]}" 2>/dev/null || true)
     state_lines=""; source_lines=""
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         path="${line#???}"
         path="${path#* -> }"
-        base=$(basename "$path")
+        base=$(basename "${path%\"}")
         case "$base" in
             AGENTS.md|feature_list.json|feature_list.schema.json|progress.md|progress-archive.md|session-handoff.md|PROJECT-TOC.md|golden-rules.md|feature_archive.json|context-budget.md|init.sh)
                 state_lines="${state_lines}    ${line}
@@ -244,8 +248,8 @@ if [ -z "$anchor" ] || [ "$anchor" = "PLACEHOLDER_COMMIT_SHA" ] \
    || ! git -C "$TARGET" cat-file -t "$anchor" >/dev/null 2>&1; then
     echo "(no TOC anchor)"
 else
-    changes=$( { git -C "$TARGET" diff --name-status -M "$anchor" HEAD -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '$1 ~ /^(A|D|R)/'; \
-                 git -C "$TARGET" status --porcelain -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '$1 == "??" { printf "A(untracked)\t%s\n", $2 }'; } || true)
+    changes=$( { "${GIT[@]}" diff --name-status -M "$anchor" HEAD -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '$1 ~ /^(A|D|R)/'; \
+                 "${GIT[@]}" status --porcelain -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '/^\?\? / { p = substr($0, 4); gsub(/^"|"$/, "", p); printf "A(untracked)\t%s\n", p }'; } || true)
     if [ -z "$changes" ]; then
         echo "(none)"
     else
