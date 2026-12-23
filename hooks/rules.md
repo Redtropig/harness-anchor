@@ -1,6 +1,7 @@
 How this project tracks its work:
 
-1. `feature_list.json` names the active feature and what it takes to finish it. A feature becomes `pass` when each of its `done_criteria` has evidence: a log or report that exists, and the commit it was made at. Green tests are evidence for what they test and for nothing else.
+1. `feature_list.json` names the active feature and what it takes to finish it. A feature becomes `pass` when each of its `done_criteria` has been shown with the code as it is now, committed or not. Green tests are evidence for what they test and for nothing else.
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1 -- <command>` runs a check and enters it for criterion 1. `pass` in place of `run …` marks the feature, or says what is missing. `--help` explains the rest.
 2. One feature is active at a time. A request outside it is separate work: say so before you start on it, and keep it out of the active feature's changes. A small fix needs no entry in `feature_list.json`, anything larger does.
 3. The files are the memory between sessions: status in `feature_list.json`, history in `progress.md`, the next action in `session-handoff.md`. Bring them up to date once, when a piece of work is done or has to stop.
 4. "Not installed" or "there is no such thing" comes with the places you searched, and in a file also with the date.

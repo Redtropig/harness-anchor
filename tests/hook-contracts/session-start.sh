@@ -84,6 +84,12 @@ hasnt "nothing about a compaction"             "ompacted"
 version=$(sed -nE 's/.*"version": "([0-9.]+)".*/\1/p' "$PLUGIN_ROOT/.claude-plugin/plugin.json")
 has   "the version, to be able to ask for it"  "harness-anchor v$version"
 all_rules "at the start"
+has   "how evidence is entered, ready to be run" "node \"$PLUGIN_ROOT/scripts/evidence.mjs\" run --criterion 1 -- "
+if (PATH=/usr/bin:/bin; command -v python3 && ! command -v node) >/dev/null 2>&1; then
+    keep=$PATH; PATH=/usr/bin:/bin; start startup; PATH=$keep
+    hasnt "without Node, no command that cannot run" "evidence.mjs"; all_rules "without Node"
+    start startup
+fi
 fits "in good order" "$NORMAL"
 
 echo "=== later in its life ==="

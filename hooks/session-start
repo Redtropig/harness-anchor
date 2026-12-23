@@ -45,7 +45,7 @@ state() {
         "")                         active="unknown, because $(ha_flist_trouble)" ;;
         "(no in-progress feature)") active="none" ;;
     esac
-    echo "Active feature:  $(ha_cut "$active" 150)"
+    echo "Active feature:  $(ha_cut "$active" 120)"
 
     if [ -f "$root/session-handoff.md" ]; then
         next=$(ha_next_action "$root/session-handoff.md")
@@ -100,6 +100,8 @@ $(state "$root" "$source")
         # A session that was running when the project was set up has never had the rules. Its
         # transcript shows that. A forked one has no transcript yet and is taken to have them.
         rules=$(cat "$PLUGIN_ROOT/hooks/rules.md")
+        if command -v node >/dev/null 2>&1; then rules="${rules//'${CLAUDE_PLUGIN_ROOT}'/$PLUGIN_ROOT}"
+        else rules=$(grep -vF '${CLAUDE_PLUGIN_ROOT}' <<< "$rules"); fi   # what they say takes Node
         case "$source" in
             resume|fork)
                 given=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field transcript_path)")
