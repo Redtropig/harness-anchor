@@ -31,9 +31,6 @@ e() { out=$(cd "${IN:-$P}" && node "$E" "$@" 2>&1); rc=$?; }
 get() { # <JavaScript about f, the feature checkout, and c, its checks>
     node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const f = l.features.find((f) => f.id === "checkout"); const c = f.evidence?.checks ?? []; const v = eval(process.argv[2]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$P/feature_list.json" "$1" 2>/dev/null
 }
-edit() { # <JavaScript that changes f, the feature checkout>
-    node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const f = l.features[0]; eval(process.argv[2]); fs.writeFileSync(process.argv[1], JSON.stringify(l, null, 2) + "\n")' "$P/feature_list.json" "$1"
-}
 
 echo "=== what a command prints ==="
 echo needle > "$P/src/hay.py"
@@ -68,11 +65,13 @@ if [ "$WINDOWS" -eq 0 ]; then if kill -0 "$(cat "$T/pid")" 2>/dev/null; then ok 
 kill "$(cat "$T/pid")" 2>/dev/null
 is    "the check is entered" "$(get c.length)" 1
 # One that ends at the very moment when it is given up. Some of these used to hang for ever.
+if [ "$WINDOWS" -eq 0 ]; then
 for d in 0.93 0.95 0.97 0.98 0.99 1.0 1.01 1.02 1.03 1.05; do for _ in 1 2 3; do (cd "$P" && exec node "$E" run -- "sleep $d & echo x") > /dev/null 2>&1 & echo $!; done; done > "$T/pids"
 left() { while read -r pid; do ! kill -0 "$pid" 2>/dev/null || echo "$pid"; done < "$T/pids"; }
 for _ in $(seq 1 80); do [ -n "$(left)" ] || break; sleep 0.5; done   # a slow machine needs a while for thirty
 hung=$(left | wc -l | tr -d ' '); for pid in $(left); do kill -9 "$pid"; done
 is    "thirty that end about a second after the command: none hangs" "$hung" 0
+fi
 
 echo "=== where it is run ==="
 ledger
@@ -92,21 +91,25 @@ is    "checks of the same name in the same second have a log each" "$(find "$P/.
 if [ "$WINDOWS" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
     before=$(cat "$P/feature_list.json"); chmod a-w "$P/feature_list.json"; e note --criterion 1 "seen"; chmod u+w "$P/feature_list.json"
     is "a ledger that is read-only stays as it is" "$rc $([ "$(cat "$P/feature_list.json")" = "$before" ] && echo unchanged)" "2 unchanged"
+    chmod 664 "$P/feature_list.json"; (umask 077; cd "$P" && node "$E" note --criterion 1 "seen" > /dev/null); is "and one that others may write stays like that" "$(find "$P/feature_list.json" -perm 664)" "$P/feature_list.json"
     chmod -R a-w "$P"; e run --criterion 1 -- 'echo fine; exit 0'; chmod -R u+w "$P"
     is "in a project one cannot write to, the exit code is still that of the command" "$rc" 0
     has "and it says that nothing is entered" "not entered"; hasnt "and not that something is" "entered for"
 fi
 
 echo "=== the ledger, while a check runs ==="
-ledger
-(cd "$P" && node "$E" run --criterion 1 -- 'sleep 1.5; echo 47 passed') > "$T/out" 2>&1 & pid=$!
-sleep 0.8; edit 'f.done_criteria.unshift("A refund is booked once")'; wait "$pid"; rc=$?; out=$(cat "$T/out")
-is    "a criterion that has become another one: the check is not entered" "$(get c.length) $rc" "0 0"
+# The command itself makes the edit, so that it happens while the check runs on any machine.
+cat > "$T/edit.js" <<'JS'
+const fs = require("fs"), [path, how] = process.argv.slice(2), l = JSON.parse(fs.readFileSync(path, "utf8")), f = l.features[0];
+eval(how); fs.writeFileSync(path, JSON.stringify(l, null, 2) + "\n");
+JS
+during() { e run --criterion "$1" -- node "$T/edit.js" "$P/feature_list.json" "$2"; }
+ledger; during 1 'f.done_criteria.unshift("A refund is booked once")'; is "a criterion that gets another number: the check is entered for it" "$(get "c.map((c) => c.criteria)") $rc" "[[2]] 0"
+ledger; during 1 'f.done_criteria[0] = "Unit tests pass, most of them"'; is "one that says something else now: it is not entered" "$(get c.length) $rc" "0 0"
 has   "and it says so" "criterion 1"; has "with the way to enter it" "add --criterion"
-ledger
-(cd "$P" && node "$E" run --criterion 3 -- 'sleep 1.5; echo 47 passed') > "$T/out" 2>&1 & pid=$!
-sleep 0.8; edit 'f.done_criteria.pop()'; wait "$pid"; rc=$?; out=$(cat "$T/out")
-is    "nor for one that is gone" "$(get c.length) $rc" "0 0"
+ledger; during 3 'f.done_criteria.pop()'; is "nor for one that is gone" "$(get c.length) $rc" "0 0"
+ledger; for n in 1 2 3; do (cd "$P" && node "$E" run --criterion "$n" -- "sleep 0.$n; date +%s%N > report-$n.xml" > /dev/null 2>&1) & done; wait; e pass
+is    "three at once, each with a report of its own, do not outdate each other" "$rc" 0; rm "$P"/report-?.xml
 ledger 300
 (cd "$P" && for i in 1 2 3 4 5 6 7 8 9 10 11 12; do node "$E" run --criterion 1 -- "echo $i" > "$T/out.$i" 2>&1 & done; wait)
 out=$(cat "$T"/out.*); hasnt "twelve checks at once: none finds a ledger that is half written" "not valid JSON"

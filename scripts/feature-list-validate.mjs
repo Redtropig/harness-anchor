@@ -47,7 +47,9 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
-import { artifactsOf, byHand, checksOf, criteriaOf, cut, doubts, gaps, isText, isThere, named, showing, unshown } from './lib/evidence.mjs';
+import {
+    artifactsOf, byHand, checksIn, checksOf, criteriaOf, cut, doubts, gaps, isText, isThere, named, sameCode, showing, unshown,
+} from './lib/evidence.mjs';
 import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
 
@@ -173,10 +175,10 @@ if (cross.length > 0) {
 // ---- each entry, or each that is new or different ----
 const root = dirname(resolve(path));
 const text = JSON.stringify;
-const older = new Set((before ?? []).map((f) => text(f)));
+const older = new Set((before ?? []).map((f) => text(f))), newer = new Set(features.map((f) => text(f)));
 const entries = features.filter((f) => f && typeof f === 'object' && !older.has(text(f)));
-/** What the entry `f` was before the edit. If its id is new, the same evidence tells. */
-const was = (f) => before?.find((old) => old.id === f.id) ?? before?.find((old) => old.evidence && text(old.evidence) === text(f.evidence));
+/** What the entry `f` was before the edit. An entry that is gone may have got another id, and nothing else. */
+const was = (f) => before?.find((old) => old.id === f.id) ?? before?.find((old) => !newer.has(text(old)) && text({ ...old, id: f.id }) === text(f));
 // Without the earlier version, the old problems would come up after every edit.
 const passed = isEdit && !before ? [] : entries.filter((f) => f.status === 'pass');
 const add = (map, id, what) => map.set(id, [...(map.get(id) ?? []), what]);
@@ -222,7 +224,7 @@ if (isEdit) {
     // earlier, only what is missing now and was not missing before.
     const isNew = (f) => was(f)?.status !== 'pass';
     const files = passed.some((f) => isNew(f) && checksOf(f).length) ? codeFiles(root) : null;
-    const now = files && fingerprint(files);
+    const now = files && sameCode(fingerprint(files), checksIn(data));
     const unknown = unknownCommits(passed.filter(isNew));
     for (const f of passed) {
         const [commit] = unknown.get(f.id) ?? [];
@@ -233,11 +235,11 @@ if (isEdit) {
         console.log(`'${f.id}' is marked pass, but:\n${against.map((reason) => `- ${reason}`).join('\n')}`);
         bad = true;
     }
-    // Checks name a criterion by its number, so they do not notice when it becomes another one.
+    // What was checked for a criterion does not count for another one in its place.
     for (const f of entries) {
-        const old = was(f);
+        const old = was(f), texts = criteriaOf(f).map((criterion) => text(criterion));
         for (const [i, asked] of (old ? criteriaOf(old) : []).entries()) {
-            if (asked === criteriaOf(f)[i] || !showing(old, i + 1).some((check) => showing(f, i + 1).some((now) => now.at === check.at))) continue;
+            if (texts.includes(text(asked)) || i >= texts.length || !showing(old, i + 1).some((check) => checksOf(f).some((now) => now.at === check.at))) continue;
             console.log(`'${f.id}': criterion ${i + 1} has changed, and what shows it was a check of the old one (${cut(String(asked), 80)}).`);
             bad = true;
         }
@@ -286,7 +288,8 @@ const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.
     .filter(([, check]) => check);
 const files = scoped.length ? codeFiles(root) : null;
 for (const [f, { scope }] of files ? scoped : []) {
-    if (fingerprint(files, scope.paths) === scope.fingerprint) continue;
+    const others = checksOf(f).map((check) => check.scope).filter((other) => text(other?.paths) === text(scope.paths));
+    if (sameCode(fingerprint(files, scope.paths), others)?.has(scope.fingerprint)) continue;
     const last = git('', 'log', '-1', '--format=%h of %as', '--', ...scope.paths).stdout?.trim();
     console.log(`The code of '${f.id}' (${scope.paths.join(', ')}) has changed since its checks${last ? `; the last commit there is ${last}` : ''}. /harness-anchor:verify checks it again.`);
 }

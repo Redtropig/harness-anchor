@@ -73,7 +73,7 @@ is    "there it is" "$(head -2 "$log")" $'to stdout\nto stderr'
 e run --criterion 1 -- echo 47 passed
 is    "a check that has passed" "$rc" 0
 is    "is entered for the active feature" "$(get "c.length")" 1
-is    "what is only for the log stays there" "$(get "Object.keys(c[0]).join(' ')")" "criteria command exit at commit fingerprint log"
+is    "what is only for the log stays there" "$(get "Object.keys(c[0]).join(' ')")" "criteria asked command exit at commit fingerprint log"
 is    "with its command, exit code and criterion" "$(get "[c[0].command, c[0].exit, c[0].criteria]")" '["echo 47 passed",0,[1]]'
 is    "the time"              "$(get "Math.abs(Date.now() - Date.parse(c[0].at)) < 60000")" true
 is    "the commit"            "$(get "c[0].commit")" "$(git -C "$P" rev-parse --short=12 HEAD)"
@@ -149,16 +149,16 @@ ledger in-progress; e run --criterion 2 -- echo 48 passed; late=$(get "c[0].at")
 is    "a log that is older than what is there adds its criteria and nothing else" "$(get "c.map((c) => [c.criteria, c.at === '$late'])")" '[[[1,2,3],true]]'
 e add "$log" --criterion 9; is "add knows how many criteria there are" "$rc" 2
 ledger in-progress; e add "$log" .harness-anchor/none.log; is "one log that is not there, and none is entered" "$rc $(get f.evidence)" "2 null"
-e run --log-only --feature checkout --criterion 3 -- echo third; third=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1); edit 'f.done_criteria.pop()'
-sed 's/"criteria":\[1,3\]/"criteria":[1]/' "$P/$log" > "$P/.harness-anchor/first.log"; e add .harness-anchor/first.log "$third"
-is "nor if one is for a criterion that is gone" "$rc $(get f.evidence)" "2 null"; hasnt "and it does not say that one was" "entered for"; ledger in-progress
+edit 'l.features[1].status = "in-progress"'; e run --log-only --feature reports --criterion 1 -- echo opened; third=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1); edit 'l.features.pop()'; e add "$log" "$third"
+is "nor if one is for a feature that is gone" "$rc $(get f.evidence)" "2 null"; hasnt "and it does not say that one was" "entered for"; ledger in-progress
 flag="$T/flag"; rm -f "$flag"; e run --criterion 2 -- test ! -e "$flag"; touch "$flag"; e run --log-only --criterion 2 -- test ! -e "$flag"
 e add "$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)"; is "a check that a reviewer saw fail takes its earlier success with it" "$(get c)" '[]'; has "and it says that" "earlier result"
 touch "$flag"; e run --log-only --criterion 2 -- test ! -e "$flag"; log2=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1); rm "$flag"; e run --criterion 2 -- test ! -e "$flag"; e add "$log2"
 is    "but not one that was seen after it" "$(get c.length)" 1
 ledger in-progress; e run --log-only --criterion 2 -- echo charged; other=$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)
-ledger in-progress; edit 'f.done_criteria.unshift("A refund is booked once")'; e add "$other"; is "a criterion that has become another one since then: not entered" "$(get f.evidence)" null; has "which it says" "criterion 2"
-e add --criterion 3 "$other"; is "unless somebody says for which" "$(get "c.map((c) => c.criteria)")" '[[3]]'
+ledger in-progress; edit 'f.done_criteria.unshift("A refund is booked once")'; e add "$other"; is "a criterion that has another number since then keeps its evidence" "$(get "c.map((c) => c.criteria)")" '[[3]]'
+ledger in-progress; edit 'f.done_criteria[1] = "A card is charged at most twice"'; e add "$other"; is "one that says something else is not shown by it" "$rc $(get f.evidence)" "3 null"; has "which it says" "criterion 2"
+e add --criterion 2 "$other"; is "unless somebody says so" "$(get "c.map((c) => c.criteria)")" '[[2]]'
 ledger in-progress
 e add "$log"; e run --log-only --feature checkout -- echo ready; e add "$(grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1)"
 is    "nor what is for no criterion" "$rc $(get c.length)" "0 1"; has "which it says" "for no criterion"
@@ -208,7 +208,24 @@ e add $(sort -r "$T/logs"); e pass; is "the same with logs that are added later,
 echo later >> "$P/report.xml"; ledger in-progress; for c in 1 2; do e run --criterion $c -- "$report; echo $c"; done; echo seven > "$P/src/pay.py"; e run --criterion 3 -- "$report"; e pass
 is    "but a change of the code in between does" "$rc" 3; has "for both of them" "criterion 2"
 for c in 1 2 3; do e run --criterion $c -- "echo '# $c' >> src/pay.py"; done; e pass; is "and so does a check that changes the code" "$rc" 3; has "which it says" "src/pay.py has changed since"
-rm "$P/report.xml"; git -C "$P" checkout -q src/pay.py
+rm "$P/report.xml"; ledger in-progress; for c in 1 2 3; do e run --criterion $c -- "$report; echo $c"; done; rm "$P/report.xml"; e pass; is "reports may be removed when all is checked" "$rc" 0
+echo stays > "$P/notes.txt"; ledger in-progress; e run --criterion 1,2,3 -- true; rm "$P/notes.txt"; e pass; has "a file that git never knew cannot be named" "perhaps a file that git does not track"
+git -C "$P" checkout -q src/pay.py; echo '{ "currency": "EUR" }' > "$P/config.json"; git -C "$P" add -A; git -C "$P" commit -qm config
+ledger in-progress; e run --criterion 1 -- grep EUR config.json; e run --criterion 2 -- "echo '{ \"currency\": \"USD\" }' > config.json"; has "a file that git tracks may have been changed by somebody else" "changed while it ran: config.json"
+e run --criterion 3 -- true; e pass; is "so what was shown before is out of date" "$rc" 3; has "by name" "criterion 1: config.json has changed since"; git -C "$P" checkout -q config.json
+# Two features, checked in turns, each check with a report of its own.
+ledger in-progress; edit 'f.done_criteria.pop(); l.features[1].status = "in-progress"; l.features[1].done_criteria.push("It prints")'
+for x in "checkout 1 a" "reports 1 b" "checkout 2 c" "reports 2 d"; do read -r f n r <<< "$x"; e run --log-only --feature "$f" --criterion "$n" -- "date +%s%N > $r.xml"; grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1; done > "$T/logs"
+# shellcheck disable=SC2046
+e add $(cat "$T/logs"); e pass --feature checkout; one=$rc; e pass --feature reports; is "checks of two features in turns do not outdate each other" "$one $rc" "0 0"; rm "$P"/[abcd].xml
+
+echo "=== the criteria change ==="
+ledger in-progress; e run --criterion 1 -- echo 47 passed; edit 'f.done_criteria.unshift("No refund is booked twice")'; e show
+is    "evidence goes with the text of a criterion" "$(sed -n '/^2\. Unit tests pass/{n;p;}' <<< "$out" | grep -c 47)" 1
+e run --criterion 2 -- echo 47 passed; is "and a check that is run again shows what it showed, not its old number" "$(get "c.map((c) => c.criteria)")" '[[2]]'
+e pass; has "what is new has no evidence" "1 (No refund is booked twice)"
+edit 'f.done_criteria[1] = "Unit tests pass, most of them"'; e show; hasnt "nor has what says something else now" "47 passed"
+ledger in-progress; edit 'f.done_criteria = [{ text: "It parses", met: false }]'; e run --criterion 1 -- true; e pass; is "criteria of another shape than the schema asks for" "$rc" 0
 
 echo "=== what has changed ==="
 ledger in-progress; git -C "$P" add -A; git -C "$P" commit -qm now; for f in a b c d; do echo $f > "$P/src/$f.py"; done; git -C "$P" add -A; git -C "$P" commit -qm four

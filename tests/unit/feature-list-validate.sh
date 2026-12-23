@@ -200,6 +200,8 @@ echo two > "$R/pay/card.py"; rg add -A; rg commit -qm "another card"; later
 expect_exit "work on its own part is no error" 0 "$rc"; has "but worth knowing" "'pay'"; has "with the commit it was last changed in" "$(rg rev-parse --short HEAD)"
 case "$out" in *"'all'"*) bad "it says that of a feature that has not said where it lives: $out" ;; *) ok "and nothing of a feature that has not said where it lives" ;; esac
 
+check '{ "id": "pay", "status": "in-progress", "done_criteria": ["x", "y"], "scope_paths": ["pay/**"] }'; for n in 1 2; do enter run --feature pay --criterion $n -- "date +%s%N > pay/report.xml; echo $n"; done; enter pass --feature pay; rm "$R/pay/report.xml"; later
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "a report in the folder of a feature may be removed"; else bad "exit $rc: $out"; fi
 check '{ "id": "pay", "status": "in-progress", "done_criteria": ["x", "y"], "scope_paths": ["cart/**"] }'; enter run --feature pay --criterion 1 -- echo cart
 node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); l.features[0].scope_paths = ["pay/**"]; fs.writeFileSync(process.argv[1], JSON.stringify(l))' "$R/feature_list.json"
 enter run --feature pay --criterion 2 -- echo pay; enter pass --feature pay; echo three > "$R/cart/total.py"; later
@@ -233,6 +235,9 @@ edit "" '{ "id": "waits", "status": "blocked", "blockedReason": "the user choose
 # A log can be in another checkout, a commit can be gone, and the code has changed since.
 old=$(pass long "$(ev deadbeef00 '".harness-anchor/gone.log"')"); edit "$old" "${old/\"name\": \"N\"/\"name\": \"New name\"}"
 expect_exit "another name for a feature that passed long ago" 0 "$rc"; if [ -z "$out" ]; then ok "is no reason to ask for its files again"; else bad "said: $out"; fi
+bare=$(pass bare null); edit "$bare" "${bare/\"id\": \"bare\"/\"id\": \"bare-2\"}"; expect_exit "nor for one without any evidence that gets another id" 0 "$rc"
+form='{ "timestamp": null, "commit": null, "artifacts": [] }'; edit "$(pass old "$form")" "$(pass old "$form"), $(pass new "$form" | sed 's/"name": "N"/"name": "New"/')"
+expect_exit "but a new feature with the same empty form as an old one is a new one" 3 "$rc"; has "by name" "'new'"
 edit "$old" "${old/\"id\": \"long\"/\"id\": \"long-2\"}"; expect_exit "or another id" 0 "$rc"; if [ -z "$out" ]; then ok "neither"; else bad "said: $out"; fi
 edit "$old" "${old/\[\"x\"\]/[\"x\", \"y\"]}"; expect_exit "nor one criterion more, if its evidence was written by hand" 0 "$rc"
 once=$(three once pass "$(ran 1,2,3)"); edit "$once" "${once/\"It works offline\"/\"It works offline\", \"It is fast\"}"
