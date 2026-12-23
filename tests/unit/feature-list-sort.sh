@@ -92,6 +92,14 @@ print('ok')
 PY
 then ok "schema-valid output (incl. Default-FAIL)"; else bad "sorted output violates schema"; fi
 
+# 8. Windows PowerShell 5.1 puts a byte order mark first. The three scripts that read the ledger pass over it.
+mkdir "$(dirname "$FL")/bom"; B="$(dirname "$FL")/bom"
+printf '\357\273\277{ "project": "p", "features": [ { "id": "a", "name": "A", "description": "d", "status": "planned", "done_criteria": ["c"] }, { "id": "b", "name": "B", "description": "d", "status": "in-progress", "done_criteria": ["c"] } ] }' > "$B/feature_list.json"
+S="$PLUGIN_ROOT/scripts"
+if out=$(node "$S/feature-list-validate.mjs" "$B/feature_list.json" 2>&1); then ok "with a byte order mark: feature-list-validate.mjs"; else bad "with a byte order mark: feature-list-validate.mjs: $out"; fi
+if out=$(node "$S/state-archive.mjs" --dry-run --target "$B" 2>&1); then ok "with a byte order mark: state-archive.mjs"; else bad "with a byte order mark: state-archive.mjs: $out"; fi
+if out=$(node "$S/feature-list-sort.mjs" "$B/feature_list.json" 2>&1) && node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); process.exit(d.features[0].id === "b" ? 0 : 1)' "$B/feature_list.json"; then ok "with a byte order mark: feature-list-sort.mjs"; else bad "with a byte order mark: feature-list-sort.mjs: $out"; fi
+
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

@@ -68,7 +68,7 @@ try {
 let data = { features: [] };
 if (raw !== null) {
     try {
-        data = JSON.parse(raw);
+        data = JSON.parse(raw.replace(/^\uFEFF/, ''));   // Windows PowerShell 5.1 writes one
     } catch (err) {
         console.error(`feature-list-validate: invalid JSON in ${path}: ${err && err.message ? err.message : err}`);
         exit(1);
@@ -91,7 +91,7 @@ try { archRaw = readFileSync(archivePath, 'utf8'); } catch { /* no archive — n
 if (archRaw !== null) {
     let archData;
     try {
-        archData = JSON.parse(archRaw);
+        archData = JSON.parse(archRaw.replace(/^\uFEFF/, ''));
     } catch (err) {
         console.error(`feature-list-validate: invalid JSON in ${archivePath}: ${err && err.message ? err.message : err}`);
         exit(1);

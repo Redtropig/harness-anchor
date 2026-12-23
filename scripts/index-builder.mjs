@@ -21,7 +21,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, statSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
-import { join, basename, relative } from 'node:path';
+import { join, basename, relative, sep } from 'node:path';
 import { argv, exit } from 'node:process';
 import { projectDir } from './lib/project.mjs';
 
@@ -249,7 +249,7 @@ ${entries.map(e => `- \`${e.rel}\` — ${e.summary}`).join('\n')}
 ${decisionsSection}`;
 
     writeFileSync(OUTPUT, header);
-    console.log(`${relative(process.cwd(), OUTPUT)} regenerated: ${entries.length} files indexed, ${skipped} skipped. Anchor commit: ${head}`);
+    console.log(`${relative(process.cwd(), OUTPUT).split(sep).join('/')} regenerated: ${entries.length} files indexed, ${skipped} skipped. Anchor commit: ${head}`);
     clearErrorLog();  // success → remove stale error log
 } catch (err) {
     console.error('FATAL:', err.message);

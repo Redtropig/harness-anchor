@@ -41,7 +41,7 @@ has "state-archive.mjs"      "22 sections → keep 20"       "$(node "$S/state-a
 if [ "$rc" -eq 3 ]; then ok "feature-list-validate.mjs knows the ids that are taken"; else bad "feature-list-validate.mjs calls 'cart' free: exit $rc $(cat "$T/out")"; fi
 
 # ---- writing ----
-has "index-builder.mjs says which file" "../../PROJECT-TOC.md" "$(cd "$IN" && node "$S/index-builder.mjs" --target "$IN" 2>&1)"
+has "index-builder.mjs says which file" "../../PROJECT-TOC.md" "$(cd "$IN" && node "$S/index-builder.mjs" --target "$IN" 2>&1)"   # with these slashes on Windows, too
 if [ -f "$P/PROJECT-TOC.md" ] && [ ! -e "$IN/PROJECT-TOC.md" ]; then ok "and writes it where the hooks look"; else bad "the index is in the wrong folder"; fi
 out=$(bash "$S/scaffold.sh" --target "$IN" --cpp 2>&1); rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$P/.clang-format" ] && [ ! -e "$IN/.clang-format" ]; then ok "scaffold.sh --cpp adds to the project"; else bad "scaffold.sh --cpp: exit $rc $out"; fi
@@ -53,14 +53,22 @@ has "and how to have another all the same" "--nested" "$out"
 bash "$S/scaffold.sh" --target "$IN" --nested > /dev/null 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$IN/feature_list.json" ]; then ok "scaffold.sh --nested does"; else bad "scaffold.sh --nested: exit $rc"; fi
 
+# ---- the C/C++ part of a repository is where its build file is ----
+M="$T/mono"; mkdir -p "$M/native/src"; git init -q "$M"; echo '{ "features": [] }' > "$M/feature_list.json"
+printf 'cmake_minimum_required(VERSION 3.20)\nproject(n CXX)\n' > "$M/native/CMakeLists.txt"; echo 'int main() {}' > "$M/native/src/main.cpp"
+out=$(bash "$S/scaffold.sh" --target "$M/native/src" --cpp 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ -f "$M/native/.clang-format" ] && [ -x "$M/native/scripts/sanitizer-build.sh" ] && [ ! -e "$M/.clang-format" ] && [ ! -e "$M/scripts" ]; then
+    ok "scaffold.sh --cpp writes next to the build file, not to the top"
+else bad "scaffold.sh --cpp: exit $rc, top: $(ls -A "$M" | paste -sd ' ' -), native: $(ls -A "$M/native" | paste -sd ' ' -)"; fi
+has "and says where that is" "$M/native" "$out"
+
 # ---- a project ends where its repository does ----
 git init -q "$P/engine"
 has "a repository inside it is none of its folders" "Project not anchored" "$(bash "$S/status-report.sh" --target "$P/engine")"
 if bash "$S/scaffold.sh" --target "$P/engine" > /dev/null 2>&1; then ok "and can be set up without a question"; else bad "scaffold.sh refuses a repository of its own"; fi
 
 # ---- no script is forgotten ----
-# cpp-detect.sh looks at the very folder it is given, because in a repository of several
-# projects that is the one with the build file.
+# tests/unit/cpp-detect.sh is about cpp-detect.sh, which looks for a build file instead.
 for f in $(cd "$S" && grep -l -- '--target' *.sh *.mjs | grep -vx -e cpp-detect.sh -e validate-anchor.sh); do
     if grep -q -F "\$S/$f" "$0"; then ok "$f is tried here"; else bad "$f takes a --target and is not tried here"; fi
 done

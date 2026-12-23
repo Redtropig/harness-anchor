@@ -60,13 +60,13 @@ if [ -n "$OVERWRITE" ] && [ -n "$RENDER" ]; then
 fi
 
 # ---- Which folder ----
-# A session can start in any folder of a project. The C/C++ files go to the project then.
-# State files of its own for such a folder would hide those of the project from every
-# session that starts there, so that takes a decision.
+# A session can start in any folder of a project. The C/C++ files go next to the build file,
+# which need not be at the top. State files of its own for a folder of a project would hide
+# those of the project from every session that starts there, so that takes a decision.
 given=$(cd "$TARGET" && pwd)
 project=$(ha_project_dir "$TARGET")
 if [ "$CPP" -eq 1 ]; then
-    TARGET="$project"
+    TARGET=$(ha_build_dir "$given")
 elif [ "$project" != "$given" ] && [ "$NESTED" -eq 0 ]; then
     echo "scaffold: this folder belongs to a project that is set up already: $project. To give it state files of its own, add --nested" >&2
     exit 5
@@ -193,7 +193,7 @@ session-handoff.md.tpl|session-handoff.md|subst"
     fi
 else
     MODE_NAME="cpp"
-    [ -f "$TARGET/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /harness-anchor:anchor first)" >&2; exit 4; }
+    [ -f "$project/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /harness-anchor:anchor first)" >&2; exit 4; }
     # cpp-detect emits pretty-printed OR compact JSON depending on its engine
     # path — strip whitespace before matching so both forms parse identically.
     detect=$(bash "$SCRIPT_DIR/cpp-detect.sh" --target "$TARGET" 2>/dev/null | tr -d ' \n\t' || true)

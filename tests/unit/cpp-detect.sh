@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# cpp-detect.sh — compile_commands.json is found in the same folders everywhere: by
-# scripts/cpp-detect.sh, by the hook, and by the lint script that /cpp-init writes. What the
-# skill says about it is what they do.
+# cpp-detect.sh — What scripts/cpp-detect.sh takes for a C/C++ project, and where it looks.
+# And that compile_commands.json is found in the same folders everywhere: by that script, by
+# the hook, and by the lint script that /cpp-init writes. What the skill says about it is
+# what they do.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -32,6 +33,32 @@ for d in "" $folders; do
     out=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$T/p/x.cpp" | PATH="$T/bin:$PATH" bash "$ROOT/hooks/post-tool-use" 2>/dev/null)
     if grep -qF -- "-p $T/p${d:+/$d} " <<< "$out"; then ok "the hook finds $name"; else bad "the hook does not find $name: $out"; fi
     rm "$at/compile_commands.json"
+done
+
+# ---- which folder ----
+is() { # <what> <folder> <text in the answer>...
+    local out="" what="$1" at="$2" t="" missing=""; shift 2
+    out=$(bash "$ROOT/scripts/cpp-detect.sh" --target "$at" | tr -d ' \n')
+    for t; do [[ "$out" == *"$t"* ]] || missing="$missing $t"; done
+    if [ -z "$missing" ]; then ok "$what"; else bad "$what: no$missing in $out"; fi
+}
+W="$T/way"; mkdir -p "$W/docs/deep" "$W/web/src"; W=$(cd "$W" && pwd); git -C "$W" init -q
+printf 'cmake_minimum_required(VERSION 3.20)\nproject(w CXX)\n' > "$W/CMakeLists.txt"
+is "from a folder below, the build file above is found" "$W/docs/deep" '"is_cpp_project":true' '"build_system":"cmake"' "\"folder\":\"$W\""
+echo '{}' > "$W/web/feature_list.json"
+is "but not across the border of a project" "$W/web/src" '"is_cpp_project":false'
+git init -q "$W/docs/theme"
+is "nor of a repository" "$W/docs/theme" '"is_cpp_project":false'
+
+mkdir -p "$T/home/notes"; echo 'all:' > "$T/home/Makefile"; echo 'int main() {}' > "$T/home/x.c"
+is "outside a repository and a project, nothing above counts" "$T/home/notes" '"is_cpp_project":false'
+
+# ---- a build file that other languages use as well ----
+for f in Makefile BUILD.bazel; do
+    mkdir "$T/$f"; echo 'all:' > "$T/$f/$f"; echo 'print(1)' > "$T/$f/main.py"
+    is "a $f alone does not make a C/C++ project" "$T/$f" '"is_cpp_project":false'
+    echo 'int main() {}' > "$T/$f/main.c"
+    is "a $f and a C file do" "$T/$f" '"is_cpp_project":true'
 done
 
 echo ""

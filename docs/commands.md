@@ -34,7 +34,8 @@ Three things hold for all of them:
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
 It does not matter in which folder of the project you are. The project is the nearest folder above with a
-`feature_list.json`, in the same git repository.
+`feature_list.json`, in the same git repository. `/cpp-init` and `/sanitize` look for the nearest build file
+in the same way, so the C/C++ part of a larger project can be a folder of its own.
 
 ---
 

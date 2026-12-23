@@ -2,13 +2,16 @@
 # cpp-detect.sh — Detect C/C++ project type and emit JSON to stdout.
 #
 # Usage:
-#   bash cpp-detect.sh [--target <dir>]
+#   bash cpp-detect.sh [--target <dir>]     any folder of the project
 #
-# Output: JSON with build_system, build_file, compile_commands path, tool presence, etc.
+# Output: JSON with the folder of the build file, build_system, build_file, compile_commands
+# path, config files, etc.
 # Exit code: always 0 (this is detection, not validation).
 
 set -uo pipefail
 
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/portable.sh" 2>/dev/null || true
 TARGET="${1:-}"
 if [ "$TARGET" = "--target" ] && [ -n "${2:-}" ]; then
     TARGET="$2"
@@ -17,6 +20,7 @@ if [ -z "$TARGET" ]; then
     TARGET="$(pwd)"
 fi
 
+if command -v ha_build_dir >/dev/null 2>&1; then TARGET=$(ha_build_dir "$TARGET" || printf '%s' "$TARGET"); fi
 cd "$TARGET" 2>/dev/null || { echo '{"error":"cannot cd to target","is_cpp_project":false}'; exit 0; }
 
 # ---- detect build system ----
@@ -48,11 +52,14 @@ for d in . src include lib; do
     fi
 done
 
-# ---- if no build system AND no sources, not a cpp project ----
-if [ "$build_system" = "unknown" ] && [ "$has_cpp_sources" = "false" ]; then
-    printf '{"is_cpp_project":false,"build_system":"unknown","build_file":null,"has_cpp_sources":false}\n'
-    exit 0
-fi
+# ---- without sources, only a build file that is for C/C++ alone will do ----
+# Make and Bazel build other languages just as well.
+case "$build_system" in cmake|meson) : ;; *)
+    if [ "$has_cpp_sources" = "false" ]; then
+        printf '{"is_cpp_project":false,"build_system":"%s","build_file":null,"has_cpp_sources":false}\n' "$build_system"
+        exit 0
+    fi ;;
+esac
 
 # ---- find compile_commands.json ----
 compile_commands_path="null"
@@ -92,6 +99,7 @@ fi
 cat <<EOF
 {
   "is_cpp_project": true,
+  "folder": "$(pwd | sed 's/[\\"]/\\&/g')",
   "build_system": "$build_system",
   "build_file": $build_file_json,
   "compile_commands": $compile_commands_path,
