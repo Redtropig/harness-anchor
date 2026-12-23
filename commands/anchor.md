@@ -21,6 +21,7 @@ Give this project its state files. `scripts/scaffold.sh` writes them and never r
    | `conflicts (need decision):` | Ask for each file, see below |
    | `note:` | Pass it on |
    | `failed (not written):`, exit 1 | Pass on the error and stop. Do not write by hand what the script could not |
+   | exit 5 | This folder is part of a project that is set up, and sessions here use the files of that project. Ask whether it should have files of its own. If so, add `--nested` |
 
 3. For each conflict ask: overwrite, skip, or show the difference first?
 

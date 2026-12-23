@@ -127,6 +127,8 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$TARGET" ] || TARGET="$(pwd)"
 TARGET="$(ha_normalize_path "$TARGET")"
+# Any folder of the project will do.
+if command -v ha_project_dir >/dev/null 2>&1; then TARGET=$(ha_project_dir "$TARGET" || printf '%s' "$TARGET"); fi
 cd "$TARGET" 2>/dev/null || { note "skipped — target is not a readable directory: $TARGET"; exit 0; }
 git rev-parse --git-dir >/dev/null 2>&1 || { note "skipped — not a git repository: $TARGET"; exit 0; }
 

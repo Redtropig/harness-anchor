@@ -7,8 +7,9 @@
 // Guards:  commands/
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
-import { PLUGIN_ROOT, call, newProject, plays, session } from '../lib.mjs';
+import { PLUGIN_ROOT, activeFeature, call, newProject, plays, runsBlockOf, session } from '../lib.mjs';
 
 const commands = readdirSync(`${PLUGIN_ROOT}/commands`).map((file) => file.replace(/\.md$/, ''));
 const userOnly = (name) => /^disable-model-invocation: true$/m.test(readFileSync(`${PLUGIN_ROOT}/commands/${name}.md`, 'utf8'));
@@ -36,6 +37,15 @@ test('a typed full name runs our command', async (t) => {
 test('the short name /verify belongs to Claude Code, not to us', async (t) => {
   const run = await session(t, { project: newProject(t), prompts: ['/verify'] });
   assert.ok(!run.requests.some((request) => request.text.includes(heading('verify'))));
+});
+
+test('in a folder below the project, the start-up text and a command mean the same project', async (t) => {
+  const project = path.join(newProject(t, { feature: activeFeature, files: { 'web/app.js': '// app\n' } }), 'web');
+  const run = await session(t, {
+    project, prompts: ['/harness-anchor:status'], respond: plays(runsBlockOf('status')), args: ['--allowedTools', 'Bash'],
+  });
+  assert.match(run.requests[0].text, /Active feature: +checkout: Checkout/);
+  assert.match(run.requests[1].text, /- \*\*checkout\*\*: Checkout/);
 });
 
 test('the model can run a command with the Skill tool', async (t) => {

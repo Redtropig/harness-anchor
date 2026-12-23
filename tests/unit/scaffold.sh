@@ -117,7 +117,7 @@ expect_true "failed --render: exit 1"      "[ $rc -eq 1 ]"
 # --overwrite must not cost the user the old file. Three ways to fail: loudly, with
 # exit 0 and no output, and with the template missing from the installed plugin.
 echo hand-written > "$P/AGENTS.md"
-mkdir -p "$ROOT/bare-plugin/scripts" "$ROOT/bare-plugin/templates"; cp "$SC" "$ROOT/bare-plugin/scripts/"
+mkdir -p "$ROOT/bare-plugin/scripts/lib" "$ROOT/bare-plugin/templates"; cp "$SC" "$ROOT/bare-plugin/scripts/"; cp "$PLUGIN_ROOT/scripts/lib/portable.sh" "$ROOT/bare-plugin/scripts/lib/"
 for how in loud silent missing; do
   bin="$SC"; path="$PATH"
   case "$how" in
@@ -256,6 +256,15 @@ out=$(bash "$SC" --target "$ROOT/cpp-proj" --cpp)
 expect_contains "cpp rerun conflicts" "conflicts (need decision):" "$out"
 expect_eq "cpp rerun inert"        "$sum_cf" "$(cksum < "$ROOT/cpp-proj/.clang-format")"
 expect_true "gitignore: --cpp leaves it alone" "[ ! -e '$ROOT/cpp-proj/.gitignore' ]"
+# The step that previews the formatting, in a project where git tracks no such file yet:
+# clang-format without a file reads what is typed, and waits.
+step=$(printf '%s\n' "$out" | sed -nE 's/^  4\. Run `(.*)` to preview\.$/\1/p')
+printf '#!/bin/sh\nfor a; do case "$a" in -*) ;; *) echo "looked at $a"; seen=1 ;; esac; done\n[ -n "$seen" ] || { read -r typed && echo "waits for input"; }\n' > "$STUB/clang-format"; chmod +x "$STUB/clang-format"
+mkgit "$ROOT/nofiles"
+expect_contains "the preview step is there" "clang-format" "$step"
+expect_eq "with no file to look at, it does not wait" "" "$(cd "$ROOT/nofiles" && PATH="$STUB:$PATH" bash -c "$step" <<< typed 2>&1)"
+mkdir "$ROOT/nofiles/a b"; echo 'int x;' > "$ROOT/nofiles/a b/x.cpp"; git -C "$ROOT/nofiles" add -A
+expect_eq "a path with a space is one file" "looked at a b/x.cpp" "$(cd "$ROOT/nofiles" && PATH="$STUB:$PATH" bash -c "$step" <<< typed 2>&1)"
 # A failed write is not "written" either: here scripts is a file, not a directory.
 rm -rf "$ROOT/cpp-proj/scripts"; echo occupied > "$ROOT/cpp-proj/scripts"
 out=$(bash "$SC" --target "$ROOT/cpp-proj" --cpp --overwrite .clang-tidy,scripts/lint.sh 2>/dev/null); rc=$?

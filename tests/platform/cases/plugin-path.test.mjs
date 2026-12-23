@@ -6,17 +6,16 @@
 import assert from 'node:assert/strict';
 import { cpSync } from 'node:fs';
 import { test } from 'node:test';
-import { PLUGIN_ROOT, call, newProject, plays, session, tempDir } from '../lib.mjs';
+import { PLUGIN_ROOT, call, newProject, plays, runsBlockOf, session, tempDir } from '../lib.mjs';
 
 test('hooks and scripts run from a plugin path with a space in it', async (t) => {
   const plugin = `${tempDir(t, 'plugin')}/Application Support/harness-anchor`;
   for (const part of ['.claude-plugin', 'agents', 'commands', 'hooks', 'scripts', 'skills', 'templates']) {
     cpSync(`${PLUGIN_ROOT}/${part}`, `${plugin}/${part}`, { recursive: true });
   }
-  const firstShellBlock = ({ text }) => call('Bash', { command: text.split('# /harness-anchor:status\n')[1].match(/```bash\n([\s\S]*?)```/)[1].trim(), description: 'Run it' });
   const run = await session(t, {
     project: newProject(t), plugin, prompts: ['/harness-anchor:status'],
-    respond: plays(firstShellBlock), args: ['--allowedTools', 'Bash'],
+    respond: plays(runsBlockOf('status')), args: ['--allowedTools', 'Bash'],
   });
   assert.match(run.requests[0].text, /<harness-anchor-state>/, 'the start-up hook did not run');
   assert.match(run.requests[1].text, /## Status — /, 'the script did not run');

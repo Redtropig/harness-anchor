@@ -16,22 +16,25 @@
 # CLAUDE.md only where Claude Code would otherwise never read AGENTS.md.
 #
 # Usage:
-#   scaffold.sh [--target <dir>]                     generic scaffold
+#   scaffold.sh [--target <dir>] [--nested]          generic scaffold
 #   scaffold.sh [--target <dir>] --cpp               C/C++ layer (needs anchor)
 #   scaffold.sh [--target <dir>] [--cpp] --overwrite f1,f2   write ONLY these
 #   scaffold.sh [--target <dir>] [--cpp] --render <target>   print rendered tpl
 #
 # Exit: 0 facts reported · 1 a target could not be rendered or written (listed
 #       under "failed") · 2 usage error · 3 --cpp on non-C/C++ project ·
-#       4 --cpp on un-anchored project (no feature_list.json).
+#       4 --cpp on un-anchored project (no feature_list.json) · 5 the folder belongs to a
+#       project that is set up already, and --nested was not given.
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TPL_DIR="$PLUGIN_ROOT/templates"
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/lib/portable.sh" || exit 1
 
-TARGET="."; CPP=0; OVERWRITE=""; RENDER=""
+TARGET="."; CPP=0; NESTED=0; OVERWRITE=""; RENDER=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --target)
@@ -39,6 +42,7 @@ while [ $# -gt 0 ]; do
             [ $# -gt 0 ] && [ -d "${1:-}" ] || { echo "scaffold: --target requires an existing directory" >&2; exit 2; }
             TARGET="$1" ;;
         --cpp) CPP=1 ;;
+        --nested) NESTED=1 ;;
         --overwrite)
             shift
             [ $# -gt 0 ] && [ -n "${1:-}" ] || { echo "scaffold: --overwrite requires a comma-separated file list" >&2; exit 2; }
@@ -53,6 +57,19 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$OVERWRITE" ] && [ -n "$RENDER" ]; then
     echo "scaffold: --overwrite and --render are mutually exclusive" >&2; exit 2
+fi
+
+# ---- Which folder ----
+# A session can start in any folder of a project. The C/C++ files go to the project then.
+# State files of its own for such a folder would hide those of the project from every
+# session that starts there, so that takes a decision.
+given=$(cd "$TARGET" && pwd)
+project=$(ha_project_dir "$TARGET")
+if [ "$CPP" -eq 1 ]; then
+    TARGET="$project"
+elif [ "$project" != "$given" ] && [ "$NESTED" -eq 0 ]; then
+    echo "scaffold: this folder belongs to a project that is set up already: $project. To give it state files of its own, add --nested" >&2
+    exit 5
 fi
 
 # ---- Substitution facts ----
@@ -274,6 +291,7 @@ $MAP
 EOF
 
 echo "## Scaffold report — $PROJECT_NAME ($MODE_NAME)"
+[ "$TARGET" -ef "$given" ] || echo "folder: $TARGET"
 if [ "$IS_GIT" -eq 1 ]; then echo "git repo: yes"; else echo "git repo: not-git"; fi
 echo "written: ${written:-(none)}"
 if [ -n "$OVERWRITE" ]; then
@@ -303,7 +321,7 @@ else
   1. Run `bash init.sh` — should succeed if your project is well-configured.
   2. Review .clang-tidy and disable any checks too noisy for this codebase.
   3. Run `bash scripts/lint.sh` for a sysroot-correct clang-tidy pass.
-  4. Run `clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h')` to preview.
+  4. Run `git ls-files -z '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format --dry-run -Werror` to preview.
   5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /harness-anchor:sanitize.
 NEXT
 fi

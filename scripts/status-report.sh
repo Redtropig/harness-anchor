@@ -4,10 +4,10 @@
 #
 # JSON-derived sections (Active feature / Feature counts / active-feature age)
 # use a python3→node engine chain emitting a flat key=value protocol; if BOTH
-# engines are unavailable or fail, ONLY those parts degrade to
-# "(needs python3 or node)" — every other section still reports.
+# engines are unavailable or fail, ONLY those parts degrade to "(unknown: …)" with
+# the reason — every other section still reports.
 #
-# Usage: status-report.sh [--target <dir>]
+# Usage: status-report.sh [--target <dir>]     any folder of the project
 # Exit 0 always (facts reported; "not anchored" is a fact, not an error);
 # 2 = usage error.
 
@@ -29,6 +29,8 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+if command -v ha_project_dir >/dev/null 2>&1; then TARGET=$(ha_project_dir "$TARGET"); fi
 
 FLIST="$TARGET/feature_list.json"
 if [ ! -f "$FLIST" ]; then
@@ -56,13 +58,17 @@ if [ -n "$HA_PY" ] && [ "${HA_JSON_ENGINE:-}" != "node" ]; then
 import json, sys, time, calendar
 def clean(s): return str(s).replace("\n", " ").replace("\r", " ").replace("\t", " ")
 try:
-    d = json.load(open(sys.argv[1]))
+    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+    features = d.get("features", [])
+    assert isinstance(features, list)
 except Exception:
     sys.exit(3)
 print("project=%s" % clean(d.get("project", "(unnamed)")))
 counts = {}
 active = None
-for f in d.get("features", []):
+for f in features:
+    if not isinstance(f, dict):
+        continue
     s = f.get("status", "unknown")
     counts[s] = counts.get(s, 0) + 1
     if s == "in-progress" and active is None:
@@ -94,11 +100,12 @@ if [ -z "$facts" ] && command -v node >/dev/null 2>&1; then
 const fs = require("fs");
 const clean = s => String(s).replace(/[\n\r\t]/g, " ");
 let d;
-try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(3); }
+try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); } catch (e) { process.exit(3); }
+if (!Array.isArray(d.features === undefined ? [] : d.features)) process.exit(3);
 console.log("project=" + clean(d.project === undefined ? "(unnamed)" : d.project));
 const counts = {};
 let active = null;
-for (const f of (d.features || [])) {
+for (const f of (d.features || []).filter((f) => f && typeof f === "object")) {
     const s = f.status === undefined ? "unknown" : f.status;
     counts[s] = (counts[s] || 0) + 1;
     if (s === "in-progress" && active === null) active = f;
@@ -126,8 +133,11 @@ fi
 # (e.g. active_id="f-b\r"). Strip all CR before parsing. (v0.13.0)
 facts="${facts//$'\r'/}"
 
-degraded=0
-[ -n "$facts" ] || degraded=1
+degraded=0; unknown=""
+if [ -z "$facts" ]; then
+    degraded=1
+    unknown="(unknown: $(ha_flist_trouble 2>/dev/null || echo "feature_list.json could not be read"))"
+fi
 fact() { # $1 = key → value or empty
     printf '%s\n' "$facts" | while IFS= read -r line; do
         case "$line" in "$1="*) printf '%s' "${line#"$1"=}"; break ;; esac
@@ -142,7 +152,7 @@ echo "## Status — $project"
 echo ""
 echo "### Active feature"
 if [ "$degraded" -eq 1 ]; then
-    echo "(needs python3 or node)"
+    echo "$unknown"
 elif [ -n "$(fact active_id)" ]; then
     echo "- **$(fact active_id)**: $(fact active_name) ($(fact active_desc)) — status: in-progress"
 else
@@ -151,7 +161,7 @@ fi
 echo ""
 echo "### Feature counts"
 if [ "$degraded" -eq 1 ]; then
-    echo "(needs python3 or node)"
+    echo "$unknown"
 else
     echo "- planned: $(fact count_planned)"
     echo "- in-progress: $(fact count_in_progress)"
@@ -210,7 +220,7 @@ else
     echo "- last gc scan: never — run /harness-anchor:gc"
 fi
 if [ "$degraded" -eq 1 ]; then
-    echo "- active feature age: (needs python3 or node)"
+    echo "- active feature age: (unknown)"
 elif [ -n "$(fact active_created_epoch)" ]; then
     echo "- active feature age: $(fmt_age $((NOW - $(fact active_created_epoch))))"
 elif [ -n "$(fact active_id)" ]; then

@@ -7,7 +7,7 @@ allowed-tools: Task, Read, Bash
 
 Find out what should be tested and is not: behaviour the spec promises, risky code, and tests that exist but never run. `/harness-anchor:verify` runs the suite; this asks whether it is the right one.
 
-1. Start the subagent `harness-anchor:coverage-analyst` with the Agent tool. It has not seen how the code came about, and that is why it is used. Name the feature: the active one in `feature_list.json`, or what the user named.
+1. Start the subagent `harness-anchor:coverage-analyst` with the Agent tool. It has not seen how the code came about, and that is why it is used. Name the feature: the active one in `feature_list.json`, or what the user named. Name the project's folder too, if you are in one below it.
 
 2. Show its report as it is. It is also saved as `.harness-anchor/coverage-<time>.md`.
 

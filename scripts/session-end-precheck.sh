@@ -7,7 +7,7 @@
 # /session-end (handoff/progress composition, status flips, archival consent,
 # commits) stays with the calling agent.
 #
-# Usage: session-end-precheck.sh [--target <dir>] [--skip-init]
+# Usage: session-end-precheck.sh [--target <dir>] [--skip-init]     any folder of the project
 # Exit 0 always (facts reported); 2 = usage error.
 
 set -uo pipefail
@@ -30,7 +30,11 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+given=$(cd "$TARGET" && pwd)
+if command -v ha_project_dir >/dev/null 2>&1; then TARGET=$(ha_project_dir "$TARGET"); fi
+
 echo "## Session-end pre-check — $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+[ "$TARGET" = "$given" ] || echo "Project folder: $TARGET"
 echo ""
 
 # ---- 1. Active feature + counts (python3→node engine, key=value protocol) ----
@@ -48,12 +52,16 @@ else
 import json, sys
 def clean(s): return str(s).replace("\n", " ").replace("\t", " ")
 try:
-    d = json.load(open(sys.argv[1]))
+    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+    features = d.get("features", [])
+    assert isinstance(features, list)
 except Exception:
     sys.exit(3)
 counts = {}
 active = None
-for f in d.get("features", []):
+for f in features:
+    if not isinstance(f, dict):
+        continue
     s = f.get("status", "unknown")
     counts[s] = counts.get(s, 0) + 1
     if s == "in-progress" and active is None:
@@ -70,9 +78,10 @@ PY
         facts=$(node -e '
 const fs = require("fs");
 const clean = s => String(s).replace(/[\n\t]/g, " ");
-let d; try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch (e) { process.exit(3); }
+let d; try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); } catch (e) { process.exit(3); }
+if (!Array.isArray(d.features === undefined ? [] : d.features)) process.exit(3);
 const counts = {}; let active = null;
-for (const f of (d.features || [])) {
+for (const f of (d.features || []).filter((f) => f && typeof f === "object")) {
     const s = f.status || "unknown";
     counts[s] = (counts[s] || 0) + 1;
     if (s === "in-progress" && active === null) active = f;
@@ -85,7 +94,7 @@ console.log("counts=planned " + (counts["planned"]||0) + " / in-progress " + (co
     # Windows python/node emit \r\n; strip stray CR from the multi-line facts. (v0.13.0)
     facts="${facts//$'\r'/}"
     if [ -z "$facts" ]; then
-        echo "(needs python3 or node)"
+        echo "(unknown: $(ha_flist_trouble 2>/dev/null || echo "feature_list.json could not be read"))"
     else
         av=$(printf '%s\n' "$facts" | sed -n 's/^active=//p')
         cv=$(printf '%s\n' "$facts" | sed -n 's/^counts=//p')
@@ -226,7 +235,7 @@ echo ""
 echo "### State hygiene"
 grf="$TARGET/golden-rules.md"
 if [ -f "$grf" ]; then
-    grn=$(grep -c '^### GR-' "$grf" 2>/dev/null | tr -cd '0-9'); [ -n "$grn" ] || grn=0
+    grn=$(grep -c '^### GR-[0-9]' "$grf" 2>/dev/null | tr -cd '0-9'); [ -n "$grn" ] || grn=0
     grb=$(wc -c < "$grf" 2>/dev/null | tr -cd '0-9'); [ -n "$grb" ] || grb=0
     echo "- golden-rules: ${grn} rule(s), $(( (grb + 1023) / 1024 ))KB of 8KB budget"
     if [ "$grn" -gt 30 ] || [ "$grb" -gt 8192 ]; then

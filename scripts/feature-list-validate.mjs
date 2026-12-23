@@ -28,15 +28,18 @@
  *       archived ids count as taken);
  *       missing file ⇒ free (exit 0, no features yet); invalid JSON ⇒ exit 1.
  *
- * path defaults to ./feature_list.json. Exit codes: 0 ok · 3 problem/taken · 1 hard error.
+ * path defaults to the feature_list.json of the project the current folder is in.
+ * Exit codes: 0 ok · 3 problem/taken · 1 hard error.
  */
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
+import { projectDir } from './lib/project.mjs';
 
 // ---- arg parsing ----
+const own = join(projectDir('.'), 'feature_list.json');
 let checkId = null;
 let path;
 if (argv[2] === '--check') {
@@ -45,9 +48,9 @@ if (argv[2] === '--check') {
         console.error('feature-list-validate: --check requires a candidate id');
         exit(1);
     }
-    path = argv[4] || 'feature_list.json';
+    path = argv[4] || own;
 } else {
-    path = argv[2] || 'feature_list.json';
+    path = argv[2] || own;
 }
 
 // ---- read (in --check mode a missing file just means "no features yet") ----

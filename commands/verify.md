@@ -7,7 +7,7 @@ allowed-tools: Task, Read, Bash, Edit, Write
 
 Have the project checked by somebody who has not written the code: build, types, tests and lint, compared with the `done_criteria` of the feature.
 
-1. Start the subagent `harness-anchor:verification-runner` with the Agent tool. Name the feature: the active one in `feature_list.json`, or what the user named. Do not tell it what you expect to pass.
+1. Start the subagent `harness-anchor:verification-runner` with the Agent tool. Name the feature: the active one in `feature_list.json`, or what the user named. Name the project's folder too, if you are in one below it. Do not tell it what you expect to pass.
 
 2. Show its report as it is.
 

@@ -28,9 +28,10 @@
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { argv, exit } from 'node:process';
 import { firstEntry, insertEntry } from './lib/progress.mjs';
+import { projectDir } from './lib/project.mjs';
 
 const PROGRESS_KEEP = 20;
 const PASS_KEEP = 10;
@@ -57,7 +58,7 @@ for (let i = 2; i < argv.length; i++) {
         exit(1);
     }
 }
-target = resolve(target);
+target = projectDir(target);   // any folder of the project will do
 
 const report = [];
 const writes = [];   // [path, content] — flushed only if no hard error and not dry-run

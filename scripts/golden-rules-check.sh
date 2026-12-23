@@ -23,12 +23,14 @@
 # verification-runner already execute. The per-check 5s watchdog and per-check
 # isolation guard against accidents, not malice.
 #
-# Usage: golden-rules-check.sh [--target <dir>] [--count]
+# Usage: golden-rules-check.sh [--target <dir>] [--count]     any folder of the project
 #   --count → single line "N K" (total rules / mechanical rules), nothing else.
 # Exit 0 always (facts reported, even "no golden-rules.md"); 2 = usage error.
 
 set -uo pipefail
 
+# shellcheck disable=SC1091
+. "$(dirname "$0")/lib/portable.sh" 2>/dev/null || true
 TARGET="."
 COUNT_ONLY=0
 while [ $# -gt 0 ]; do
@@ -43,6 +45,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+if command -v ha_project_dir >/dev/null 2>&1; then TARGET=$(ha_project_dir "$TARGET"); fi
 GR_FILE="$TARGET/golden-rules.md"
 if [ ! -f "$GR_FILE" ]; then
     if [ "$COUNT_ONLY" -eq 1 ]; then echo "0 0"; else echo "no golden-rules.md"; fi

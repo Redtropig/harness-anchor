@@ -95,6 +95,12 @@ async function startModel(respond) {
   return { requests, url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() };
 }
 
+/** A turn that runs the first shell block of a command's text, the way it stands there. */
+export const runsBlockOf = (name) => ({ text }) => call('Bash', {
+  command: text.split(`# /harness-anchor:${name}\n`)[1].match(/```bash\n([\s\S]*?)```/)[1].trim(),
+  description: 'Run it',
+});
+
 // ---- A session ----
 
 /**
