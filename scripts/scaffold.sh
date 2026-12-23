@@ -10,6 +10,9 @@
 # feature_list.json, golden-rules.md. Every other existing non-empty target
 # is reported under "conflicts (need decision)" for the caller to resolve
 # via AskUserQuestion → a follow-up --overwrite call.
+# .gitignore follows the same protocol but is only ever APPENDED to: it is a
+# target only while git does not ignore .harness-anchor/, --render prints the
+# user's file with the rule added, and --overwrite appends the rule.
 #
 # Usage:
 #   scaffold.sh [--target <dir>]                     generic scaffold
@@ -17,7 +20,8 @@
 #   scaffold.sh [--target <dir>] [--cpp] --overwrite f1,f2   write ONLY these
 #   scaffold.sh [--target <dir>] [--cpp] --render <target>   print rendered tpl
 #
-# Exit: 0 facts reported · 2 usage error · 3 --cpp on non-C/C++ project ·
+# Exit: 0 facts reported · 1 a target could not be rendered or written (listed
+#       under "failed") · 2 usage error · 3 --cpp on non-C/C++ project ·
 #       4 --cpp on un-anchored project (no feature_list.json).
 
 set -uo pipefail
@@ -58,12 +62,35 @@ IS_GIT=0
 SHA="uninitialized"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     IS_GIT=1
-    SHA=$(git -C "$TARGET" rev-parse HEAD 2>/dev/null || echo "uninitialized")
+    # --verify matters before the first commit: plain `rev-parse HEAD` then prints
+    # the literal "HEAD" and fails, so `|| echo` inside the $() yields two lines,
+    # and a newline in an s/// replacement makes every render below fail.
+    SHA=$(git -C "$TARGET" rev-parse --verify --quiet HEAD 2>/dev/null) || SHA="uninitialized"
 fi
 
-render_tpl() { # $1 = template path, $2 = mode (subst|verbatim)
+# Does git ignore everything the plugin keeps in .harness-anchor/? Asked of git, as
+# the rule may live in a parent directory, .git/info/exclude or a global file, and
+# asked for each kind of name written there, as an allow-list ("*" then "!*.md") can
+# ignore some and not others. --no-index: logs committed earlier are tracked, and
+# git would report those as not ignored whatever the rules say.
+runtime_ignored() {
+    local name=""
+    for name in pulse-x.tsv verify-x.log drift-x.md jest-x.json last-compact.meta; do
+        git -C "$TARGET" check-ignore --no-index -q ".harness-anchor/$name" 2>/dev/null || return 1
+    done
+}
+
+render_tpl() { # $1 = template path, $2 = mode (subst|verbatim|append)
     if [ "$2" = "verbatim" ]; then
         cat "$1"
+    elif [ "$2" = "append" ]; then
+        # Only what gets appended. After a last line with no newline the rule would
+        # merge with it and break both, so that line is ended first.
+        if [ -s "$TARGET/.gitignore" ]; then
+            [ -z "$(tail -c 1 "$TARGET/.gitignore")" ] || echo
+            echo
+        fi
+        printf '%s\n' '# harness-anchor runtime files (hook state, evidence logs)' '.harness-anchor/'
     else
         sed -e "s/PROJECT_NAME_PLACEHOLDER/${NAME_ESC}/g" \
             -e "s/2026-05-28T00:00:00Z/${NOW}/g" \
@@ -73,7 +100,7 @@ render_tpl() { # $1 = template path, $2 = mode (subst|verbatim)
 
 # ---- Build the active map: "template-relpath|target-relpath|mode" ----
 MODE_NAME="generic"
-CPP_WARN=""
+NOTE=""
 if [ "$CPP" -eq 0 ]; then
     MAP="AGENTS.md.tpl|AGENTS.md|subst
 golden-rules.md.tpl|golden-rules.md|subst
@@ -84,6 +111,16 @@ progress.md.tpl|progress.md|subst
 session-handoff.md.tpl|session-handoff.md|subst
 PROJECT-TOC.md.tpl|PROJECT-TOC.md|subst
 context-budget.md.tpl|context-budget.md|subst"
+    if [ "$IS_GIT" -eq 1 ] && ! runtime_ignored; then
+        if [ -L "$TARGET/.gitignore" ]; then
+            # Git does not read a symlinked .gitignore, so a rule there would do
+            # nothing, and writing it would change a file outside the project.
+            NOTE="note: git does not ignore .harness-anchor/, and it does not read a symlinked .gitignore — add the rule to .git/info/exclude"
+        else
+            MAP="${MAP}
+(no template)|.gitignore|append"
+        fi
+    fi
 else
     MODE_NAME="cpp"
     [ -f "$TARGET/feature_list.json" ] || { echo "scaffold: --cpp needs an anchored project (no feature_list.json — run /anchor first)" >&2; exit 4; }
@@ -107,7 +144,7 @@ cpp/sanitizer-build.sh.tpl|scripts/sanitizer-build.sh|verbatim" ;;
             MAP="cpp/meson-init.sh.tpl|init.sh|verbatim
 ${MAP}" ;;
         *)
-            CPP_WARN="note: build system '${build_system}' has no canned init.sh — existing init.sh kept; sanitizer setup is build-system-specific (see cpp-sanitizers skill)" ;;
+            NOTE="note: build system '${build_system}' has no canned init.sh — existing init.sh kept; sanitizer setup is build-system-specific (see cpp-sanitizers skill)" ;;
     esac
 fi
 
@@ -116,7 +153,9 @@ if [ -n "$RENDER" ]; then
     while IFS='|' read -r tpl tgt mode; do
         [ -n "$tpl" ] || continue
         if [ "$tgt" = "$RENDER" ]; then
-            render_tpl "$TPL_DIR/$tpl" "$mode"
+            # An addition is only readable after what it is added to.
+            if [ "$mode" = "append" ] && [ -s "$TARGET/$tgt" ]; then cat "$TARGET/$tgt" || exit 1; fi
+            render_tpl "$TPL_DIR/$tpl" "$mode" || { echo "scaffold: could not render '$RENDER'" >&2; exit 1; }
             exit 0
         fi
     done <<EOF
@@ -131,40 +170,50 @@ in_overwrite() { # $1 = target relpath
     case ",$OVERWRITE," in *",$1,"*) return 0 ;; *) return 1 ;; esac
 }
 
-written=""; kept=""; conflicts=""
+written=""; kept=""; conflicts=""; failed=""
 append() { # $1=list-name $2=item — comma-space join without assoc arrays
     eval "cur=\$$1"
     if [ -z "$cur" ]; then eval "$1=\"\$2\""; else eval "$1=\"\$cur, \$2\""; fi
+}
+
+# Render into a scratch file and touch the target only once that has succeeded.
+# `render > "$dst"` truncates the target before the renderer runs, so a failing
+# render leaves a 0-byte file, or destroys the one --overwrite named. Copied with
+# cat, not mv: mv would carry over mktemp's 0600 mode and replace a symlink.
+SCRATCH=$(mktemp)
+trap 'rm -f "$SCRATCH"' EXIT
+copy_out() { # $1 = mode, $2 = destination
+    # Appending never truncates: the user agreed to one more line, so not even a
+    # full disk may cost them an existing one.
+    if [ "$1" = "append" ]; then cat "$SCRATCH" >> "$2"; else cat "$SCRATCH" > "$2"; fi
+}
+place() { # $1 = template path, $2 = mode, $3 = target relpath
+    case "$3" in */*) mkdir -p "$TARGET/$(dirname "$3")" ;; esac
+    if render_tpl "$1" "$2" > "$SCRATCH" && [ -s "$SCRATCH" ] && copy_out "$2" "$TARGET/$3"; then
+        case "$3" in *.sh) chmod +x "$TARGET/$3" ;; esac
+        append written "$3"
+    else
+        append failed "$3"
+    fi
 }
 
 while IFS='|' read -r tpl tgt mode; do
     [ -n "$tpl" ] || continue
     src="$TPL_DIR/$tpl"
     dst="$TARGET/$tgt"
-    if [ ! -f "$src" ]; then
-        append conflicts "$tgt (missing template: $tpl)"
-        continue
-    fi
     if [ -n "$OVERWRITE" ]; then
         # Overwrite mode: ONLY the allowlisted targets are touched.
-        if in_overwrite "$tgt"; then
-            case "$tgt" in */*) mkdir -p "$TARGET/$(dirname "$tgt")" ;; esac
-            render_tpl "$src" "$mode" > "$dst"
-            case "$tgt" in *.sh) chmod +x "$dst" ;; esac
-            append written "$tgt"
-        fi
+        if in_overwrite "$tgt"; then place "$src" "$mode" "$tgt"; fi
         continue
     fi
     if [ -s "$dst" ]; then
         case "$tgt" in
             feature_list.json|golden-rules.md) append kept "$tgt" ;;
+            .gitignore) append conflicts "$tgt (would add the line .harness-anchor/)" ;;
             *) append conflicts "$tgt" ;;
         esac
     else
-        case "$tgt" in */*) mkdir -p "$TARGET/$(dirname "$tgt")" ;; esac
-        render_tpl "$src" "$mode" > "$dst"
-        case "$tgt" in *.sh) chmod +x "$dst" ;; esac
-        append written "$tgt"
+        place "$src" "$mode" "$tgt"
     fi
 done <<EOF
 $MAP
@@ -179,7 +228,12 @@ else
     echo "kept (skip-by-default): ${kept:-(none)}"
     echo "conflicts (need decision): ${conflicts:-(none)}"
 fi
-[ -n "$CPP_WARN" ] && echo "$CPP_WARN"
+[ -n "$NOTE" ] && echo "$NOTE"
+if [ -n "$failed" ]; then
+    # No next-steps block: it assumes every target exists.
+    echo "failed (not written): $failed"
+    exit 1
+fi
 echo ""
 echo "Next:"
 if [ "$CPP" -eq 0 ]; then

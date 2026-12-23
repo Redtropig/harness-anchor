@@ -12,6 +12,7 @@
 #   not-git        — project dir is not a git repo
 #   fresh (<sha>)  — anchor commit matches HEAD, no working-tree changes
 #   stale (<N> file(s) changed since anchor <sha>)
+# PROJECT-TOC.md never counts as a change, nor does any .harness-anchor/ directory.
 #
 # Exit 0 always (non-blocking by design).
 
@@ -50,8 +51,12 @@ fi
 # TOC itself. Committing a regenerated TOC necessarily advances HEAD past the
 # anchor it records, so counting the TOC would make "fresh" unreachable in the
 # canonical tracked-TOC workflow (permanent false-stale). Only real drift counts.
-cc=$(cd "$PROJECT_DIR" && git diff --name-only "$anchor_commit" HEAD -- . ':(exclude)PROJECT-TOC.md' 2>/dev/null | wc -l | tr -d ' ') || cc=0
-wc_=$(cd "$PROJECT_DIR" && git status --porcelain -- . ':(exclude)PROJECT-TOC.md' 2>/dev/null | wc -l | tr -d ' ') || wc_=0
+# .harness-anchor/ is excluded on the same grounds, at any depth: index-builder.mjs
+# never indexes it, and a hook writes there on the first tool call, so a project
+# that does not ignore the directory would read stale from then on.
+NOT_INDEXED=(':(exclude)PROJECT-TOC.md' ':(exclude,glob)**/.harness-anchor/**')
+cc=$(cd "$PROJECT_DIR" && git diff --name-only "$anchor_commit" HEAD -- . "${NOT_INDEXED[@]}" 2>/dev/null | wc -l | tr -d ' ') || cc=0
+wc_=$(cd "$PROJECT_DIR" && git status --porcelain -- . "${NOT_INDEXED[@]}" 2>/dev/null | wc -l | tr -d ' ') || wc_=0
 # Sanitize: ensure numeric-only (strip stray whitespace/newlines).
 cc=$(printf '%s' "$cc" | tr -cd '0-9') ; cc="${cc:-0}"
 wc_=$(printf '%s' "$wc_" | tr -cd '0-9') ; wc_="${wc_:-0}"

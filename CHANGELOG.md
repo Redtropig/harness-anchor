@@ -4,7 +4,71 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
-Repository and documentation only. No hook, skill, command or script changed.
+## [0.18.1] - 2026-12-23
+
+PATCH, not MINOR: every entry repairs something that already shipped, or concerns
+the repository and its documentation. There is no new skill, command, template or
+hook check.
+
+**Anchored a project with an earlier version?** Add `.harness-anchor/` to its
+`.gitignore`. Without that line, `git add -A` still picks up the plugin's logs. If
+some are committed already, run `git rm -r --cached .harness-anchor` as well.
+
+### Fixed
+
+In the plugin:
+
+- **`/anchor` created empty files in a repository with no commits yet.** Before the
+  first commit, `git rev-parse HEAD` prints `HEAD` and then fails. `scaffold.sh`
+  joined that to its fallback, the two-line result broke every template
+  substitution, and 8 of the 9 files came out with 0 bytes, listed as `written`.
+  `/anchor` itself recommends `git init` for a folder that is not a repository, so
+  this was a likely first run. The files are complete now. The index's commit
+  anchor reads `uninitialized` until `/index-project` sets it.
+- **A scaffold target that fails is reported as failed.** The target used to be
+  emptied before its template was rendered, so under `--overwrite` a failed render
+  destroyed the existing file and still counted as `written`. Rendering now comes
+  first, and that file survives. Failures, including a template missing from the
+  installed plugin, are listed as `failed (not written)` with exit 1. `--render`
+  exits 1 too, and `/cpp-init` uses the same code.
+- **`.harness-anchor/` was called gitignored, and nothing ignored it.** The first
+  tool call makes a hook write there. From then on `PROJECT-TOC.md` read `stale`
+  whatever `/index-project` did, `/session-end` listed the directory as uncommitted
+  source, and the notice after a compaction counted a change nobody had made.
+  - The freshness check, the session-end pre-check and the `PreCompact` hook no
+    longer count the plugin's own files, including those of another anchored project
+    in the same repository. Projects that are already anchored need no change for
+    this.
+  - `/anchor` now adds the ignore rule. It creates a `.gitignore` if there is none,
+    and otherwise asks before appending the rule, leaving every existing line alone.
+    That also keeps the logs out of `git add -A`, and out of the way of
+    `git worktree remove`.
+- **The scope-jump check missed a prompt that opens with "Also".** "Also, could you
+  add CSV export?" passed in silence, because the hook looked for the word with a
+  space on both sides. It now counts as the first word too. Longer words such as
+  `alsoft.conf` stay quiet, and so does "also," inside a sentence. "Also, …" at the
+  start of a later sentence is still missed, and the hook's header says so.
+
+In the documentation, claims that did not survive being run:
+
+- **Install commands.** `claude /plugin marketplace add …` is not the CLI form; a
+  shell with no terminal attached rejects it. `README.md` and
+  `docs/troubleshooting.md` #1 now use `claude plugin …`, verified end to end in a
+  clean configuration.
+- **Command names.** Typed on their own, `/status` and `/verify` run Claude Code's
+  own commands. The README and the command manual now say to use the
+  `/harness-anchor:` prefix.
+- **The scope-jump example.** The README quoted "also, could you…", which the hook
+  did not catch before this release. It now quotes "while you're at it, …".
+- **What enforces evidence.** The README called the feature-list schema a gate.
+  No hook or script runs it; editors and external validators can, and in a session
+  the refusal comes from the skills and `/session-end`.
+- **Evaluator subagents** were described as read-only by frontmatter. They have no
+  Write or Edit tool, but they do have Bash.
+- **Windows.** Claude Code no longer requires Git for Windows. The hooks still do.
+- **Node.js** is also used by `/session-end`, not only by `/index-project`.
+- **`docs/design.md`** still said the C/C++ skills reference the detected build
+  system, which 0.18.0 had corrected everywhere else.
 
 ### Changed
 
@@ -23,30 +87,6 @@ Repository and documentation only. No hook, skill, command or script changed.
   a marketplace has no migration path for people who already added it.
 - **`LICENSE` names Redtropig as the copyright holder.** It carried an earlier git
   display name, "Llama", which reads as Meta's model. The terms are unchanged.
-
-### Fixed
-
-Claims in the documentation that did not survive being run:
-
-- **Install commands.** `claude /plugin marketplace add …` is not the CLI form; a
-  shell with no terminal attached rejects it. `README.md` and
-  `docs/troubleshooting.md` #1 now use `claude plugin …`, verified end to end in a
-  clean configuration.
-- **Command names.** Typed on their own, `/status` and `/verify` run Claude Code's
-  own commands. The README and the command manual now say to use the
-  `/harness-anchor:` prefix.
-- **The scope-jump example.** "also, could you…" never triggered the
-  `UserPromptSubmit` hook, which matches " also " with a space on each side. The
-  README now quotes a phrase that does.
-- **What enforces evidence.** The README called the feature-list schema a gate.
-  No hook or script runs it; editors and external validators can, and in a session
-  the refusal comes from the skills and `/session-end`.
-- **Evaluator subagents** were described as read-only by frontmatter. They have no
-  Write or Edit tool, but they do have Bash.
-- **Windows.** Claude Code no longer requires Git for Windows. The hooks still do.
-- **Node.js** is also used by `/session-end`, not only by `/index-project`.
-- **`docs/design.md`** still said the C/C++ skills reference the detected build
-  system, which 0.18.0 had corrected everywhere else.
 
 ## [0.18.0] - 2026-07-31
 
@@ -975,7 +1015,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/Redtropig/harness-anchor/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/Redtropig/harness-anchor/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/Redtropig/harness-anchor/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/Redtropig/harness-anchor/compare/v0.16.0...v0.17.0

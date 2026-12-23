@@ -5,7 +5,8 @@
 #   Y (failure surface): post-compaction memory distortion — the next turns
 #     reconstruct state from a lossy summary with nothing anchoring the moment.
 #   X (observed signal): the instant PreCompact fires — transcript bytes, git
-#     branch + dirty count, session-handoff.md staleness.
+#     branch + dirty count (without this plugin's own .harness-anchor/ files),
+#     session-handoff.md staleness.
 #   Coverage: X ⊉ Y, structurally: PreCompact has NO additionalContext channel
 #     and the agent gets NO turn before compaction runs, so no hook can make the
 #     agent write state here. The ACTIONABLE pre-compaction warning is the
@@ -57,7 +58,7 @@ main() {
     fi
     branch=$(git -C "$project_root" branch --show-current 2>/dev/null || true)
     [ -n "$branch" ] || branch="-"
-    dirty=$(git -C "$project_root" status --porcelain 2>/dev/null | grep -c .)
+    dirty=$(git -C "$project_root" status --porcelain -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' 2>/dev/null | grep -c .)
 
     handoff_age_min="absent"
     hf="$project_root/session-handoff.md"

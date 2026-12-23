@@ -149,10 +149,16 @@ else
 fi
 echo ""
 
+# The whole repository except the plugin's own runtime files, wherever a project
+# in it keeps them: those are neither state nor source, and index-builder.mjs never
+# indexes them. Listing them made a project that does not ignore the directory
+# report uncommitted source every time.
+NOT_RUNTIME=(':(top)' ':(top,exclude,glob)**/.harness-anchor/**')
+
 # ---- 5. Working tree, two columns (state files vs source) ----
 echo "### Working tree"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
-    porcelain=$(git -C "$TARGET" status --short 2>/dev/null || true)
+    porcelain=$(git -C "$TARGET" status --short -- "${NOT_RUNTIME[@]}" 2>/dev/null || true)
     state_lines=""; source_lines=""
     while IFS= read -r line; do
         [ -n "$line" ] || continue
@@ -238,8 +244,8 @@ if [ -z "$anchor" ] || [ "$anchor" = "PLACEHOLDER_COMMIT_SHA" ] \
    || ! git -C "$TARGET" cat-file -t "$anchor" >/dev/null 2>&1; then
     echo "(no TOC anchor)"
 else
-    changes=$( { git -C "$TARGET" diff --name-status -M "$anchor" HEAD 2>/dev/null | awk '$1 ~ /^(A|D|R)/'; \
-                 git -C "$TARGET" status --porcelain 2>/dev/null | awk '$1 == "??" { printf "A(untracked)\t%s\n", $2 }'; } || true)
+    changes=$( { git -C "$TARGET" diff --name-status -M "$anchor" HEAD -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '$1 ~ /^(A|D|R)/'; \
+                 git -C "$TARGET" status --porcelain -- "${NOT_RUNTIME[@]}" 2>/dev/null | awk '$1 == "??" { printf "A(untracked)\t%s\n", $2 }'; } || true)
     if [ -z "$changes" ]; then
         echo "(none)"
     else

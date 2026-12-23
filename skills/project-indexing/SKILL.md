@@ -25,7 +25,8 @@ description: Use when locating files or understanding structure. Consults PROJEC
    ```
 
    Stale if either (both counts exclude `PROJECT-TOC.md` itself, so committing a
-   regenerated TOC does not re-stale it):
+   regenerated TOC does not re-stale it, and the plugin's own `.harness-anchor/`,
+   which the TOC never lists):
    - `git diff --name-only <SHA> HEAD` returns files
    - `git status --porcelain` shows working-tree changes (untracked files count — the TOC doesn't cover them)
 

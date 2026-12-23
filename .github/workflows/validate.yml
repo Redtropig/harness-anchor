@@ -19,7 +19,10 @@ jobs:
   fast-tests:
     name: Fast self-tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    # Windows is the slow leg: 179s to 276s over its last 12 runs (as of 2026-12-23).
+    # At 5 minutes the slowest of those had 24s to spare, and running out of time
+    # fails a required check with nothing wrong in the code.
+    timeout-minutes: 8
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]

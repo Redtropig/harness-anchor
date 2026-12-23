@@ -121,20 +121,19 @@ Claude Code leaves auto-update off for third-party marketplaces.
 
 ## Quick start
 
-Run these in Claude Code, inside a git repository that has at least one commit:
+Run these in Claude Code, inside a git repository:
 
-1. **`/harness-anchor:anchor`** scaffolds the state files. It asks before it
-   overwrites anything.
+1. **`/harness-anchor:anchor`** scaffolds the state files and has git ignore
+   `.harness-anchor/`, where the hooks keep their logs. It asks before it
+   changes a file you already have.
 2. Fill in `AGENTS.md`, and replace the example entry in `feature_list.json`
    with your first real feature.
-3. Add `.harness-anchor/` to your `.gitignore`. The hooks keep runtime logs
-   there, and left untracked they make the file index look out of date.
-4. **`/harness-anchor:index-project`** builds `PROJECT-TOC.md`, a one-line
-   summary of every tracked file.
-5. Work as usual. The hooks and skills run on their own.
-6. **`/harness-anchor:verify`** checks the build, lint and tests before you mark
+3. **`/harness-anchor:index-project`** builds `PROJECT-TOC.md`, a one-line
+   summary of every tracked file. It needs at least one commit.
+4. Work as usual. The hooks and skills run on their own.
+5. **`/harness-anchor:verify`** checks the build, lint and tests before you mark
    a feature `pass`.
-7. **`/harness-anchor:session-end`** writes the handoff, logs progress, and
+6. **`/harness-anchor:session-end`** writes the handoff, logs progress, and
    offers a commit.
 
 ## Commands

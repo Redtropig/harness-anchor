@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Unit test for scripts/toc-freshness.sh — every status branch, including the
 # documented bug-fix paths (anchor-commit existence guard; numeric sanitization;
-# TOC self-exclusion: the TOC never counts toward its own staleness).
+# TOC self-exclusion: the TOC never counts toward its own staleness; runtime
+# exclusion: neither do the plugin's own files under .harness-anchor/).
 
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -70,6 +71,21 @@ expect "fresh(canonical: TOC committed)" "fresh" "$(bash "$TF" "$ROOT/canonical"
 # …and real drift after that canonical fresh state still reports stale.
 ( cd "$ROOT/canonical" || exit 1; echo y>grown.c; git add -A; git commit -qm grow )
 expect "stale(real drift past canonical fresh)" "stale" "$(bash "$TF" "$ROOT/canonical")"
+
+# fresh — the plugin's own runtime files are not project drift. A hook creates
+# .harness-anchor/ on the first tool call and index-builder never indexes it, so
+# counting it turned every TOC stale for good, whatever /index-project did. Here one
+# such file is committed, one is not, and one belongs to a project further down.
+mkgit "$ROOT/runtime"; mkdir -p "$ROOT/runtime/svc"; ( cd "$ROOT/runtime" || exit 1; echo x>f; echo y>svc/f; git add -A; git commit -qm init )
+h_run=$(cd "$ROOT/runtime" || exit 1; git rev-parse HEAD)
+printf '<!-- generated-at-commit: %s -->\n' "$h_run" > "$ROOT/runtime/PROJECT-TOC.md"
+mkdir "$ROOT/runtime/.harness-anchor" "$ROOT/runtime/svc/.harness-anchor"; echo 1 > "$ROOT/runtime/.harness-anchor/verify-1.log"
+( cd "$ROOT/runtime" || exit 1; git add -A; git commit -qm logs )
+echo 1 > "$ROOT/runtime/.harness-anchor/pulse-s1.tsv"; echo 1 > "$ROOT/runtime/svc/.harness-anchor/pulse-s2.tsv"
+expect "fresh(runtime files at any depth)" "fresh" "$(bash "$TF" "$ROOT/runtime")"
+# The exclusion is that directory, not everything sharing its prefix.
+mkdir "$ROOT/runtime/.harness-anchor-notes"; echo n > "$ROOT/runtime/.harness-anchor-notes/n.md"
+expect "stale(similarly named directory)" "stale (1 file" "$(bash "$TF" "$ROOT/runtime")"
 
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"

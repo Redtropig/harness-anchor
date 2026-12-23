@@ -66,11 +66,11 @@ diagnostics would be garbage and are withheld. Fix the toolchain, not the code: 
 
 **Symptom:** TOC freshness shows "stale (N file(s) changed since anchor <sha>)".
 
-**Cause:** Tracked content really changed since the TOC was generated — commits past the anchor, or working-tree changes (untracked files count too: the TOC doesn't cover them). `PROJECT-TOC.md` itself is **excluded** from the count, so committing the regenerated TOC does *not* re-stale it — the canonical `/index-project` → `git commit` loop converges to "fresh". (Older versions counted the TOC itself, producing a permanent false-stale; that was fixed.)
+**Cause:** Tracked content really changed since the TOC was generated — commits past the anchor, or working-tree changes (untracked files count too: the TOC doesn't cover them). `PROJECT-TOC.md` itself is **excluded** from the count, so committing the regenerated TOC does *not* re-stale it — the canonical `/index-project` → `git commit` loop converges to "fresh". (Older versions counted the TOC itself, producing a permanent false-stale; that was fixed.) The plugin's own `.harness-anchor/` is excluded as well, because the TOC never lists it. Before v0.18.1 it counted, so a project that did not ignore the directory read stale from the first tool call on, and `/index-project` could not clear it.
 
 **Diagnosis:**
 1. Run `bash scripts/toc-freshness.sh <project-dir>` — check the anchor commit vs HEAD.
-2. `git diff --name-only <anchor> HEAD -- . ':(exclude)PROJECT-TOC.md'` lists exactly the files driving the staleness.
+2. From the project root, list the files driving the staleness. Commits since the anchor: `git diff --name-only <anchor> HEAD -- . ':(exclude)PROJECT-TOC.md' ':(exclude,glob)**/.harness-anchor/**'`. The working tree: `git status --porcelain -- . ':(exclude)PROJECT-TOC.md' ':(exclude,glob)**/.harness-anchor/**'`.
 
 **Fix:**
 - Run `/index-project` (re-anchors at current HEAD), then commit the TOC.
@@ -87,6 +87,7 @@ diagnostics would be garbage and are withheld. Fix the toolchain, not the code: 
 **Fix:**
 - Choose "skip" for files you've customized (e.g., `feature_list.json` with your features).
 - Choose "overwrite" only for files you want to reset to defaults (e.g., `init.sh`).
+- For `.gitignore` the question is only whether to add the line `.harness-anchor/`. Nothing already in the file changes.
 - To start completely fresh, delete the existing anchor files first, then run `/anchor`.
 
 ---
@@ -222,7 +223,11 @@ All warn-only additionalContext — nothing is ever blocked.
 
 State lives in `.harness-anchor/pulse-<session>[-<agent>].tsv` (+ one-shot
 markers; subagent streams get their own window via `agent_id`) inside
-the anchored project — runtime-only, gitignored. Silence is NOT proof of health:
+the anchored project — runtime-only, gitignored. In a git repository `/anchor`
+adds that rule since v0.18.1. For a project anchored earlier, add
+`.harness-anchor/` to its `.gitignore` yourself, and run
+`git rm -r --cached .harness-anchor` if logs were already committed: a rule does
+not untrack them. Silence is NOT proof of health:
 only exact-input repeats, prefix-detectable errors, transcript byte watermarks,
 and the cadence checkpoint are observed (full blind-spot list in the hook header).
 

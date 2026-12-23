@@ -3,6 +3,7 @@
 #
 # Happy path: scope-jump keyword + active feature triggers warning.
 # Negative: benign prompt stays silent.
+# "Also" as the first word fires; the same letters elsewhere do not.
 
 set -uo pipefail
 
@@ -95,6 +96,37 @@ if [ -z "$output3" ]; then
 else
     fail "expected silent for benign prompt, got: $(printf '%s' "$output3" | head -c 100)"
 fi
+
+# ---- A prompt that OPENS with "also" ----
+# " also " in the keyword list needs a space on both sides, so it cannot see the
+# word at the start of a prompt, which is where people put it.
+ha_json_engine_init   # once here, so the runs below inherit it instead of probing
+run_prompt() { printf '{"prompt":"%s"}' "$1" | bash "$PLUGIN_ROOT/hooks/user-prompt-submit" 2>/dev/null || true; }
+expect_fires() { # <prompt> [label]
+    case "$(run_prompt "$1")" in
+        *feat-current*) ok "fires:  ${2:-$1}" ;;
+        *)              fail "silent, expected a warning: ${2:-$1}" ;;
+    esac
+}
+expect_silent() {
+    if [ -z "$(run_prompt "$1")" ]; then ok "silent: $1"; else fail "fired, expected silence: $1"; fi
+}
+
+echo ""
+echo "=== user-prompt-submit (opens with \"also\") ==="
+expect_fires "Also, could you add CSV export?"
+expect_fires "also could you add CSV export?"
+expect_fires "also帮我把导出做成 CSV"   # mixed-language prompts often have no space here
+# Every prompt passes through this match, so it has to stay linear. Trimming the
+# leading space with parameter expansion was quadratic: this input used up the 5s
+# watchdog, and the hook went silent.
+expect_fires "$(printf '%100000s' '')Also, add CSV export" "the same after 100,000 leading spaces"
+
+echo ""
+echo "=== user-prompt-submit (\"also\" that is not an opening word) ==="
+expect_silent "alsoft.conf needs a different default device"
+expect_silent "Also-rans belong at the bottom of the results table"
+expect_silent "The parser is slow; also, it leaks memory"
 
 # ---- Negative: no active feature ----
 TMPDIR2=$(mktemp -d)
