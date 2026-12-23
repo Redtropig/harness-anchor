@@ -39,8 +39,8 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
-    appendFileSync, constants as mode, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmdirSync, rmSync,
-    statSync, writeFileSync,
+    appendFileSync, closeSync, constants as mode, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmdirSync, rmSync,
+    statSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -160,39 +160,40 @@ const quoted = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replac
  * belongs to git is found by way of git.
  */
 function shellFor(command) {
-    if (process.platform !== 'win32') return ['bash', ['-o', 'pipefail', '-c', command], {}];
+    const args = ['-o', 'pipefail', '-c', `exec 2>&1\n${command}`];   // both streams in one, or their order would be lost
+    if (process.platform !== 'win32') return ['bash', args, {}];
     const [, top] = /^(.*)[\\/]\w+[\\/]lib(?:exec)?[\\/]git-core$/.exec(git('--exec-path') ?? '') ?? [];   // …/Git/mingw64/libexec/git-core
     const bash = [process.env.CLAUDE_CODE_GIT_BASH_PATH, top && `${top}/bin/bash.exe`, top && `${top}/usr/bin/bash.exe`].find((path) => path && existsSync(path));
-    return bash ? [bash, ['-o', 'pipefail', '-c', command], {}] : [command, [], { shell: true }];
+    return bash ? [bash, args, {}] : [command, [], { shell: true }];
 }
 
 /**
- * Runs `command` with its output going to `path`, and shows that output as it comes in.
+ * Runs `command`, shows what it prints as it comes in, and writes it to `path`. That is not in
+ * the project, or a search through the project would find what it has just found.
  * → its exit code, and whether somebody has stopped it.
- *
- * A file and not a pipe: a server that the command leaves running would keep a pipe open, and
- * this would wait for it. Not in the project, or a search through the project would find what
- * it has just found.
  */
 async function execute(command, path) {
-    const file = openSync(path, 'a+');
-    const show = () => {
-        const chunk = Buffer.alloc(1 << 16);
-        for (let n; (n = readSync(file, chunk, 0, chunk.length, seen)) > 0; seen += n) process.stdout.write(Buffer.from(chunk.subarray(0, n)));
-    };
-    let seen = 0, stopped = false;
+    const file = openSync(path, 'w');
     const [program, args, options] = shellFor(command);
-    const child = spawn(program, args, { ...options, stdio: ['ignore', file, file] });
+    const child = spawn(program, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stopped = false, last = 10;
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopped = true; child.kill(signal); });
     process.stdout.on('error', () => {});   // whoever reads this may have seen enough
-    const timer = setInterval(show, 100);
+    const take = (chunk) => { writeSync(file, chunk); process.stdout.write(chunk); last = chunk.at(-1); };
+    child.stdout.on('data', take);
+    child.stderr.on('data', take);
     const exit = await new Promise((done) => {
-        child.on('error', (error) => { appendFileSync(path, `${error.message}\n`); done(127); });
-        child.on('exit', (code, signal) => done(code ?? 128 + (constants.signals[signal] ?? 0)));
+        let timer = null;
+        const ended = (code, signal) => { clearTimeout(timer); done(code ?? 128 + (constants.signals[signal] ?? 0)); };
+        child.on('error', (error) => { take(Buffer.from(`${error.message}\n`)); done(127); });
+        child.on('close', ended);
+        // A server that the command has left running keeps the pipe open. It is not waited for.
+        child.on('exit', (...how) => { timer = setTimeout(ended, 1000, ...how); });
     });
-    clearInterval(timer);
-    show();
-    if (seen && !readFileSync(path, 'utf8').endsWith('\n')) process.stdout.write('\n');
+    child.stdout.destroy();
+    child.stderr.destroy();
+    if (last !== 10) take(Buffer.from('\n'));
+    closeSync(file);
     return { exit, stopped };
 }
 
@@ -206,7 +207,7 @@ function keep(output, command) {
     for (let n = 1; ; n++) {
         const path = join(logs, `${name}-${time}${n > 1 ? `-${n}` : ''}.log`);
         try { copyFileSync(output, path, mode.COPYFILE_EXCL); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
-        try { rmSync(dirname(output), { recursive: true }); } catch { /* Windows, while a program still writes to it */ }
+        rmSync(dirname(output), { recursive: true });
         return path;
     }
 }
@@ -229,10 +230,7 @@ async function run({ feature: id, criteria: wanted, logOnly, words }) {
     const { at, ...state } = stateOf(files, isFor);
     const dir = slashes(relative(root, here)) || undefined;
     const check = { criteria: wanted, command, exit, dir, at, ...state, log: existsSync(ledgerPath) ? slashes(relative(root, path)) : undefined };
-    if (!stopped) {
-        const text = readFileSync(path, 'utf8');
-        appendFileSync(path, `${text && !text.endsWith('\n') ? '\n' : ''}[evidence] ${JSON.stringify({ feature: isFor?.id, ...check })}\n`);
-    }
+    if (!stopped) appendFileSync(path, `[evidence] ${JSON.stringify({ feature: isFor?.id, ...check })}\n`);
     process.exitCode = exit;
 
     say(stopped ? `stopped, so nothing is entered. The output so far is in ${shown(path)}` : `exit ${exit}, output in ${shown(path)}`);

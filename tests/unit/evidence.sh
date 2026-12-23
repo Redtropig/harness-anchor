@@ -116,6 +116,8 @@ ledger in-progress; echo needle > "$P/src/hay.py"
 start=$SECONDS; e run --criterion 1 -- "sleep 9 & echo \$! > '$T/pid'; echo started"
 if [ $((SECONDS - start)) -lt 6 ] && kill -0 "$(cat "$T/pid")" 2>/dev/null; then ok "a server that the command leaves running is not waited for, and goes on"; else bad "a background process: $((SECONDS - start)) s"; fi
 kill "$(cat "$T/pid")" 2>/dev/null
+e run --criterion 1 -- 'echo one; echo two > /dev/stderr; echo three'; is "a script may open /dev/stderr anew" "$(head -3 <<< "$out" | paste -sd ' ' -)" "one two three"
+e run --criterion 1 -- "head -c 3000000 /dev/zero | tr '\\0' x; echo; echo end"; is "three megabytes arrive whole" "$(head -1 <<< "$out" | wc -c | tr -d ' ') $(sed -n 2p <<< "$out")" "3000001 end"
 e run --criterion 1 -- grep -rn needle . ; is "a search does not find its own output" "$(grep -c 'hay.py:1:needle' <<< "$out")" 1
 (cd "$P" && exec node "$E" run --criterion 2 -- "echo first; sleep 9") > "$T/out" & pid=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; [ ! -s "$T/out" ] || break; done; kill "$pid"; wait "$pid" 2>/dev/null; rc=$?; out=$(cat "$T/out")
