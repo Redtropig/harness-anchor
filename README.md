@@ -192,7 +192,7 @@ report, and leave the changes to the agent that called them.
 
 ## Hooks
 
-| Event | What it does | Seen by |
+| Event | What it does | Reaches |
 |---|---|---|
 | `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
 | `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
