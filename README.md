@@ -72,18 +72,14 @@ anchored project, with only the path shortened:
 
 ```text
 <harness-anchor-state>
-Plugin:           harness-anchor v0.18.0
+Plugin:           harness-anchor v0.18.2
 Project root:     /Users/you/invoice-service
 Active feature:   feat-3: PDF export pipeline
 Project type:     generic
 Platform:         darwin
-TOC freshness:    fresh (3f3989cc3e66)
-Golden rules:     3 rule(s) — /gc scans changed code against them
-Last session handoff (first 10 lines):
-# Session Handoff
-Last updated: 2026-07-30
-Active feature: feat-3
-Next action: wire the renderer into the CLI, then run scripts/lint.sh
+TOC freshness:    fresh (efda5d85892b)
+Golden rules:     3 rule(s) — /harness-anchor:gc scans changed code against them
+Next action:      Wire the renderer into the CLI, then run scripts/lint.sh. (session-handoff.md, 1 commit behind)
 </harness-anchor-state>
 ```
 

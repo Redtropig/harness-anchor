@@ -4,21 +4,111 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-23
+
+PATCH, not MINOR: every entry repairs something that already shipped. The one new hook
+does what `PostToolUse` was said to do and could not.
+
+Three of the five hooks did not do what their documentation said, a fourth spoke after
+every turn, and every test was green. The tests gave each hook input that we had
+written, and never looked at what Claude Code did with the answer. The repairs below
+were made and checked in real Claude Code sessions (2.1.355), which are now part of the
+test suite.
+
+**Anchored a project with an earlier version?** Two lines are worth adding by hand,
+outside backticks: `@golden-rules.md` to `AGENTS.md`, so that your rules load in every
+session, and, if the project has a `CLAUDE.md`, `@AGENTS.md` to that one, because
+Claude Code otherwise reads it instead of `AGENTS.md`. Running `/harness-anchor:anchor`
+again offers the second line and points out the first.
+
 ### Fixed
 
-- **Messages, skills and templates now give each command its full name.** They said
+What the hooks say:
+
+- **In some repositories the rules never reached the agent.** Claude Code passes a
+  hook's text on whole only up to 10,000 characters. Beyond that the model gets a file
+  path and a 2,000-character preview. The cap here was 12,000, so a repository with 50
+  to 70 indexed files, or with a few hundred directories, lost the rules, the skill
+  list and the command list. The cap is 9,500 now, and the file index comes last,
+  because it is the part that can shrink.
+- **Repeated failures went unnoticed.** Claude Code fires `PostToolUse` for successful
+  calls only, so the check for error streaks never saw an error. A new hook on
+  `PostToolUseFailure` says so, once, when the same call fails for the third time and
+  the project's files have not changed in between.
+- **The warning before compaction was never shown.** Claude Code discards a
+  `PreCompact` hook's message to the user and adds its plain output to the
+  instructions for the summary. The hook uses that now: it asks the summary to keep
+  the active feature, how far each criterion is met, decisions not yet in a file, and
+  what you ruled out of scope.
+- **`Stop` spoke after every turn** while a feature was in progress, even after a plain
+  question. It now speaks at most once per session, and only when
+  `session-handoff.md` is three or more commits behind. In a repository with several
+  projects, only the commits to this one count.
+- **The banner showed the handoff's title and boilerplate, not its next action.** It
+  shows that action now, and how many commits the handoff is behind. It finds the
+  action in existing files too. `/session-end` and the template put it first.
+- **A search could miss what it had found.** With `pipefail`, a pipe into `grep -q`
+  fails now and then although there is a match, mostly on a busy machine. Two hooks and
+  many tests worked like that.
+
+What the state files are worth:
+
+- **A `pass` without evidence was reported as "ledger: OK".** So was one with a log that
+  was never written, or with an invented commit. `/session-end` now names each `pass`
+  that has no evidence or whose files do not exist, and asks you whether to run the
+  check now or to take the `pass` back. Logs that git ignores, and commits lost in a
+  squash, are mentioned without failing the ledger.
+- **`AGENTS.md` was not read in a project that has a `CLAUDE.md`**, and the template
+  claimed that one was a link to the other. `/anchor` now offers to add the line
+  `@AGENTS.md`, or creates a `CLAUDE.md` with just that line if the file in the way is
+  in another directory. `golden-rules.md` was loaded nowhere. The template now imports
+  it, so the rules are there at the start, after compaction and in subagents.
+- **Files whose path is not ASCII were left out** of `PROJECT-TOC.md`, of `/gc`'s check
+  for outdated documentation, and of the generated `scripts/lint.sh`. `/session-end`
+  and `/status` showed their names escaped.
+- **Text outside ASCII is read the same on every system.** Python uses the system's code
+  page on Windows unless told otherwise, so dashes in our own text and Chinese in a
+  feature's name could arrive as other characters. All of it is read as UTF-8 now, and
+  long text is cut between characters, never through one.
+- **`/session-end` offered to refresh the index every time**, because the index itself
+  had changed. `/index-project` showed git's own error in a repository without
+  commits, instead of saying that it needs one. And an index that git could not compare
+  with the present was called fresh. It is called unknown now.
+
+What the agent is told to do:
+
+- **Every script call failed below a path with a space**, such as a user name with a
+  space in it. The paths are quoted now.
+- **`/verify`, `/test-plan` and `/gc` named their subagent without the prefix**, which
+  Claude Code answers with "Agent type not found". They use the full name.
+- **Messages, skills and templates give each command its full name.** They said
   `/verify` or `/session-end`. Typed like that, `/verify` and `/status` run Claude
   Code's own commands, and a non-interactive session (`claude -p`) knows none of the
-  short names. They say `/harness-anchor:<name>` now, which works everywhere. Files
-  that an earlier version scaffolded into a project keep their wording.
+  short names. `/harness-anchor:<name>` works everywhere. Files that an earlier
+  version scaffolded into a project keep their wording.
+- **`/verify` gave up on a build after 60 seconds.** It allows ten minutes now, the
+  Bash tool's own limit.
+- **Statements that no longer hold are gone**: that commands never run unless you type
+  them (the agent can run them, after asking you), that subagents can follow the
+  `docs-lookup` skill (they cannot load skills), and advice about the Glob, Grep and
+  TodoWrite tools, which most sessions no longer have.
 
 ### Changed
 
+- Every hook entry has a 10-second timeout, in case the 5-second watchdog inside a hook
+  fails. Claude Code's default is 600.
+
 In the repository:
 
+- **`tests/platform/` runs real Claude Code sessions** in which only the model is
+  replaced, by a script on localhost. It needs no login and makes no paid call. CI runs
+  it every Monday and on pull requests that touch what it covers. Every hook must have
+  such a case, and `tests/unit/platform-cases.sh` checks that.
+- New checks: no hook can block (`scripts/validate-anchor.sh`), script paths are quoted
+  and subagents named in full (`tests/unit/runnable-as-written.sh`), and shipped text
+  uses full command names (`tests/unit/command-names.sh`).
 - CI runs on `actions/checkout`, `actions/setup-python` and `actions/setup-node` v7,
   and on Node 24. Node 20 reached its end of life on 2026-04-30.
-- `tests/unit/command-names.sh` fails if shipped text uses a short command name.
 
 ## [0.18.1] - 2026-12-23
 
@@ -1031,7 +1121,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.18.2...HEAD
+[0.18.2]: https://github.com/Redtropig/harness-anchor/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/Redtropig/harness-anchor/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/Redtropig/harness-anchor/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/Redtropig/harness-anchor/compare/v0.17.0...v0.17.1
