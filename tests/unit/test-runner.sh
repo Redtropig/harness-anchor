@@ -35,6 +35,9 @@ hasnt "but nothing of those that passed" "fine, thanks"
 is    "and the list of them at the end" "$(tail -1 <<< "$out" | grep -c 'bad.sh.*slow.sh')" 1
 
 out=$(bash "$RUN" "$T/mixed/good.sh" 2>&1); is "a single file" "$?" 0
+echo 'echo "SKIP: node not found"' > "$T/a b/skips.sh"
+out=$(bash "$RUN" "$T/a b" 2>&1); is "one that had nothing to run it with is no failure" "$?" 0
+is    "but it has not passed" "$(tail -1 <<< "$out")" "2 of 3 passed, 1 skipped"; has "and the reason is there" "node not found"
 out=$(bash "$RUN" "$T/none" 2>&1); is "no test at all is not a success" "$?" 2
 out=$(bash "$RUN" "$T/no such place" 2>&1); is "nor is a folder that is not there" "$?" 2
 

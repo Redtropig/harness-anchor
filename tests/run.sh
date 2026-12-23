@@ -2,7 +2,8 @@
 # run.sh — Runs the unit tests and the hook contracts, as many at a time as there are processors.
 #
 # Usage: run.sh [--verbose] [<folder or file>...]     without a name: tests/unit and tests/hook-contracts
-#   It prints a line for each test, then everything that a failed one has printed.
+#   It prints a line for each test, then everything that a failed one has printed. A test
+#   that has nothing to run with prints "SKIP: <why>", and is not counted as passed.
 #   --verbose shows the output of the others as well.
 # Exit:  0 all passed · 1 something failed · 2 there was nothing to run
 #
@@ -35,11 +36,13 @@ for i in "${!files[@]}"; do
 done
 
 one() { # <folder of a test>
-    local file="" result=FAIL
+    local file="" result=FAIL why=""
     file=$(cat "$1/name")
-    ! bash "$file" < /dev/null > "$1/log" 2>&1 || result=ok
+    if bash "$file" < /dev/null > "$1/log" 2>&1; then
+        why=$(sed -n '1s/^SKIP: */: /p' "$1/log"); result=${why:+SKIP}; result=${result:-ok}
+    fi
     echo "$result" > "$1/result"
-    printf '%-4s %4ds  %s\n' "$result" "$SECONDS" "$file"
+    printf '%-4s %4ds  %s%s\n' "$result" "$SECONDS" "$file" "$why"
 }
 export -f one
 processors=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
@@ -47,17 +50,21 @@ processors=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 
 [ "${#alone[@]}" -eq 0 ]    || printf '%s\0' "${alone[@]}"    | xargs -0 -n1                  "$BASH" -c 'one "$0"'
 
 # A test that has left no result, because something has stopped it, has not passed.
-passed=0; failed=""
-for want in ok FAIL; do
+passed=0; skipped=0; failed=""
+for want in ok SKIP FAIL; do
     for dir in "$T"/*/; do
         result=$(cat "$dir/result" 2>/dev/null) || result=FAIL
         [ "$result" = "$want" ] || continue
-        if [ "$result" = ok ]; then passed=$((passed + 1)); else failed="$failed${failed:+, }$(cat "$dir/name")"; fi
+        case "$result" in
+            ok)   passed=$((passed + 1)) ;;
+            SKIP) skipped=$((skipped + 1)); continue ;;
+            *)    failed="$failed${failed:+, }$(cat "$dir/name")" ;;
+        esac
         [ "$result" = FAIL ] || [ "$verbose" -eq 1 ] || continue
         printf '\n=== %s: %s\n' "$result" "$(cat "$dir/name")"
         cat "$dir/log" 2>/dev/null
     done
 done
 echo ""
-echo "$passed of ${#files[@]} passed${failed:+. Failed: $failed}"
+echo "$passed of ${#files[@]} passed$([ "$skipped" -eq 0 ] || echo ", $skipped skipped")${failed:+. Failed: $failed}"
 [ -z "$failed" ]
