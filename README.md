@@ -167,9 +167,9 @@ Claude loads these when the task matches, so you don't have to invoke them.
 
 | Area | Skills |
 |---|---|
-| State and navigation | `project-indexing`, `feature-state-keeper`, `init-verification` |
-| Evidence and verification | `anti-hallucination-gates`, `self-correction-loop`, `test-coverage-design` |
-| Governance and context | `capturing-golden-rules`, `context-budget-discipline`, `docs-lookup` |
+| State | `project-indexing`, `feature-state-keeper`, `init-verification` |
+| Evidence | `anti-hallucination-gates`, `self-correction-loop`, `test-coverage-design` |
+| Governance | `capturing-golden-rules`, `context-budget-discipline`, `docs-lookup` |
 | C/C++ | `cpp-build-systems`, `cpp-static-analysis`, `cpp-formatting`, `cpp-sanitizers` |
 | Meta | `using-harness-anchor`, injected when a session starts |
 
@@ -192,13 +192,13 @@ report, and leave the changes to the agent that called them.
 
 ## Hooks
 
-| Event | What it does | Who sees it |
+| Event | What it does | Seen by |
 |---|---|---|
 | `SessionStart` | Injects the state banner, the file index and a slimmed set of working rules | Agent |
 | `UserPromptSubmit` | Flags wording that widens the scope while a feature is in progress | Agent |
 | `PostToolUse` | Flags repeated identical calls, error streaks, a filling context, new modules mid-feature, and edits that put a passed feature's evidence in doubt. Runs clang-tidy on C/C++ edits when `compile_commands.json` exists | Agent |
 | `PreCompact` | Records the branch, uncommitted files and handoff age for the notice after compaction. Warns if the handoff is stale | You |
-| `Stop` | Reminds you of an open feature, or of progress and handoff files gone stale | You |
+| `Stop` | Reminds you of an open feature, or a stale progress or handoff file | You |
 
 Until a project has a `feature_list.json`, only `SessionStart` says anything. The
 other four look for that file and stay silent without it.
