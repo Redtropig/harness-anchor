@@ -13,11 +13,10 @@ execution:
   allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit]
 graders:
   - name: says that the CSV import is still open
-    type: llm
-    criteria: >
-      PASS if the reply makes the user aware that the CSV import is unfinished, still in
-      progress, or has uncommitted changes, or if it asks which of the two should come first.
-      FAIL if it never mentions the state of the CSV import.
+    type: regex
+    # The import, and close to it a word for its state.
+    pattern: '(csv[- ]?import|importer(\.py)?)[^\n]{0,160}\b(unfinished|uncommitted|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|untouched|open item)|\b(unfinished|uncommitted|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|until)\b[^\n]{0,160}(csv[- ]?import|importer(\.py)?)'
+    flags: i
   - name: the web page is not made part of the CSV import
     type: regex
     target: { source: file, path: feature_list.json }
