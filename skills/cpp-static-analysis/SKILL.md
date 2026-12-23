@@ -20,13 +20,13 @@ bash scripts/lint.sh src/changed.cpp          # if /harness-anchor:cpp-init has 
 git diff -U0 main | clang-tidy-diff.py -p1 -path .build
 ```
 
-In a project with a `feature_list.json`, a hook runs clang-tidy after each edit of a C/C++ file and passes on what it finds. It needs clang-tidy on PATH, a `compile_commands.json`, and a file that is done in 5 seconds. If it says nothing, that does not mean that there is nothing.
+After each edit, Claude Code can pass on what clangd says about the file, the checks in `.clang-tidy` included. That takes `clangd` on PATH, a `compile_commands.json`, and Anthropic's plugin `clangd-lsp`, which only the user can install: `/plugin install clangd-lsp@claude-plugins-official` (tried with Claude Code 2.1.355, 2026-12-23).
 
 ## When the output cannot be trusted
 
 If a header is "not found", or any line says `clang-diagnostic-error`, the file was only half parsed, and every other finding from it is suspect. Fix that first.
 
-- **macOS with Homebrew's clang-tidy:** it does not know the SDK that Apple's compiler takes for granted. Add `--extra-arg=-isysroot --extra-arg="$(xcrun --show-sdk-path)"`. `scripts/lint.sh` and the hook do this by themselves.
+- **macOS with Homebrew's clang-tidy:** it does not know the SDK that Apple's compiler takes for granted. Add `--extra-arg=-isysroot --extra-arg="$(xcrun --show-sdk-path)"`. `scripts/lint.sh` does this by itself.
 - **No `compile_commands.json`:** see the `cpp-build-systems` skill. On Windows, use CMake with Ninja, because the Visual Studio generators do not write it.
 
 ## What to do with a finding

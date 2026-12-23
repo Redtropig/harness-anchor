@@ -8,15 +8,16 @@
 #   2. the file is evidence for a feature that has passed
 #   3. the file is outside the paths that the active feature has declared (`scope_paths`),
 #      once per session and file
-#   4. C/C++: clang-tidy has something to say about it
 #
 # It does not judge by itself whether a change belongs to the active feature, and does not
-# count calls or context. Those were guesses, and wrong on ordinary work.
+# count calls or context. Those were guesses, and wrong on ordinary work. It does not look at
+# the code either: Claude Code passes on what a language server says about an edit, if the
+# user has installed a plugin for the language
+# (https://code.claude.com/docs/en/plugins/code-intelligence, 2026-12-23).
 #
 # Observation point (CLAUDE.md hook rule 5):
 #   Y (failure surface): a feature called done that is not, status written to the wrong
-#     feature, evidence that no longer shows what it did, work outside the feature, and
-#     defects that clang-tidy can see.
+#     feature, evidence that no longer shows what it did, and work outside the feature.
 #   X (observed signal): one file, after Edit or Write.
 #   Coverage: X ⊉ Y. Residual blind spots (silence is NOT proof that the file is fine):
 #     - a file that a shell command has written never gets here;
@@ -24,11 +25,7 @@
 #       it was made, so neither is judged;
 #     - what was wrong with the ledger before this edit. /session-end looks at all of it;
 #     - without Node, of 1 only the ids are looked at, and 3 is skipped. Without Python as
-#       well, nothing of 1 to 3 is left;
-#     - clang-tidy: not on PATH, no compile_commands.json, or a file that takes it longer
-#       than the 5 seconds a hook has. Of more than 20 findings, the first 20 are shown.
-#       A file it could not parse gets one line that says so, and its findings are
-#       withheld, because a half-parsed file yields false ones.
+#       well, nothing is left.
 
 set -uo pipefail
 
@@ -127,33 +124,6 @@ outside_scope() {
     ! printf '%s\n' "$2" >> "$told" 2>/dev/null || printf '%s' "$found"
 }
 
-# $1 = project root, $2 = a C/C++ file. What clang-tidy says about it.
-tidy_problems() {
-    local db="" dir="" sdk="" found="" name="" args
-    command -v clang-tidy >/dev/null 2>&1 || return 0
-    for dir in "$1" "$1/.build" "$1/build" "$1/builddir"; do
-        [ ! -f "$dir/compile_commands.json" ] || { db="$dir"; break; }
-    done
-    [ -n "$db" ] || return 0
-    args=(-p "$db" --quiet)
-    # Homebrew's clang-tidy does not know the SDK that Apple's compiler takes for granted.
-    if [ "$(uname -s)" = "Darwin" ]; then
-        sdk=$(xcrun --show-sdk-path 2>/dev/null)
-        [ -z "$sdk" ] || args+=(--extra-arg=-isysroot "--extra-arg=$sdk")
-    fi
-    found=$(clang-tidy "${args[@]}" "$2" 2>/dev/null | grep -E '(warning|error):' | head -20)
-    name=$(basename "$2")
-    case "$found" in
-        "") : ;;
-        *clang-diagnostic-error*)
-            echo "clang-tidy could not parse $name, for example because of a missing include path. Its findings would be unreliable and are left out. The build or scripts/lint.sh can tell more, see the cpp-static-analysis skill." ;;
-        *)
-            echo "clang-tidy on $name (the cpp-static-analysis skill says how to read this):"
-            ha_cut "$found" 1500
-            [ "${#found}" -le 1500 ] || printf '\n... (cut; run clang-tidy for the rest)' ;;
-    esac
-}
-
 main() {
     local file="" root="" name="" said="" more=""
     [ -n "$HOOK_STDIN" ] || return 0
@@ -167,12 +137,8 @@ main() {
     else
         said=$(ledger_problems "$root/feature_list.json" "$name")
         more=$(outside_scope "$root" "$name")
-        said="$said${said:+${more:+$'\n'}}$more"; more=""
+        said="$said${said:+${more:+$'\n'}}$more"
     fi
-    case "$file" in
-        *.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.hh) more=$(tidy_problems "$root" "$file") ;;
-    esac
-    said="$said${said:+${more:+$'\n'}}$more"
     [ -n "$said" ] || return 0
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "PostToolUse",\n    "additionalContext": "<harness-anchor PostToolUse>\\n%s\\n</harness-anchor PostToolUse>"\n  }\n}\n' \
         "$(printf '%s' "$said" | ha_json_escape)"

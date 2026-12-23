@@ -22,9 +22,8 @@ The hooks run automatically, so here is what they do:
   anything changed since the last failure.
 - **Writes.** Temporary files, plus `.harness-anchor/` inside a project that has
   a `feature_list.json`.
-- **Programs.** `git`, standard Unix tools, a Python or Node interpreter for
-  parsing JSON, Perl on macOS to limit the time a step may take, and
-  `clang-tidy` after a C/C++ edit when it is installed.
+- **Programs.** `git`, standard Unix tools, and a Python or Node interpreter for
+  reading JSON.
 
 No hook runs code from your project. Some commands and skills do, because that
 is their job:
@@ -32,6 +31,10 @@ is their job:
 - `/harness-anchor:verify` and `/harness-anchor:sanitize` run the project's build and tests.
 - `/harness-anchor:session-end` and `/harness-anchor:verify` run `init.sh`.
 - `/harness-anchor:gc` runs the check commands written in `golden-rules.md`.
+- `scripts/evidence.mjs run` runs the command it is given, which is how a check
+  gets into `feature_list.json`. Claude Code asks before the agent runs it, as
+  for any command. If you tell it not to ask for this script any more, you allow
+  every command that is passed through it.
 
 In a repository you don't trust, read `init.sh` and `golden-rules.md` before
 using these, as you would any build script.

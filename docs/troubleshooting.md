@@ -8,7 +8,7 @@
 - [The start-up text is missing](#the-start-up-text-is-missing)
 - [A hook has gone silent](#a-hook-has-gone-silent)
 - [The agent does not know AGENTS.md or golden-rules.md](#the-agent-does-not-know-agentsmd-or-golden-rulesmd)
-- [clang-tidy says nothing, or could not parse a file](#clang-tidy-says-nothing-or-could-not-parse-a-file)
+- [The agent does not hear of clang-tidy's findings](#the-agent-does-not-hear-of-clang-tidys-findings)
 - [A tool is "not found", and you know it is there](#a-tool-is-not-found-and-you-know-it-is-there)
 - [What a message means](#what-a-message-means)
 - [init.sh fails](#initsh-fails)
@@ -82,18 +82,16 @@ second:
 
 ---
 
-## clang-tidy says nothing, or could not parse a file
+## The agent does not hear of clang-tidy's findings
 
-After an edit of a C/C++ file, a hook runs clang-tidy if the project has a `feature_list.json`, if
-clang-tidy is on `PATH`, and if `compile_commands.json` is in the project's folder, `.build/`, `build/`
-or `builddir/`. With CMake,
+Until v0.19.0 a hook ran clang-tidy after each edit. Claude Code does that better now, with a plugin of
+Anthropic's: `/plugin install clangd-lsp@claude-plugins-official`. After each edit it passes on what clangd
+finds new in the file: compiler errors, and the checks in `.clang-tidy`. It needs `clangd` on `PATH` and a
+`compile_commands.json` in the project's folder or in `build/`. With CMake,
 `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` writes that file. The Visual Studio generators do not; use Ninja.
-A file that takes longer than the 5 seconds of a hook is not checked either.
 
-"clang-tidy could not parse ..." means that an include was not found. Its findings would be wrong, so
-they are left out. On macOS, Homebrew's clang-tidy needs to be told about Apple's SDK, which the hook and
-`scripts/lint.sh` do by themselves. Otherwise the build directory is usually out of date: configure
-again.
+If `scripts/lint.sh` reports that a header was not found, its other findings are unreliable. Usually the
+build directory is out of date: configure again.
 
 ---
 

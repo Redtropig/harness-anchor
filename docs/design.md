@@ -34,7 +34,7 @@ is missing here.
 |---|---|---|
 | `SessionStart`, the state | A new session does not know what the last one left. No model can | Eval `carry-on` |
 | `SessionStart`, the five rules | The work is done and the files still say what they said before; "not installed" after one look; two pieces of work end up in one change | Evals `red-suite`, `repeated-mistake`, `tool-off-path`, `second-request`, `status-claimed-done`, `unknown-option` |
-| `PostToolUse` | Two features get the same id and status goes to the wrong one; evidence is edited by hand; a defect that clang-tidy sees stays until somebody runs it | Leave the hook out, and see whether `/session-end` and a lint run still catch it in time |
+| `PostToolUse` | Two features get the same id and status goes to the wrong one; evidence is edited by hand; a feature is marked `pass` on the strength of an old test run | Evals `finish-a-feature`, `status-claimed-done`: is there a feature that is `pass` and should not be? |
 | `PostToolUseFailure` | The same call is repeated although it cannot succeed | Eval `unreachable-service` |
 | `PreCompact` | The summary drops which criteria are met and what the user has ruled out | Compact a long session with and without it, and ask |
 | `Stop` | The handoff is forgotten, and the next session starts from an old one | It is a reminder for people |
@@ -174,8 +174,7 @@ Two gates keep these parts out of other projects. `scripts/cpp-detect.sh` makes 
 and decides whether the start-up text mentions C/C++. The skills are chosen by their descriptions, so each names
 C/C++ in its first words.
 
-Builds with sanitizers take minutes and are a command. clang-tidy on one edited file usually fits into the 5 seconds
-of a hook.
+Builds with sanitizers take minutes, so they are a command and not a hook.
 
 ## How it is tested
 

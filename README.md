@@ -218,10 +218,10 @@ adds `.clang-format`, `.clang-tidy` and `scripts/lint.sh`. CMake and Meson
 projects also get a matching `init.sh`, and CMake projects get
 `scripts/sanitizer-build.sh`.
 
-In a project that is set up, with clang-tidy on `PATH` and a
-`compile_commands.json`, PostToolUse checks each C/C++ file the agent edits.
-`/sanitize` builds with ASan and UBSan and runs the tests. `cpp-build-doctor`
-reads the compiler output when a build breaks.
+`/sanitize` builds with ASan and UBSan and runs the tests. For findings after
+every edit, install `clangd` and Anthropic's plugin for it, with
+`/plugin install clangd-lsp@claude-plugins-official`: Claude Code then passes on
+what clangd reports, the checks in your `.clang-tidy` included.
 
 Sanitizer coverage depends on the platform. TSan and LSan do not exist on
 Windows; [the Windows notes](skills/cpp-sanitizers/platform/windows.md) list

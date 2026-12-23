@@ -323,6 +323,7 @@ else
   3. Run `bash scripts/lint.sh` for a sysroot-correct clang-tidy pass.
   4. Run `git ls-files -z '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format --dry-run -Werror` to preview.
   5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /harness-anchor:sanitize.
+  6. For findings after every edit: /plugin install clangd-lsp@claude-plugins-official. It needs clangd on PATH.
 NEXT
 fi
 exit 0

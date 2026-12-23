@@ -41,10 +41,10 @@
   <circle class="dot" cx="360" cy="42" r="6"/>
   <rect class="card" x="248.5" y="62.5" width="223" height="152" rx="8"/>
   <text class="hook mono" x="262" y="88">PostToolUse, …Failure</text>
-  <text x="262" y="110">Two features with one id,</text>
-  <text x="262" y="128">changed evidence, clang-tidy</text>
-  <text x="262" y="146">findings. The same call, failed</text>
-  <text x="262" y="164">for the third time</text>
+  <text x="262" y="110">Marked pass without evidence.</text>
+  <text x="262" y="128">Changed evidence. A file outside</text>
+  <text x="262" y="146">the feature. The same call,</text>
+  <text x="262" y="164">failed for the third time</text>
   <rect class="pill-agent" x="262" y="182" width="76" height="22" rx="11"/>
   <text class="tag agent" x="300" y="197">→ agent</text>
 
