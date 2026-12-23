@@ -215,7 +215,7 @@ prints the plugin's folder as `installPath`.
 |---|---|
 | `run --criterion 1 -- npm test` | Runs the command, shows and saves what it prints, and enters it for the first criterion if it passes. `--criterion` can be repeated |
 | `note --criterion 2 "opened it in Preview: 3 pages"` | For what no command can tell. A second note for the same criteria replaces the first |
-| `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone. One that failed takes the earlier success of the same command out |
+| `add <log>` | Enters checks that a reviewer has run with `--log-only`, which leaves the ledger alone. One that failed takes the earlier success of the same command out, so give it all logs of the review at once |
 | `pass` | Marks the feature, if every criterion has a check or a note and the code has not changed since. Otherwise it says what is missing |
 | `show` | What there is for each criterion, and what the blocked features wait for |
 | `goal` | The line for `/goal` that `/status` ends with |
@@ -225,6 +225,7 @@ All of them are about the active feature, or the one after `--feature`. An entry
 ```json
 {
   "criteria": [1, 2],
+  "asked": ["5f0c1a97", "e21b7d04"],
   "command": "npm test",
   "exit": 0,
   "at": "2026-12-23T14:02:00.512Z",
@@ -234,10 +235,13 @@ All of them are about the active feature, or the one after `--feature`. An entry
 }
 ```
 
+- **The criteria** are named by their numbers, and `asked` has a short id for the text of each. If you put the
+  list into another order, the evidence goes along. If you change what a criterion says, it has none any more.
 - **The fingerprint** stands for the code: a checksum over the names and contents of the files that git
   knows or would add. It is the same before and after a commit, and in every checkout. `README.md` and other
-  prose, the state files and what a build leaves behind do not count. A report or a data file that a check
-  itself writes does not outdate the checks before it. Outside git and during a merge conflict there is no
+  prose, the state files and what a build leaves behind do not count. If a check writes a report or data that
+  git does not track, nothing is outdated by that, nor by cleaning up afterwards: the entry has the
+  fingerprint from `before` as well. One that changes a file git tracks should put it back. Outside git and during a merge conflict there is no
   fingerprint, and `pass` then says that it cannot tell whether the code has changed.
 - **The log** stays on the machine where the check ran. In another checkout the command says how to get
   the same again.

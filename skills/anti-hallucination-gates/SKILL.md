@@ -44,7 +44,7 @@ This is about things one can look for. "That approach will not work" is a judgem
 
 ## In feature_list.json
 
-Evidence belongs to a criterion, by its number in `done_criteria`. The script enters it, and marks the feature. Do this last, when the feature is finished, because the next change outdates it:
+Evidence belongs to a criterion, which you name by its number in `done_criteria`. If its text is changed, the evidence no longer counts. The script enters it, and marks the feature. Do this last, when the feature is finished, because the next change outdates it:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 1,2 -- npm test

@@ -11,7 +11,7 @@ Have the project checked by somebody who has not written the code: build, types,
 
 2. Show its report as it is.
 
-3. If every criterion is met, ask whether to mark the feature as `pass`. If so, enter the checks by the logs that the report names, and mark it:
+3. If every criterion is met, ask whether to mark the feature as `pass`. If so, enter the checks by the logs that the report names, all in one call, and mark it:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" add <log> <log>
@@ -22,7 +22,7 @@ Have the project checked by somebody who has not written the code: build, types,
 
    This shows that the tests pass, and not that they are the right ones. If a mistake in this feature is expensive and nobody has run `/harness-anchor:test-plan` for it, say that when you ask.
 
-4. If not, name the criteria that are not met or not shown. `add` with the log of a check that failed takes an earlier success of it out of the ledger. Offer to fix them, to leave it, or to run this with `--fix`.
+4. If not, name the criteria that are not met or not shown. If the ledger has an earlier success of a check that failed now, offer to take it out: `add` with the new log does that. Offer to fix the criteria, to leave it, or to run this with `--fix`.
 
 ## With --fix
 
