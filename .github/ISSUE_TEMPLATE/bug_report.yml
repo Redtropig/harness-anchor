@@ -1,0 +1,69 @@
+name: Bug report
+description: A hook, command, skill or script does the wrong thing, or nothing.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most silent hooks and missing banners are covered in the [troubleshooting guide](https://github.com/Redtropig/harness-anchor/blob/main/docs/troubleshooting.md). If that didn't help, fill this in.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. In a project with …
+        2. Run …
+        3. See …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - Hook
+        - Command
+        - Skill
+        - Subagent
+        - Script or template
+        - Documentation
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS
+        - Linux
+        - Windows with Git Bash
+        - Windows with WSL
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+      description: Shown on the first line of the session banner, or by `claude plugin list`.
+      placeholder: v0.18.0
+    validations:
+      required: true
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`.
+  - type: textarea
+    id: banner
+    attributes:
+      label: Session banner
+      description: The `<harness-anchor-state>` block, if you have one. Remove paths or names you don't want to publish.
+      render: text

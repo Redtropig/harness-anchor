@@ -31,8 +31,8 @@ Common failure modes with diagnosis and fix steps.
 3. Run manually: `CLAUDE_PLUGIN_ROOT=/path/to/harness-anchor bash hooks/session-start` — does it produce JSON?
 
 **Fix:**
-- Re-register the local marketplace: `claude /plugin marketplace add /path/to/harness-anchor`
-- Re-install: `claude /plugin install harness-anchor@harness-anchor-local`
+- Re-register the local marketplace: `claude plugin marketplace add /path/to/harness-anchor`
+- Re-install: `claude plugin install harness-anchor@harness-anchor-local`
 - Start a fresh session (`/clear` or new `claude` invocation)
 
 ---

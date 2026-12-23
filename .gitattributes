@@ -20,3 +20,12 @@ skills/using-harness-anchor/SKILL.md text eol=lf
 # hooks/run-hook.cmd stays under `* text=auto` ON PURPOSE: the cmd/bash
 # polyglot needs platform-native endings on each side (CRLF for cmd.exe on
 # Windows checkouts, LF for POSIX sh on Unix checkouts). Do not force eol.
+
+# GitHub's language statistics. Templates count as what they render to, and the
+# fixtures under tests/ are inputs to the checks, not part of the plugin.
+*.sh.tpl linguist-language=Shell
+*.md.tpl linguist-language=Markdown
+*.json.tpl linguist-language=JSON
+templates/cpp/.clang-*.tpl linguist-language=YAML
+tests/cpp-detection/** linguist-vendored
+tests/e2e-cpp-fixture/** linguist-vendored

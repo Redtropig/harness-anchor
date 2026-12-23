@@ -1,0 +1,76 @@
+# Contributing to harness-anchor
+
+This plugin shapes how agents behave in other people's repositories, so a small
+change here can reach a long way. Keep changes small, and expect a careful
+review.
+
+[CLAUDE.md](../CLAUDE.md) holds the full rules. They apply to people and agents
+alike. This page covers the practical steps.
+
+## Before you open an issue
+
+- Read [docs/troubleshooting.md](../docs/troubleshooting.md). It covers the
+  common cases, including a hook that goes silent.
+- Report a vulnerability [privately](SECURITY.md), not in an issue.
+
+## Set up
+
+You need git, bash, Python 3 and Node.js. ShellCheck is worth installing too:
+CI fails on anything it reports at warning level or above.
+
+```bash
+git clone https://github.com/Redtropig/harness-anchor.git
+```
+
+To try your working copy, load it for one session instead of installing it:
+
+```bash
+claude --plugin-dir /path/to/harness-anchor
+```
+
+## Check your change
+
+None of these need a Claude session:
+
+```bash
+bash scripts/validate-anchor.sh
+bash scripts/validate-manifests.sh
+bash tests/windows-compat.sh
+for t in tests/unit/*.sh tests/hook-contracts/*.sh; do
+  bash "$t" </dev/null >/dev/null 2>&1 || echo "FAILED: $t"
+done
+```
+
+Run the hook contracts one at a time, as the loop does. Some of them assert on
+elapsed time, and running them in parallel can fail a correct hook.
+
+[tests/README.md](../tests/README.md) describes every test layer.
+
+## What each kind of change needs
+
+| If you change | Also |
+|---|---|
+| A hook | Add or extend a contract test in `tests/hook-contracts/`. State in the hook's header what it observes and what it cannot see |
+| A skill or its description | Keep the description within 500 characters. Add a prompt under `tests/skill-triggering/prompts/` that never names the skill, and run it with `tests/skill-triggering/run-test.sh`, which needs the Claude CLI |
+| A subagent | Keep the line that stops it from calling other subagents. `validate-anchor.sh` checks for it |
+| Anything a user would notice | Add an entry under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) |
+
+## What won't be merged
+
+- A hook that blocks. Every hook is warn-only.
+- An MCP server or a package dependency.
+- A SessionStart injection over 12,000 characters.
+- A claim that something passes, or is missing, with no evidence behind it.
+
+The reasons are in the design invariants in [CLAUDE.md](../CLAUDE.md) and in
+[docs/design.md](../docs/design.md).
+
+## Pull requests
+
+- Branch from `main` and open the pull request against `main`.
+- Keep each commit to one layer: hooks, skills, commands, docs.
+- Say how you checked the change, and paste the output.
+- Leave the version number alone. It changes in a separate release commit.
+
+By contributing, you agree that your work is released under the
+[MIT license](../LICENSE).

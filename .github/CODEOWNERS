@@ -1,0 +1,3 @@
+# The branch ruleset on main requires a code owner's review.
+# Without this file that rule has nobody to ask.
+* @Redtropig
