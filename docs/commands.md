@@ -243,8 +243,9 @@ All of them are about the active feature, or the one after `--feature`. An entry
   there is no fingerprint, and `pass` then says that it cannot tell whether the code has changed.
 - **Checks that write files.** If a check only writes files that git does not track, such as a report, nothing
   is out of date after that, nor after they are deleted. Its entry then has a second fingerprint, `before`,
-  from before it ran. If a check changes a file that git tracks, what was checked before it is out of date,
-  unless it puts the file back.
+  from before it ran. `run` names these files, and `pass` says so if it has relied on that. If a check changes
+  a file that git tracks, or source code, what was checked before it is out of date, unless it puts the file
+  back.
 - **The log** stays on the machine where the check ran. In another checkout the command says how to get
   the same again.
 - **Later changes.** Once a feature has passed, the code goes on changing for other reasons, so nobody
