@@ -10,6 +10,7 @@ Test layers, in order of cost:
 | `tests/bench/` | Hook **timing**: wall-clock per hook vs. the 5s budget (invariant #7), plus a coverage guard that fails if a hook on disk is not benchmarked | <20s | No |
 | `tests/cpp-detection/` | **Build system detection**: `cpp-detect.sh` identifies CMake/Meson/Make/Bazel, plus a negative `non-cpp-fixture` → `is_cpp_project:false` (invariant #5) | <1s | No |
 | `tests/skill-triggering/check-coverage.sh` | **Coverage guard**: every sibling skill has a triggering case registered (structural) | <1s | No |
+| `tests/platform/` | **Real sessions** with a scripted model: what the model and the user actually receive from the hooks, commands and subagents ([details](platform/README.md)) | ~1s per session | The Claude Code program, but no login and no paid call |
 | `tests/skill-triggering/` | Skill **triggering**: real Claude session run with naive prompts, verify skill is invoked | 30s-5min per case | **Yes** (claude CLI) |
 
 ## Quick test (no Claude required)
