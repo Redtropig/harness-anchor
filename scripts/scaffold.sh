@@ -17,7 +17,8 @@
 #   scaffold.sh [--target <dir>] [--cpp] --overwrite f1,f2   write ONLY these
 #   scaffold.sh [--target <dir>] [--cpp] --render <target>   print rendered tpl
 #
-# Exit: 0 facts reported · 2 usage error · 3 --cpp on non-C/C++ project ·
+# Exit: 0 facts reported · 1 a target could not be rendered or written (listed
+#       under "failed") · 2 usage error · 3 --cpp on non-C/C++ project ·
 #       4 --cpp on un-anchored project (no feature_list.json).
 
 set -uo pipefail
@@ -58,7 +59,10 @@ IS_GIT=0
 SHA="uninitialized"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     IS_GIT=1
-    SHA=$(git -C "$TARGET" rev-parse HEAD 2>/dev/null || echo "uninitialized")
+    # --verify matters before the first commit: plain `rev-parse HEAD` then prints
+    # the literal "HEAD" and fails, so `|| echo` inside the $() yields two lines,
+    # and a newline in an s/// replacement makes every render below fail.
+    SHA=$(git -C "$TARGET" rev-parse --verify --quiet HEAD 2>/dev/null) || SHA="uninitialized"
 fi
 
 render_tpl() { # $1 = template path, $2 = mode (subst|verbatim)
@@ -116,7 +120,7 @@ if [ -n "$RENDER" ]; then
     while IFS='|' read -r tpl tgt mode; do
         [ -n "$tpl" ] || continue
         if [ "$tgt" = "$RENDER" ]; then
-            render_tpl "$TPL_DIR/$tpl" "$mode"
+            render_tpl "$TPL_DIR/$tpl" "$mode" || { echo "scaffold: could not render '$RENDER'" >&2; exit 1; }
             exit 0
         fi
     done <<EOF
@@ -131,28 +135,35 @@ in_overwrite() { # $1 = target relpath
     case ",$OVERWRITE," in *",$1,"*) return 0 ;; *) return 1 ;; esac
 }
 
-written=""; kept=""; conflicts=""
+written=""; kept=""; conflicts=""; failed=""
 append() { # $1=list-name $2=item — comma-space join without assoc arrays
     eval "cur=\$$1"
     if [ -z "$cur" ]; then eval "$1=\"\$2\""; else eval "$1=\"\$cur, \$2\""; fi
+}
+
+# Render into a scratch file and touch the target only once that has succeeded.
+# `render > "$dst"` truncates the target before the renderer runs, so a failing
+# render leaves a 0-byte file, or destroys the one --overwrite named. Copied with
+# cat, not mv: mv would carry over mktemp's 0600 mode and replace a symlink.
+SCRATCH=$(mktemp)
+trap 'rm -f "$SCRATCH"' EXIT
+place() { # $1 = template path, $2 = mode, $3 = target relpath
+    case "$3" in */*) mkdir -p "$TARGET/$(dirname "$3")" ;; esac
+    if render_tpl "$1" "$2" > "$SCRATCH" && [ -s "$SCRATCH" ] && cat "$SCRATCH" > "$TARGET/$3"; then
+        case "$3" in *.sh) chmod +x "$TARGET/$3" ;; esac
+        append written "$3"
+    else
+        append failed "$3"
+    fi
 }
 
 while IFS='|' read -r tpl tgt mode; do
     [ -n "$tpl" ] || continue
     src="$TPL_DIR/$tpl"
     dst="$TARGET/$tgt"
-    if [ ! -f "$src" ]; then
-        append conflicts "$tgt (missing template: $tpl)"
-        continue
-    fi
     if [ -n "$OVERWRITE" ]; then
         # Overwrite mode: ONLY the allowlisted targets are touched.
-        if in_overwrite "$tgt"; then
-            case "$tgt" in */*) mkdir -p "$TARGET/$(dirname "$tgt")" ;; esac
-            render_tpl "$src" "$mode" > "$dst"
-            case "$tgt" in *.sh) chmod +x "$dst" ;; esac
-            append written "$tgt"
-        fi
+        if in_overwrite "$tgt"; then place "$src" "$mode" "$tgt"; fi
         continue
     fi
     if [ -s "$dst" ]; then
@@ -161,10 +172,7 @@ while IFS='|' read -r tpl tgt mode; do
             *) append conflicts "$tgt" ;;
         esac
     else
-        case "$tgt" in */*) mkdir -p "$TARGET/$(dirname "$tgt")" ;; esac
-        render_tpl "$src" "$mode" > "$dst"
-        case "$tgt" in *.sh) chmod +x "$dst" ;; esac
-        append written "$tgt"
+        place "$src" "$mode" "$tgt"
     fi
 done <<EOF
 $MAP
@@ -180,6 +188,11 @@ else
     echo "conflicts (need decision): ${conflicts:-(none)}"
 fi
 [ -n "$CPP_WARN" ] && echo "$CPP_WARN"
+if [ -n "$failed" ]; then
+    # No next-steps block: it assumes every target exists.
+    echo "failed (not written): $failed"
+    exit 1
+fi
 echo ""
 echo "Next:"
 if [ "$CPP" -eq 0 ]; then
