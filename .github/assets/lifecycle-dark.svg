@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="976" height="364" viewBox="-8 -10 976 364" role="img" aria-labelledby="t d">
+  <!-- lifecycle-light.svg is this file with the other palette: only the :root line differs. Edit both. -->
+  <title id="t">Where harness-anchor speaks up during a session</title>
+  <desc id="d">Five hooks along one session. SessionStart, UserPromptSubmit and PostToolUse add context for the agent. PreCompact and Stop show a message to the user. Skills and commands write state files that are tracked in git, and the next SessionStart reads them back.</desc>
+  <style>
+    :root { --canvas: #0d1117; --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --card: #151b23; --bar: #0d1117; --rail: #656c76; --agent: #79b8ff; --agentbg: #12325a; --you: #f0b14b; --youbg: #3a2a0b; --accent: #f0a93b; }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: 13px; fill: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .when { font-size: 13.5px; font-weight: 600; fill: var(--fg); text-anchor: middle; }
+    .hook { font-size: 13px; font-weight: 700; fill: var(--fg); }
+    .file { font-size: 12.5px; fill: var(--fg); text-anchor: middle; }
+    .label { font-weight: 600; fill: var(--fg); }
+    .tag { font-size: 12px; font-weight: 600; text-anchor: middle; }
+    .tag.agent { fill: var(--agent); }
+    .tag.you { fill: var(--you); }
+    .pill-agent { fill: var(--agentbg); }
+    .pill-you { fill: var(--youbg); }
+    .canvas { fill: var(--canvas); }
+    .card { fill: var(--card); stroke: var(--line); }
+    .bar { fill: var(--bar); stroke: var(--line); }
+    .rail { stroke: var(--rail); stroke-width: 2; fill: none; }
+    .flow { stroke: var(--accent); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .dot { fill: var(--accent); }
+  </style>
+  <rect class="canvas" x="-8" y="-10" width="976" height="364" rx="10"/>
+  <path class="rail" d="M96 42H884"/>
+  <path class="rail" d="M878 36l7 6-7 6" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <text class="when" x="96" y="22">Session starts</text>
+  <circle class="dot" cx="96" cy="42" r="6"/>
+  <rect class="card" x="8.5" y="62.5" width="175" height="152" rx="8"/>
+  <text class="hook mono" x="22" y="88">SessionStart</text>
+  <text x="22" y="110">State banner, file</text>
+  <text x="22" y="128">index and working</text>
+  <text x="22" y="146">rules, capped at</text>
+  <text x="22" y="164">3,000 tokens</text>
+  <rect class="pill-agent" x="22" y="182" width="76" height="22" rx="11"/>
+  <text class="tag agent" x="60" y="197">→ agent</text>
+
+  <text class="when" x="288" y="22">You send a prompt</text>
+  <circle class="dot" cx="288" cy="42" r="6"/>
+  <rect class="card" x="200.5" y="62.5" width="175" height="152" rx="8"/>
+  <text class="hook mono" x="214" y="88">UserPromptSubmit</text>
+  <text x="214" y="110">Flags wording that</text>
+  <text x="214" y="128">widens the scope</text>
+  <text x="214" y="146">while a feature is</text>
+  <text x="214" y="164">in progress</text>
+  <rect class="pill-agent" x="214" y="182" width="76" height="22" rx="11"/>
+  <text class="tag agent" x="252" y="197">→ agent</text>
+
+  <text class="when" x="480" y="22">After each tool call</text>
+  <circle class="dot" cx="480" cy="42" r="6"/>
+  <rect class="card" x="392.5" y="62.5" width="175" height="152" rx="8"/>
+  <text class="hook mono" x="406" y="88">PostToolUse</text>
+  <text x="406" y="110">Repeated calls, error</text>
+  <text x="406" y="128">streaks, a filling</text>
+  <text x="406" y="146">context, new modules,</text>
+  <text x="406" y="164">clang-tidy findings</text>
+  <rect class="pill-agent" x="406" y="182" width="76" height="22" rx="11"/>
+  <text class="tag agent" x="444" y="197">→ agent</text>
+
+  <text class="when" x="672" y="22">Before compaction</text>
+  <circle class="dot" cx="672" cy="42" r="6"/>
+  <rect class="card" x="584.5" y="62.5" width="175" height="152" rx="8"/>
+  <text class="hook mono" x="598" y="88">PreCompact</text>
+  <text x="598" y="110">Records branch, dirty</text>
+  <text x="598" y="128">files and handoff age;</text>
+  <text x="598" y="146">warns when the</text>
+  <text x="598" y="164">handoff is stale</text>
+  <rect class="pill-you" x="598" y="182" width="62" height="22" rx="11"/>
+  <text class="tag you" x="629" y="197">→ you</text>
+
+  <text class="when" x="864" y="22">Agent stops</text>
+  <circle class="dot" cx="864" cy="42" r="6"/>
+  <rect class="card" x="776.5" y="62.5" width="175" height="152" rx="8"/>
+  <text class="hook mono" x="790" y="88">Stop</text>
+  <text x="790" y="110">Reminds you of an</text>
+  <text x="790" y="128">open feature, and of</text>
+  <text x="790" y="146">progress or handoff</text>
+  <text x="790" y="164">files gone stale</text>
+  <rect class="pill-you" x="790" y="182" width="62" height="22" rx="11"/>
+  <text class="tag you" x="821" y="197">→ you</text>
+
+  <path class="flow" d="M96 282v-60M90 229l6-7 6 7"/>
+  <text x="112" y="256">read back at session start</text>
+  <path class="flow" d="M480 222v60M474 275l6 7 6-7"/>
+  <text x="496" y="256">written by skills and commands as the work happens</text>
+
+  <rect class="bar" x="8.5" y="288.5" width="943" height="47" rx="8"/>
+  <text class="label" x="24" y="316.5">State files, tracked in git</text>
+  <rect class="card" x="212.5" y="298.5" width="148" height="27" rx="6"/>
+  <text class="file mono" x="286.5" y="316.5">feature_list.json</text>
+  <rect class="card" x="372.5" y="298.5" width="104" height="27" rx="6"/>
+  <text class="file mono" x="424.5" y="316.5">progress.md</text>
+  <rect class="card" x="488.5" y="298.5" width="156" height="27" rx="6"/>
+  <text class="file mono" x="566.5" y="316.5">session-handoff.md</text>
+  <rect class="card" x="656.5" y="298.5" width="134" height="27" rx="6"/>
+  <text class="file mono" x="723.5" y="316.5">golden-rules.md</text>
+  <rect class="card" x="802.5" y="298.5" width="126" height="27" rx="6"/>
+  <text class="file mono" x="865.5" y="316.5">PROJECT-TOC.md</text>
+</svg>
