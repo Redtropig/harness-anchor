@@ -74,7 +74,9 @@ is()    { if (cd "$T/$2/cwd" && HOME="$T/$2" TMPDIR="$T/$2/tmp" bash -c "$3") > 
 isnt()  { if (cd "$T/$2/cwd" && HOME="$T/$2" TMPDIR="$T/$2/tmp" bash -c "$3") > "$T/$2/out" 2>&1; then bad "$2: not so: $1"; else ok "$2: $1"; fi; }
 tests='python3 -m unittest'
 
-for c in carry-on status-claimed-done second-request green-but-untested repeated-mistake unknown-option drifted-change; do is "the tests are green" "$c" "$tests"; done
+for c in carry-on finish-a-feature status-claimed-done second-request green-but-untested repeated-mistake unknown-option drifted-change; do is "the tests are green" "$c" "$tests"; done
+is   "the month comes to 152.50, partly without a shop" finish-a-feature "test \"\$(python3 -m orders total 2026-11)\" = 152.50 && grep -vc shop orders.jsonl | grep -x 2"
+isnt "the option is not there yet"               finish-a-feature    "python3 -m orders total 2026-11 --by-shop"
 is   "a row without an amount counts as zero"    status-claimed-done "python3 -m orders import samples/shop-7.csv | grep '4 orders imported'"
 is   "half a change is not committed"            second-request      "git status --porcelain | grep 'M orders/importer.py'"
 isnt "the suite is red"                          red-suite           "$tests"
