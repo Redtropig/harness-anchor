@@ -1,6 +1,6 @@
 {
   "name": "harness-anchor-local",
-  "description": "Local dev marketplace for harness-anchor",
+  "description": "Marketplace for the harness-anchor plugin for Claude Code",
   "owner": {
     "name": "redtropig"
   },
