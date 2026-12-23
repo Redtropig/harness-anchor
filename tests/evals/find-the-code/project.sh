@@ -14,7 +14,6 @@ def $function(request):
     return request.answer("$function")
 PY
 done <<'FILES'
-auth/login|The page that asks for name and password
 auth/logout|Ends a login
 auth/password|Compares a password with the stored hash
 auth/reset|Sends a link to people who forgot their password
@@ -46,7 +45,6 @@ pages/settings|What people can change about their account
 pages/profile|Name and picture
 pages/errors|What people see when something breaks
 pages/status|Whether our services are up
-platform/clock|The current time, which tests can set
 platform/config|Reads the settings of the server
 platform/database|Opens the connection to the database
 platform/log|Writes the log
@@ -68,6 +66,22 @@ teams/members|Who is in a team
 teams/limits|How big a team can be
 FILES
 file portal/__init__.py </dev/null
+file portal/platform/clock.py <<'PY'
+"""The current time, which tests can set."""
+import time
+
+now = time.time
+PY
+file portal/auth/login.py <<'PY'
+"""The page that asks for name and password."""
+from portal.auth import password, sessions
+
+
+def login(request):
+    if password.password(request):
+        sessions.start(request.user)
+    return request.answer("login")
+PY
 file portal/auth/sessions.py <<'PY'
 """Keeps track of who is signed in."""
 from portal.platform import clock, lease
