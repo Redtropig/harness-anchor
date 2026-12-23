@@ -61,7 +61,7 @@ silent "a ledger that does not parse (nothing can be said about ids)" Write feat
 
 # One entry in a bad shape is no reason to keep quiet about the others.
 odd_shapes() { # <prefix of the labels>
-    local broken="" path=""
+    local broken="" path="" full=""
     for broken in '"see the log"' '["docs/b.md"]' '{ "artifacts": "docs/b.md" }' '{ "artifacts": [7, null] }'; do
         cat > "$P/feature_list.json" <<JSON
 { "features": [ "a note", { "id": "odd", "status": "pass", "evidence": $broken },
@@ -70,9 +70,11 @@ JSON
         expect "$1an entry with the evidence $broken: the ids are looked at"      Write feature_list.json "'cart'" "more than one"
         expect "$1an entry with the evidence $broken: so is the others' evidence" Edit docs/cart.md "'cart'" "evidence"
     done
-    for path in './docs/cart.md' "$P/docs/cart.md:3" 'docs//cart.md' 'docs\\cart.md'; do
+    # On Windows a full path is written C:/..., and that is how Python and Node see the project.
+    full="$P"; ! command -v cygpath >/dev/null 2>&1 || full=$(cygpath -m "$P")
+    for path in './docs/cart.md' "$full/docs/cart.md:3" 'docs//cart.md' 'docs\\cart.md'; do
         printf '{ "features": [ { "id": "cart", "status": "pass", "evidence": { "artifacts": ["%s"] } } ] }' "$path" > "$P/feature_list.json"
-        expect "$1evidence written as ${path#"$P"}" Edit docs/cart.md "'cart'" "evidence"
+        expect "$1evidence written as ${path/#"$full"/<project>}" Edit docs/cart.md "'cart'" "evidence"
     done
     printf '{ "features": [ { "id": "cart", "status": "pass", "evidence": { "artifacts": "docs/cart.md" } } ] }' > "$P/feature_list.json"
     expect "$1a single file instead of a list" Edit docs/cart.md "'cart'" "evidence"
