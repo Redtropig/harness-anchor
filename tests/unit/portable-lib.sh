@@ -43,11 +43,16 @@ expect_eq "within: what the command prints" "$(ha_within 5 sh -c 'echo "$1 and $
 start=$(date +%s); out=$(ha_within 1 sh -c 'echo early; sleep 4; echo late')
 expect_eq "within: a slow one is stopped"   "$out $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "early quickly"
 # macOS has neither timeout nor gtimeout, unless somebody installed them.
-NO=$(mktemp -d); for t in sh date sleep perl; do ln -s "$(command -v $t)" "$NO/$t"; done
-start=$(date +%s); out=$(PATH="$NO"; ha_within 1 sh -c 'echo early; sleep 4; echo late' 2>/dev/null)
-expect_eq "within: also without timeout"    "$out $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "early quickly"
-expect_eq "within: and passes on the result" "$(PATH="$NO"; ha_within 5 sh -c 'exit 3'; echo $?)" "3"
-rm -rf "$NO"
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        echo "  SKIP within: also without timeout (Git for Windows always has it, and a perl.exe that was copied out of its folder does not start)" ;;
+    *)
+        NO=$(mktemp -d); for t in sh date sleep perl; do ln -s "$(command -v $t)" "$NO/$t"; done
+        start=$(date +%s); out=$(PATH="$NO"; ha_within 1 sh -c 'echo early; sleep 4; echo late' 2>/dev/null)
+        expect_eq "within: also without timeout"     "$out $([ $(( $(date +%s) - start )) -le 3 ] && echo quickly)" "early quickly"
+        expect_eq "within: and passes on the result" "$(PATH="$NO"; ha_within 5 sh -c 'exit 3'; echo $?)" "3"
+        rm -rf "$NO" ;;
+esac
 
 # ---- fixed-point walk-up ----
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
