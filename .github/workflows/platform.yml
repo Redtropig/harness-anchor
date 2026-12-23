@@ -1,0 +1,50 @@
+# Runs real Claude Code sessions with a scripted model (tests/platform/README.md).
+# Needs no login and no secrets, and makes no paid call.
+#
+# Not a required check, on purpose: it uses the newest Claude Code, so it can fail
+# with nothing wrong in the pull request. validate.yml has the required jobs.
+#
+# Security note: no github.event.* input and no ${{ ... }} in any `run:` block.
+
+name: platform
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'agents/**'
+      - 'commands/**'
+      - 'hooks/**'
+      - 'scripts/**'
+      - 'skills/using-harness-anchor/**'
+      - 'templates/**'
+      - 'tests/platform/**'
+      - '.github/workflows/platform.yml'
+  schedule:
+    # Every Monday. GitHub switches the schedule off after 60 days without activity in
+    # the repository; it can be switched back on in the Actions tab.
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sessions:
+    name: Real sessions, scripted model
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@latest
+
+      - name: Platform tests
+        run: bash tests/platform/run.sh
