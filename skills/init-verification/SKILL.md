@@ -55,7 +55,7 @@ Before writing any code, **prove the environment is healthy**. Anthropic's Nov 2
    that path measures ~1.6s for two tools (51-entry PATH):
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh <tool>
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" <tool>
    ```
 
    For non-C/C++ ecosystems, the equivalent is `command -v <tool>` **plus** that

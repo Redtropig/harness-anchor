@@ -14,7 +14,7 @@ consumes its facts.
 1. **Gather the facts:**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/session-end-precheck.sh --target "$(pwd)"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/session-end-precheck.sh" --target "$(pwd)"
    ```
 
    The block reports: active feature + counts · init.sh result (60s cap;
@@ -37,13 +37,13 @@ consumes its facts.
 4. **Prepend the `progress.md` entry.** Compose the section (template shape:
    `## YYYY-MM-DD HH:MM — Session N`, Accomplished / Files changed / Evidence
    collected / Remaining / Decisions / Next first action), then prefer
-   `node ${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs progress.md <entry-file>`;
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <entry-file>`;
    fall back to Read+prepend+Write only if node is unavailable.
 
 5. **Update `feature_list.json` if applicable** — Default-FAIL:
    - All criteria met **with evidence** → status='pass', evidence object, completedAt.
    - Blocked → status='blocked' + blockedReason. Otherwise leave in-progress.
-   - Then `node ${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-sort.mjs feature_list.json`
+   - Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-sort.mjs" feature_list.json`
      (best-effort). If step 1's ledger fact reported duplicate ids, resolve by
      renaming the NEWER entry per its suggestion before committing.
    - If the ledger fact reports a `pass` without evidence, or evidence that was
@@ -55,7 +55,7 @@ consumes its facts.
    reported a backlog, ask: *"State files exceed their hot windows: <facts>.
    Archive the excess now? Moved verbatim — evidence intact — to git-tracked
    archives; history is never deleted."* (Archive / Skip)
-   - Archive → `node ${CLAUDE_PLUGIN_ROOT}/scripts/state-archive.mjs --target "$(pwd)"`,
+   - Archive → `node "${CLAUDE_PLUGIN_ROOT}/scripts/state-archive.mjs" --target "$(pwd)"`,
      then re-run `feature-list-validate.mjs`; include archives in step 9's commit.
    - Skip → large overage goes into the handoff's Risks. Never archive without
      consent; never hand-move entries (if the fact line says archival needs

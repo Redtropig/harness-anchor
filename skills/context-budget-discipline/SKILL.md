@@ -61,7 +61,7 @@ If you delegate a noisy task, ask for a SUMMARY back, not a transcript.
 
 | Tier | Budget | Source |
 |---|---|---|
-| Tier 1 (always loaded) | ~2400 tokens cap; measured at v0.18.2: generic ≈1250 t, C/C++ ≈1630 t | SessionStart hook injection (hard-capped 9500 chars, meta-skill injected slimmed; `${CLAUDE_PLUGIN_ROOT}/scripts/measure-context.sh` re-measures both baselines) |
+| Tier 1 (always loaded) | ~2400 tokens cap; measured at v0.18.2: generic ≈1250 t, C/C++ ≈1630 t | SessionStart hook injection (hard-capped 9500 chars, meta-skill injected slimmed; `bash "${CLAUDE_PLUGIN_ROOT}/scripts/measure-context.sh"` re-measures both baselines) |
 | System prompt + tools | Model-defined | Outside your control |
 | Working context | Most of remaining window | Your edits + reads accumulate here |
 

@@ -11,11 +11,11 @@ This is the Anthropic three-agent architecture's "evaluator" role — independen
 
 ## Steps
 
-1. **Dispatch `verification-runner` subagent** via the `Task` tool:
+1. **Dispatch the `harness-anchor:verification-runner` subagent** with the Agent tool:
 
    ```
-   Task tool with:
-     subagent_type: verification-runner
+   Agent tool with:
+     subagent_type: harness-anchor:verification-runner
      prompt: Verify the active feature in feature_list.json. Use the project's
              documented verification commands from AGENTS.md if present; otherwise
              infer from project type (cmake, npm, cargo, etc.). Follow the fixed
@@ -47,7 +47,7 @@ When opted in AND the verdict is **NOT READY**, run a bounded fix→re-verify lo
 2. **Apply fixes for that scope, transparently** — show each change (file + short diff or
    description). Do NOT touch anything outside the recommendation; if a real fix would require
    that, STOP and ask the user first.
-3. **Re-verify with a FRESH `verification-runner`** — a new `Task` dispatch, not the prior
+3. **Re-verify with a FRESH `harness-anchor:verification-runner`** — a new dispatch, not the prior
    subagent's context. Independence per cycle is the point: a fresh evaluator can't inherit the
    fixing agent's optimism.
 4. **Decide:**
@@ -75,6 +75,6 @@ The report should be ≤500 lines total. If it grows beyond, the verifier should
 
 ## Related
 
-- `verification-runner` agent — what this command dispatches
+- `harness-anchor:verification-runner` agent — what this command dispatches
 - `anti-hallucination-gates` skill — why fresh-context evaluation matters
 - `feature-state-keeper` skill — how to record the evidence after passing

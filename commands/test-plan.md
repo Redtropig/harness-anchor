@@ -16,11 +16,11 @@ isn't biased by the agent that wrote the code.
 
 ## Steps
 
-1. **Dispatch `coverage-analyst`** via the `Task` tool:
+1. **Dispatch `harness-anchor:coverage-analyst`** with the Agent tool:
 
    ```
-   Task tool with:
-     subagent_type: coverage-analyst
+   Agent tool with:
+     subagent_type: harness-anchor:coverage-analyst
      prompt: Analyse test coverage for the active feature in feature_list.json (or the feature named in
              the arguments). Derive obligations from code + spec, diff against the test set and the
              verified run scope, and recommend a minimal oracle-independent-first test set. Follow the
@@ -57,7 +57,7 @@ isn't biased by the agent that wrote the code.
 
 ## Related
 
-- `coverage-analyst` agent — what this command dispatches
+- `harness-anchor:coverage-analyst` agent — what this command dispatches
 - `test-coverage-design` skill — the discipline + design-technique / risk-checklist reference
 - `anti-hallucination-gates` — the evidence gate the report feeds
 - `/harness-anchor:verify` — runs the registered suite; pair them (plan the coverage, then verify it passes)

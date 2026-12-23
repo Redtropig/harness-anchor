@@ -30,12 +30,10 @@ Reference for every slash command shipped by harness-anchor: what it does, **whe
 reach for it**, its arguments, prerequisites, outputs, and how the harness reminds you to
 use it.
 
-> **All commands are manual.** In Claude Code, slash commands are **user-invoked and never
-> auto-trigger** — only *skills* auto-load (the model pulls them by `description`). So every
-> command below runs only when you type it. The harness can't run them for you; what it
-> *can* do is **recommend** the right one at the right moment (via hooks and the
-> session-start meta-skill). The "How it surfaces" line on each command tells you where that
-> nudge comes from.
+> **Who runs a command.** You can type any of them. The agent can run them too, with its
+> Skill tool, and Claude Code asks you first unless you have allowed it. No hook ever runs
+> one: hooks and the session-start text only **recommend** the right command at the right
+> moment. The "How it surfaces" line on each command tells you where that nudge comes from.
 >
 > **Type the plugin prefix.** Claude Code namespaces plugin commands, so the full name of
 > `/verify` is `/harness-anchor:verify`. This manual uses the short names. The prefix matters
@@ -217,8 +215,8 @@ counts) over a one-line-per-file `## Files` index of every git-tracked source fi
 git-commit freshness anchor.
 
 **When to use.** When `PROJECT-TOC.md` is absent or **stale** (its commit anchor no longer
-matches `HEAD`), or before a broad file-finding sweep so the agent consults the index instead
-of `Glob`.
+matches `HEAD`), or before a broad search for files, so the agent can consult the index
+instead.
 
 **What it does.** Runs `scripts/index-builder.mjs`, which reads `git ls-files`, skips
 binaries / files > 100 KB / build dirs, extracts a ≤ 80-char summary per file, **emits a
@@ -559,8 +557,7 @@ missing evidence (Default-FAIL contract).
 
 ## How commands get recommended (discoverability)
 
-Because commands never fire on their own, harness-anchor surfaces them at the right moment
-through two channels:
+No hook runs a command. They surface the right one at the right moment instead:
 
 | Channel | Timing | Recommends |
 |---|---|---|

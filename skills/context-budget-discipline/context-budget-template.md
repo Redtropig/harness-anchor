@@ -17,7 +17,7 @@ Use this format in `context-budget.md` (scaffolded by `/harness-anchor:anchor`) 
 
 ## Watch points
 
-- **PROJECT-TOC.md outgrows the leftover budget** → the SessionStart hook degrades adaptively (full `## Files` → `## Directory map` → top-level dirs only, with a pointer to the full file). Nothing is lost — `Grep` the `## Files` section on demand; never full-read a large TOC.
+- **PROJECT-TOC.md outgrows the leftover budget** → the SessionStart hook degrades adaptively (full `## Files` → `## Directory map` → top-level dirs only, with a pointer to the full file). Nothing is lost — search the `## Files` section on demand; never full-read a large TOC.
 - **A `State budget:` line appears in the banner** → a state file exceeded its cap (progress 64KB · feature_list 32KB · golden-rules 8KB · AGENTS 8KB · handoff 4KB); `/harness-anchor:session-end` offers archival/trim.
 - **session-handoff.md grows beyond 300 words** → trim it. The banner shows only its `## Next action` section.
 - **Loaded skills accumulate** → if you've loaded >3 skills this session, consider whether they're all still relevant.

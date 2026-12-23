@@ -16,7 +16,6 @@ You have the **harness-anchor** runtime layer, companion to `superpowers` (proce
 1. **User's explicit instructions** (CLAUDE.md, direct requests) — highest
 2. **superpowers skills** (process)
 3. **harness-anchor skills** (state/scope/verification/cpp)
-4. Default system prompt — lowest
 
 On apparent conflict, prefer superpowers' process and use harness-anchor to **anchor** state/evidence around it.
 
@@ -34,12 +33,12 @@ If none exist, the project is **un-anchored**. Suggest the user run `/harness-an
 
 ## Sibling Skills (load when triggered)
 
-- `project-indexing` — need to find files; PROJECT-TOC.md before Glob
+- `project-indexing` — need to find files; PROJECT-TOC.md before a broad search
 - `feature-state-keeper` — feature work starts/finishes; updates feature_list.json + progress.md
 - `init-verification` — at start of work; run `init.sh` health check
 - `self-correction-loop` — after edits that fail lint/build; iterate with evidence
 - `anti-hallucination-gates` — before claiming "done"; Default-FAIL evidence contract
-- `test-coverage-design` — what to test / is coverage real before "done"; dispatches `coverage-analyst`
+- `test-coverage-design` — what to test / is coverage real before "done"; dispatches `harness-anchor:coverage-analyst`
 - `capturing-golden-rules` — a mistake recurs / a review comment is really a convention; encode it in golden-rules.md
 - `context-budget-discipline` — context fills up; SELECT/WRITE/COMPRESS/ISOLATE
 - `docs-lookup` — unfamiliar tools/APIs/errors; Context7 → WebSearch → calibrated-uncertainty chain
@@ -55,19 +54,19 @@ If none exist, the project is **un-anchored**. Suggest the user run `/harness-an
 1. **No "done" without evidence — and no "absent" without scope.** "pass" requires compile + tests + lint with concrete output paths; lacking evidence → status stays `in-progress`. The same rule runs in reverse: a claim that something is missing (tool not installed, no such function) must state what you searched and when — `searched <scope>, not found (as of <date>)`. Express uncertainty: *"I am uncertain whether X passes because <reason>."*
 2. **One active feature at a time** unless explicit multi-feature plan. Unrelated mid-feature request → surface the scope-jump and confirm before pivoting.
 3. **State lives on disk, not in chat.** Update `feature_list.json` / `progress.md` / `session-handoff.md`.
-4. **PROJECT-TOC.md before Glob.**
+4. **PROJECT-TOC.md before a broad search.**
 5. **Subagents are single-level.** Never invoke a subagent from within a subagent — a dispatched worker must not run the subagent-backed gates (verify, test-plan, gc); the parent runs them after workers integrate.
 6. **When stuck, follow `docs-lookup`.** Never guess at unfamiliar tools/APIs/errors.
 
 **Interop seams with superpowers** (contract in the named skill): parallel/subagent dispatch → `feature-state-keeper`; worktree setup → `init-verification`; sensor-finding triage → `self-correction-loop` (+ `receiving-code-review`).
 
-## Commands — recommend them at the right moment
+## Commands — use them at the right moment
 
-Commands never auto-trigger (unlike skills). Surfacing the right one — with a one-line why — is your job.
+You can run these yourself with the Skill tool, by the full name. The ones that write files into the project (anchor, index-project, session-end) are the user's decision: suggest them, with a one-line why.
 
 - `/harness-anchor:anchor` — project un-anchored (no `feature_list.json`): scaffolds the state files.
 <!-- cpp-only-start -->
-- `/harness-anchor:cpp-init` — C/C++ project with no `.clang-format`/`.clang-tidy`, once anchored: drops C/C++ config + sanitizer build.
+- `/harness-anchor:cpp-init` — C/C++ project with no `.clang-format`/`.clang-tidy`, once anchored: writes C/C++ config + sanitizer build, so suggest this one too.
 <!-- cpp-only-end -->
 - `/harness-anchor:index-project` — `PROJECT-TOC.md` absent or stale, or before a broad file search: (re)builds the index.
 - `/harness-anchor:verify` — before claiming a feature passes or flipping status to `pass`: build + lint + tests in a fresh-context subagent (`--fix` = bounded ≤2-cycle auto-fix).

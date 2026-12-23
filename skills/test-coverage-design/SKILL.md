@@ -59,12 +59,12 @@ model's judgement:
 - **Escalate, never fabricate** — if a requirement is ambiguous or you can't derive an oracle, ask the
   user. A guessed "expected value" just re-encodes the blind spot.
 
-## Dispatch the coverage-analyst (fresh context)
+## Dispatch the analyst (fresh context)
 
 For anything past a glance — risk constructs, large-data / numeric paths, "is this really covered before
-I mark it done" — dispatch the **`coverage-analyst`** subagent (fresh context = it didn't write the
-code, so it reads adversarially). Run **`/harness-anchor:test-plan`**, or dispatch it directly via the
-`Task` tool. It returns obligations + run-scope gaps + a minimal oracle-independent-first test set, persisted to
+I mark it done" — dispatch the **`harness-anchor:coverage-analyst`** subagent (fresh context = it didn't write the
+code, so it reads adversarially). Run **`/harness-anchor:test-plan`**, or dispatch it directly with the
+Agent tool. It returns obligations + run-scope gaps + a minimal oracle-independent-first test set, persisted to
 `.harness-anchor/coverage-<ts>.md`. It is **read-only** — it recommends; you write the tests, then
 `/harness-anchor:verify` + (for C/C++) `/harness-anchor:sanitize`.
 

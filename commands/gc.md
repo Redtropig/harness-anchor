@@ -14,11 +14,11 @@ the scan isn't biased by the agent that wrote the code. It is **report-only** �
 
 ## Steps
 
-1. **Dispatch `drift-analyst`** via the `Task` tool:
+1. **Dispatch `harness-anchor:drift-analyst`** with the Agent tool:
 
    ```
-   Task tool with:
-     subagent_type: drift-analyst
+   Agent tool with:
+     subagent_type: harness-anchor:drift-analyst
      prompt: Scan the changed/active code for drift against golden-rules.md plus the generic drift
              heuristics. Bound the scope to changed files (git diff vs HEAD) or the active feature —
              plus the one deliberate doc-drift exception: an unchanged *.md file still enters scope
@@ -57,7 +57,7 @@ the scan isn't biased by the agent that wrote the code. It is **report-only** �
 
 ## Related
 
-- `drift-analyst` agent — what this command dispatches.
+- `harness-anchor:drift-analyst` agent — what this command dispatches.
 - `capturing-golden-rules` skill — turn a finding into a durable rule.
 - `/harness-anchor:verify`, `/harness-anchor:test-plan` — the other two read-only sensors; pair them.
 - `/harness-anchor:session-end` — run `/harness-anchor:gc` before wrapping up.

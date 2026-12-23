@@ -5,18 +5,18 @@ description: Use when locating files or understanding structure. Consults PROJEC
 
 # Project Indexing
 
-`PROJECT-TOC.md` is the project's **machine-friendly index** — one line per file, ≤80 chars summary. Reading it is dramatically cheaper than `Glob`-ing the whole tree.
+`PROJECT-TOC.md` is the project's **machine-friendly index** — one line per file, ≤80 chars summary. Reading it is dramatically cheaper than listing the whole tree.
 
 ## When to use
 
 - "Where is X defined?"
 - "Find the file that handles Y"
-- Before any `Glob '**/*.ext'` against more than a small directory
+- Before listing or searching more than a small directory
 - When starting work in an unfamiliar codebase
 
 ## Reading flow
 
-1. **Check `PROJECT-TOC.md` exists.** If missing, the project is un-indexed. Suggest `/harness-anchor:index-project` and fall back to Glob for the current question.
+1. **Check `PROJECT-TOC.md` exists.** If missing, the project is un-indexed. Suggest `/harness-anchor:index-project` and use an ordinary search for the current question.
 
 2. **Check freshness.** The TOC header contains:
 
@@ -30,7 +30,7 @@ description: Use when locating files or understanding structure. Consults PROJEC
    - `git diff --name-only <SHA> HEAD` returns files
    - `git status --porcelain` shows working-tree changes (untracked files count — the TOC doesn't cover them)
 
-   Note: the SessionStart hook already computes `toc_stale: true/false` and injects it. If stale, prefer `/harness-anchor:index-project` before deep navigation; for one-off questions, fall back to Glob.
+   Note: the start-up banner already says how fresh the index is (`TOC freshness:`). If stale, prefer `/harness-anchor:index-project` before deep navigation; for one-off questions, use an ordinary search.
 
 3. **Forest before trees.** Read the **`## Directory map`** first (one line per directory, with file + subdir counts) to find the right subtree, then grep/scan the **`## Files`** entries under that path. On a large repo the SessionStart hook injects only the directory map (or just its top levels), so the per-file leaves are read on demand.
 
@@ -40,14 +40,14 @@ description: Use when locating files or understanding structure. Consults PROJEC
 
 - TOC was just regenerated but agent hasn't seen it (mtime ≠ session start)
 - File you're looking for is *new* (not yet in git)
-- Question requires content search, not name search (use Grep then)
+- Question requires content search, not name search (search the contents then)
 
 ## Rebuilding
 
 When you make significant structural changes (new directories, renames, large refactors):
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs --target .
+node "${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs" --target .
 ```
 
 Or simply tell the user to run `/harness-anchor:index-project`. Don't try to maintain the TOC by hand-editing — it's auto-generated.
@@ -81,7 +81,7 @@ The `## Decisions` section is human-edited (long-lived architectural notes). The
 `PROJECT-TOC.md` typically fits within a few thousand tokens even for medium projects. The SessionStart hook **adaptively** injects the `## Directory map` (or, for a small repo, the full `## Files`) within the Tier 1 budget — and on a very large repo, only the top-level directories; the rest is read on demand. Don't ask the user to load the full TOC unless the budget allows.
 
 **Hard read rule:** if `PROJECT-TOC.md` exceeds ~400 lines, do not read it whole — read the
-`## Directory map`, then **Grep** the `## Files` section for the subtree you need. A
+`## Directory map`, then search the `## Files` section for the subtree you need. A
 full-file Read of a large TOC can spend tens of thousands of tokens on one lookup.
 
 ## Looking up indexing techniques

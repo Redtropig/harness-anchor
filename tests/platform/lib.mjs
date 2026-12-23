@@ -17,10 +17,16 @@ const SESSION_LIMIT_MS = 90_000;
 export const say = (text) => ({ type: 'text', text });
 export const call = (name, input) => ({ type: 'tool_use', name, input });
 
-/** Plays the steps in order, one per request that offers tools, then says "Done." */
+/**
+ * Plays the steps in order, one per request that offers tools, then says "Done."
+ * A step can also be a function of the request.
+ */
 export function plays(...steps) {
   let next = 0;
-  return (request) => (request.tools.length ? steps[next++] : undefined) ?? say('Done.');
+  return (request) => {
+    const step = request.tools.length ? steps[next++] : undefined;
+    return (typeof step === 'function' ? step(request) : step) ?? say('Done.');
+  };
 }
 
 const textOf = (content) =>
@@ -98,13 +104,13 @@ async function startModel(respond) {
  *   hooks     every hook run: { event, name, stdout }
  *   notices   what the user is shown outside the conversation, such as a systemMessage
  */
-export async function session(t, { project, prompts, respond = () => say('Done.'), args = [] }) {
+export async function session(t, { project, prompts, respond = () => say('Done.'), args = [], plugin = PLUGIN_ROOT }) {
   const home = tempDir(t, 'home');
   const model = await startModel(respond);
   const child = spawn(
     CLAUDE,
     ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-      '--include-hook-events', '--plugin-dir', PLUGIN_ROOT, ...args],
+      '--include-hook-events', '--plugin-dir', plugin, ...args],
     {
       cwd: project,
       env: {
@@ -159,7 +165,7 @@ export function additionalContext(hook) {
 
 // ---- A project ----
 
-function tempDir(t, label) {
+export function tempDir(t, label) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ha-platform-${label}-`)));
   t.after(() => (process.env.KEEP_TEMP ? console.log(`kept: ${dir}`) : fs.rmSync(dir, { recursive: true, force: true })));
   return dir;

@@ -15,7 +15,7 @@ as `/harness-anchor:anchor`, C/C++ template map (init.sh per build system, `.cla
 1. **Resolve the toolchain before scaffolding config for it:**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh clang-format clang-tidy
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" clang-format clang-tidy
    ```
 
    Record each `FOUND` line's **`<how>` column as well as its path** — step 5
@@ -32,7 +32,7 @@ as `/harness-anchor:anchor`, C/C++ template map (init.sh per build system, `.cla
 2. **Run the C/C++ scaffold:**
 
    ```bash
-   bash ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh --target "$(pwd)" --cpp
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --cpp
    ```
 
    Refusals (surface the message, suggest the fix, stop):
@@ -44,7 +44,7 @@ as `/harness-anchor:anchor`, C/C++ template map (init.sh per build system, `.cla
 3. **Resolve conflicts** exactly as in `/harness-anchor:anchor` step 3 — AskUserQuestion
    `[Overwrite / Skip / Show diff]` per conflict, `--render <file>` (with
    `--cpp`) for the diff, then one
-   `bash ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh --target "$(pwd)" --cpp --overwrite <f1,f2>`
+   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --cpp --overwrite <f1,f2>`
    call for the approved set. A user-customized `init.sh`, `.clang-format`,
    or `.clang-tidy` encodes work/taste — that is exactly why they land in
    conflicts instead of being replaced.

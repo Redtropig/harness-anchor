@@ -32,7 +32,7 @@ This formats **only changed lines** — does not touch unrelated code. Critical 
 Before concluding clang-format is unavailable, resolve it properly:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh clang-format
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-tool-discovery.sh" clang-format
 ```
 
 A `FOUND` line gives you an absolute path — invoke it directly; the binary does

@@ -21,13 +21,13 @@ When `superpowers` is also active, **two record systems coexist by altitude — 
 |---|---|---|
 | `feature_list.json` | harness-anchor (this skill) | **project feature ledger** — one entry per feature, status + evidence; the durable **source of truth** for "is feature X done" |
 | `progress.md` | harness-anchor | session-level history (summaries), append-only |
-| `docs/superpowers/plans/*.md` (`- [ ]` steps) + **TodoWrite** | superpowers (`writing-plans` / `subagent-driven-development`) | **execution detail** for the *one* in-progress feature — ephemeral scaffolding for the current build |
+| `docs/superpowers/plans/*.md` (`- [ ]` steps) + **the session's task list** | superpowers (`writing-plans` / `subagent-driven-development`) | **execution detail** for the *one* in-progress feature — ephemeral scaffolding for the current build |
 
 **Sync contract (prevents double-bookkeeping and drift):**
 
-1. Superpowers' plan-doc checkboxes and TodoWrite drive **step-level** execution. Do **not** mirror individual steps into `feature_list.json` or `progress.md`.
+1. Superpowers' plan-doc checkboxes and the task list drive **step-level** execution. Do **not** mirror individual steps into `feature_list.json` or `progress.md`.
 2. When a superpowers plan/feature finishes (final review passes), **reflect it back once**: flip that feature's `status` in `feature_list.json` with the evidence object. That single write is the durable record it's done.
-3. `feature_list.json` answers "what features exist / which is active / is it done"; the plan-doc + TodoWrite answer "what are the steps to build the active one." If they disagree, **`feature_list.json` (with evidence) wins.**
+3. `feature_list.json` answers "what features exist / which is active / is it done"; the plan-doc + task list answer "what are the steps to build the active one." If they disagree, **`feature_list.json` (with evidence) wins.**
 4. **Parallel / subagent dispatch is a shared-state writer too.** When work is fanned out with `superpowers:dispatching-parallel-agents` or `subagent-driven-development`, the dispatched workers treat this trio — above all `feature_list.json` — as **shared state** (the dispatching skill's own rule: don't fan out over shared resources). Workers must **not each write** the trio; the coordinating **parent reconciles once** after they return — the same reflect-back-once write as item 2. Because workers are single-level, they also don't run the subagent-backed gates (`/harness-anchor:verify` · `/harness-anchor:test-plan` · `/harness-anchor:gc`) — the **parent** runs those after the workers integrate, then flips the one ledger entry. Parallel work is normally *within one feature* (independent sub-tasks), so it is exactly the plan/Todo case above.
 
 ## When to use
@@ -94,7 +94,7 @@ uniqueness), so it is on you to keep ids unique.
 **Mint the id with the tool BEFORE you write the new entry — don't eyeball the list** (scanning a
 long id list for a clash is unreliable and splits your attention from composing the feature):
 
-1. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-validate.mjs --check <candidate-id> feature_list.json`
+1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-validate.mjs" --check <candidate-id> feature_list.json`
    (exit 0 = free; non-zero = taken, and it prints a free suggestion). The tool treats ids in
    `feature_archive.json` as taken too — archived ids stay reserved because history (progress
    entries, evidence, commits) references them. *If node is unavailable, fall back to scanning
@@ -152,7 +152,7 @@ prepending a short entry **now** beats reconstructing the session at its end fro
 context. The template header carries HH:MM, so several entries per session are fine:
 
 1. Compose a concise new section (5-10 lines max) in the template format
-2. **Prepend** it (most recent first). Prefer the tool — `node ${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs progress.md <entry-file>` — which inserts after the header **without loading the whole file** (cheap on a long history). Fallback: Read + prepend + Write.
+2. **Prepend** it (most recent first). Prefer the tool — `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <entry-file>` — which inserts after the header **without loading the whole file** (cheap on a long history). Fallback: Read + prepend + Write.
 3. Never delete past entries (append-only). The `/harness-anchor:session-end` budget step may *move* the
    oldest sections to `progress-archive.md` — verbatim relocation by `state-archive.mjs`,
    never deletion.

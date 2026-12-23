@@ -14,7 +14,7 @@ Rebuild the project's PROJECT-TOC.md index by scanning git-tracked files and ext
 2. **Run index-builder.**
 
    ```bash
-   node ${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs --target "$(pwd)"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/index-builder.mjs" --target "$(pwd)"
    ```
 
    The script:
