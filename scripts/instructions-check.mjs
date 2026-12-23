@@ -42,7 +42,7 @@ const isHere = (path) => {
 };
 
 // ---- commands ----
-const scriptsOf = (name) => { try { return JSON.parse(read(name)).scripts ?? {}; } catch { return null; } };
+const scriptsOf = (name) => { try { return { ...JSON.parse(read(name)).scripts }; } catch { return null; } };
 const scripts = scriptsOf('package.json');
 /** The targets of a Makefile. With another file, a rule for any name, or a name in a variable only make itself can tell: null. */
 const targetsOf = (text) => (/^\s*-?include\s|^[^\t#]*%[^:=]*:|^[^\t#:=]*\$[({][^:=]*:/m.test(text) ? null

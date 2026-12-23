@@ -83,6 +83,8 @@ printf '%%.o: %%.c\n\techo x\n' > "$P/Makefile"; manual '`make lint.o`'; quiet "
 printf 'BIN = shop\n$(BIN): x.c\n\techo x\n' > "$P/Makefile"; manual '`make shop`'; quiet "or names a target with a variable"
 rm "$P/AGENTS.md"; says; quiet "no such file"
 
+mkdir -p "$P/test/fixtures"; echo '{ "scripts": "none" }' > "$P/test/fixtures/package.json"; git -C "$P" add test; manual '`npm run lint`'; has "a broken package.json somewhere is no obstacle" 'no script "lint"'; git -C "$P" rm -qrf test; rm -f "$P/AGENTS.md"
+
 # ---- where it is asked ----
 manual 'Run `scripts/old-lint.sh`.'; says "$P/web/deep"; has "from any folder of the project" "AGENTS.md:1"
 echo old > "$P/web/old.md"; git -C "$P" add -A; git -C "$P" commit -qm old; git -C "$P" mv web/old.md web/new.md; git -C "$P" commit -qm new

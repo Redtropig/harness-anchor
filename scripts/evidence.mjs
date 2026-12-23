@@ -174,9 +174,9 @@ function enter(ledger, feature, { feature: id, ...check }, code = check.fingerpr
         timestamp: seconds(latest.at), commit: latest.commit ?? commit ?? 'none', artifacts: artifacts ?? [],
         checks: [...others, { ...latest, ...askedFor(feature, shows) }], ...rest,
     };
-    const replaced = earlier?.note !== undefined && earlier.note !== check.note ? `, in place of "${cut(String(earlier.note), 200)}"` : '';
+    const notes = same.filter((other) => other.note !== undefined && other.note !== check.note).map((other) => `"${cut(String(other.note), 200)}"`);
     const isComplete = feature.status !== 'pass' && !unshown(feature).length && !outdated(feature, sameCode(code, checksIn(ledger))).length;
-    say(`entered for '${feature.id}', ${criteria(shows.map((n) => named(feature, n)))}${replaced}${isComplete ? '. Every criterion has evidence, so `pass` can mark it' : ''}`);
+    say(`entered for '${feature.id}', ${criteria(shows.map((n) => named(feature, n)))}${notes.length ? `, in place of ${notes.join(' and ')}` : ''}${isComplete ? '. Every criterion has evidence, so `pass` can mark it' : ''}`);
     return true;
 }
 
@@ -409,7 +409,7 @@ function pass({ feature: id }) {
             !now ? `. Whether the code has changed since cannot be told, because ${why()}`
                 : !isMadeWith(now) ? '. Whether the code has changed since cannot be told for all of it'
                     : isMadeWith(new Set([fingerprint(files)])) ? ', made with the code as it is now'
-                        : ', made with the code as it is now, apart from files that git does not track and that a check has written'}`);
+                        : ', made with the code as it is now, apart from files that git does not track, which are taken for output of a check'}`);
         return true;
     });
 }

@@ -188,7 +188,7 @@ const listed = (map) => [...map].map(([id, what]) =>
 
 const states = ['planned', 'in-progress', 'blocked', 'pass'];
 const isSilent = (f) => f?.status === 'blocked' && !isText(f.blockedReason);
-const strange = new Map(entries.filter((f) => !states.includes(f.status) && was(f)?.status !== f.status).map((f) => [f.id, [f.status]]));
+const strange = new Map(entries.filter((f) => !states.includes(f.status) && !(was(f) && was(f).status === f.status)).map((f) => [f.id, [f.status ?? 'none']]));
 if (strange.size > 0) {
     console.log(`Unknown status: ${listed(strange)}. It is one of ${states.join(', ')}.`);
     bad = true;

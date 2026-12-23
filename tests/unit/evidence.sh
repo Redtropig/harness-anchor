@@ -202,7 +202,7 @@ ledger in-progress; edit 'l.features[1].status = "in-progress"'; e pass; is "two
 report='date +%s%N > report.xml; echo $RANDOM$RANDOM >> report.xml'
 ledger in-progress; for c in 1 2 3; do e run --criterion $c -- "$report; echo $c"; done; hasnt "what a check writes is no change of the code" "changed while it ran"
 has   "but it is named" "wrote report.xml, which git does not track"
-e pass; is "and does not outdate the checks before it" "$rc" 0; has "which is said, too" "apart from files that git does not track"
+e pass; is "and does not outdate the checks before it" "$rc" 0; has "which is said, too" "apart from files that git does not track, which are taken for output of a check"
 ledger in-progress; e run --criterion 1,2,3 -- true; hasnt "without such a file there is nothing to say" "git does not track"; e pass; hasnt "neither when it passes" "apart from"
 ledger in-progress; for c in 1 2 3; do e run --log-only --criterion $c -- "$report; echo $c"; grep -o '\.harness-anchor/[^ ]*\.log' <<< "$out" | head -1; done > "$T/logs"
 # shellcheck disable=SC2046
@@ -225,6 +225,8 @@ e add $(cat "$T/logs"); e pass --feature checkout; one=$rc; e pass --feature rep
 echo "=== two ledgers that were merged ==="
 twice='const at = "2020-01-01T00:00:00.000Z"; f.evidence.checks.push({ ...f.evidence.checks[0], at, criteria: [2], asked: undefined })'
 ledger in-progress; e run --criterion 1 -- echo merged; edit "$twice"; e run --criterion 3 -- echo merged; is "a check that is there twice is one afterwards" "$(get "c.map((c) => c.criteria)")" '[[1,2,3]]'
+ledger in-progress; e note --criterion 2 "Ann: opened in Preview"; edit 'f.evidence.checks.push({ ...f.evidence.checks[0], note: "Bob: opened in Acrobat" })'; e note --criterion 2 "both"
+is    "a note that is there twice as well" "$(get "c.map((c) => c.note)")" '["both"]'; has "and it says what is gone" "Ann: opened in Preview"; has "all of it" "Bob: opened in Acrobat"
 flag="$T/flag"; ledger in-progress; e run --criterion 1 -- test ! -e "$flag"; edit "$twice"; touch "$flag"; e run --criterion 1 -- test ! -e "$flag"; rm "$flag"; is "and if it fails, neither is left" "$(get c)" '[]'
 
 echo "=== the criteria change ==="

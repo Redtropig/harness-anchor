@@ -210,6 +210,7 @@ if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "the latest check says where it liv
 # ---- a status that is none of the four ----
 check '{ "id": "a", "status": "done", "done_criteria": ["x"] }' '{ "id": "b", "status": "in progress", "done_criteria": ["x"] }' "$open"
 expect_exit "a status nobody knows" 3 "$rc"; has "is named" "'a' (done), 'b' (in progress)"
+check '{ "id": "export", "done_criteria": ["x"] }' "$open"; expect_exit "none at all" 3 "$rc"; has "is as unknown" "'export' (none)"
 
 # ---- --before: what an edit has just made of the file ----
 edit() { # <features before> <features after> → sets out and rc
@@ -217,6 +218,7 @@ edit() { # <features before> <features after> → sets out and rc
     out=$(node "$VALIDATE" --before "$TMP/before.json" "$R/feature_list.json" 2>&1); rc=$?
 }
 was=$(pass was null)
+edit "$open" "$open, { \"id\": \"export\", \"done_criteria\": [\"x\"] }"; expect_exit "a new entry without a status" 3 "$rc"; has "is named" "'export' (none)"
 edit "$was, $open" "$was, ${open/\"x\"/\"x\", \"y\"}"
 expect_exit "an old entry in bad order, and an edit of another one" 0 "$rc"
 if [ -z "$out" ]; then ok "nothing is said about what the edit has not touched"; else bad "said: $out"; fi
