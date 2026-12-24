@@ -4,6 +4,97 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+Repairs from a review of the whole project. The two that matter most: a command of this plugin
+no longer lets the agent run other commands without asking you, and the agent is told that a
+check has to fail if the criterion does not hold.
+
+**Updating.** Three things to know:
+
+- Claude Code asks you more often than before during `/harness-anchor:verify`,
+  `/harness-anchor:session-end` and the others. That is how your permissions are set. See the
+  first entry under Fixed.
+- In a CMake project that has the files of `/cpp-init`: its `init.sh` and
+  `scripts/sanitizer-build.sh` start a compiler for every source file at once, and the second is
+  green even if no sanitizer was at work. Run `/harness-anchor:cpp-init` again and choose
+  "overwrite", or "show the difference" if you have changed them.
+- `scripts/lint.sh` from `/cpp-init` now ends with 1 if there are findings.
+
+### Added
+
+- `scripts/sanitizer-build.sh thread` builds with TSan and runs the tests, for data races.
+- `/anchor` adds the line `@golden-rules.md` to an `AGENTS.md` that you have written yourself, if
+  you agree. Until now it offered to replace the file.
+
+### Changed
+
+- **The features in `feature_list.json` keep their order.** `/session-end` sorted them, and to git
+  a feature that has moved is one deleted and one added. Two branches that had each finished a
+  feature could not be merged, and a feature that both had changed could end up in the file
+  twice without a conflict.
+- **`/anchor` keeps what you have written.** Run a second time, it asked about five files, among
+  them `progress.md` and the handoff, and offered an empty form in their place. It asks about
+  files from an older version of the plugin, and about lines to add. It names what will run an
+  `init.sh` of your own, and says that the rules and the state reach the agent in the next
+  session.
+- **`init.sh` for CMake and Meson configures and does not build.** It is meant to take less than a
+  minute, and `/session-end` runs it.
+- An old feature is also archived if `feature_list.json` is longer than 32 KB. Until now the
+  start-up text sent people to `/session-end` for that, which had nothing to archive.
+- `/status` names every feature that is in progress, tells the age of the handoff by git and
+  not by the time of the checkout, and shows the first 50 changed files.
+- In a project that does not use the plugin, the hooks that run while you work no longer start
+  Python or Node. They take half the time there, after every edit and every turn.
+- The upper limit of the start-up text is 2,900 characters. It was given as 2,600, which left out
+  the lines for a C/C++ project and for a session that starts in a subfolder.
+- README: what you see of the plugin, for whom it is worth it and for whom not, what it costs,
+  how to turn it on for one project, and how to remove it.
+
+### Removed
+
+- **The scan of the documents that `/gc` ran.** It listed sentences with a function that the
+  change had touched. On the last 25 commits of four public repositories it printed 188 lines for
+  an ordinary commit. Of the 148 that were read, none had become false. The subagent takes the
+  names from the change and looks for them itself.
+- The script that sorted the features.
+
+### Fixed
+
+- **After any command of this plugin, the agent could run shell commands without a question,**
+  until your next message, and after some of them edit files as well. That is what the line
+  `allowed-tools` does in a command. It had been written as a limit. `/harness-anchor:status`,
+  which only reads, had it too, and the agent can start most of these commands itself. Now only
+  the script behind `/status` runs without a question.
+- **A command that prints a wrong result was evidence for the right one.** The ledger keeps the
+  exit code. A program that prints 360 where the criterion asks for 359 ends with 0. The skills,
+  the reviewing subagent and `evidence.mjs --help` now ask for a command that fails if the
+  criterion does not hold.
+- **The archive lost entries.** An entry of `progress.md` with the same heading and text as one in
+  the archive was taken for a copy and dropped. With the same heading and another text, nothing
+  was archived any more.
+- **`scripts/sanitizer-build.sh` was green without a sanitizer** if `CMakeLists.txt` sets
+  `CMAKE_CXX_FLAGS` itself, and without any test. It says now that nothing was checked. The flags
+  in the `cpp-sanitizers` skill let UBSan print a finding and go on, so that the test passed.
+- **`/session-end` ran the `init.sh` of a project that does not use the plugin.** One that took
+  more than a minute went on in the background after it had been given up.
+- **After a compaction in a worktree** that the agent had entered, it was given the state of the
+  main checkout. After an update of the plugin, a resumed session kept a command with the folder
+  of the old version, which Claude Code removes.
+- The search for secrets never found a private key, missed `DATABASE_PASSWORD=…`, and took
+  `task-queue-…` for a key.
+- The `.clang-tidy` from `/cpp-init` hid every finding in the project's own headers.
+- A JavaScript project with a Makefile and a header somewhere in `node_modules` was taken for
+  C/C++, as was a Meson project in Python. The start-up text offered the files of `/cpp-init`
+  there, and also in a folder where those further up in the repository hold.
+- `init.sh` for CMake replaced a `compile_commands.json` that was there, failed with a build
+  folder of another generator, and left 69 files for git to see.
+- The tool discovery said that it had searched Homebrew when it had looked into one folder of it.
+- A `docker/db/init.sh` was committed with the state files.
+- Of a feature with `scope_paths`, one check that was run again silenced the word about all others.
+- `instructions-check.mjs` reported files that git ignores.
+- A warning about a file out of scope that went to a subagent never reached the main agent.
+- `scripts/validate-manifests.sh` printed FAIL and ended with 0, so CI was green with a broken
+  manifest.
+
 ## [0.20.0] - 2026-12-23
 
 Evidence is tied to the code. Until now it was a list of files and a commit, written by the
