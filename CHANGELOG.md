@@ -4,6 +4,17 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Do the finished features still work?** Once a feature is `pass`, nobody looks at it again, and a
+  later change can break it. The ledger has the commands that have shown it, and
+  `scripts/evidence.mjs recheck` runs them again, each once, for every feature that is `pass`. It says
+  which ones fail now and what only a person can look at, and leaves the ledger as it is. Features in
+  the archive are left out. The commands come with the repository, and Claude Code's question before
+  running them would not show them. So `recheck` lists them and runs nothing. Only `--run` with the
+  key at the end of that list runs just these. `/harness-anchor:verify` does this if you ask whether
+  everything still works.
+
 ## [0.21.1] - 2026-12-23
 
 ### Fixed

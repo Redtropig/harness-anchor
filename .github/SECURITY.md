@@ -38,6 +38,10 @@ is their job:
 - `/harness-anchor:test-plan` has the project's test runner list its tests. For Python,
   that loads the test files.
 - `/harness-anchor:gc` runs the check commands written in `golden-rules.md`.
+- `scripts/evidence.mjs recheck --run` runs the commands in `feature_list.json`,
+  which comes with the repository. It lists them first, and runs nothing without
+  the key that this list ends with. Claude Code's question does not show the
+  commands, so read the list before you say yes.
 - `scripts/evidence.mjs run` runs the command it is given, which is how a check
   gets into `feature_list.json`. Claude Code asks before the agent runs it, as
   for any command. If you tell it not to ask for this script any more, you allow
@@ -51,5 +55,5 @@ your own settings allow it. No command of this plugin lifts that, apart from
 after any command of the plugin, the agent could run shell commands without a
 question until your next message.
 
-In a repository you don't trust, read `init.sh` and `golden-rules.md` before
-using these, as you would any build script.
+In a repository you don't trust, read `init.sh`, `golden-rules.md` and the
+commands in `feature_list.json` before using these, as you would any build script.
