@@ -28,8 +28,9 @@
 #       the edit, or if looking at the code takes more than 4 seconds. The ids are looked at
 #       in any case;
 #     - 3, if it takes more than 3 seconds, or if no note can be kept that it has been said;
-#     - a file of more than about 3 MB: what was in it before comes with the input, and that is
-#       read for one second;
+#     - a file of more than about 1 MB: what was in it before comes with the input, and that is
+#       read for one second. With a Git for Windows older than 2.37.2, which comes with a bash
+#       older than 5, it is about 20 KB;
 #     - without Node, of 1 only the ids are looked at, and 3 is skipped. Without Python as
 #       well, nothing is left.
 
