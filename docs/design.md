@@ -70,6 +70,13 @@ v0.20.0 dropped what was left in doubt then, after another look:
 | A subagent for C/C++ builds that fail | In 13 runs of its own eval with Haiku 5.5, for three versions of this plugin, nobody asked it, and all 13 found both causes of the error. The skill still says where to look |
 | clang-tidy after each edit | Claude Code passes on what a language server finds, if Anthropic's plugin `clangd-lsp` is installed: only what is new, compiler errors included, and with many of the checks in `.clang-tidy`. Tried in a real session with Claude Code 2.1.355. `clang-analyzer-*` is not among them, so `scripts/lint.sh` stays |
 
+After v0.20.0, two more:
+
+| Dropped | Because |
+|---|---|
+| The scan of the documents for `/gc` | It listed sentences that mention a function the change has touched. Tried on the last 25 commits of four public repositories, it printed 188 lines for an ordinary commit, and none of the 148 that were read had become false. The analyst looks for the names itself |
+| Sorting the features at the end of a session | It kept two branches from being merged. See [below](#state-that-stays-readable) |
+
 ## What the evals say
 
 Eighteen small tasks, three times each, with Claude Haiku 5.5, the smallest current model: a handoff to pick up, a

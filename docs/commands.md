@@ -47,16 +47,22 @@ same way, by its build file, so it can be a folder of its own in a larger projec
 Sets a project up. Run it once, at the start; it is safe to run again.
 
 It writes the files that are missing: `AGENTS.md`, `golden-rules.md`, `feature_list.json` with its
-schema, `init.sh`, `progress.md` and `session-handoff.md`. For a file that exists it asks: overwrite,
-skip, or show the difference. `feature_list.json` and `golden-rules.md` are kept without a question,
-because they hold work.
+schema, `init.sh`, `progress.md` and `session-handoff.md`. A file you have is kept: none of them is
+offered to be replaced by an empty form. Only for what an older version of the plugin has written it
+asks: overwrite, skip, or show the difference.
 
-Two files are only added to, if you agree:
+Three files are only added to, if you agree:
 
 - `.gitignore` gets `.harness-anchor/`.
 - `CLAUDE.md` gets the line `@AGENTS.md`. Claude Code reads that file *instead of* `AGENTS.md`, so the
   manual would never load without it. If the file in the way is in another folder, a `CLAUDE.md` with
   just that line is created.
+- An `AGENTS.md` of your own gets the line `@golden-rules.md`, so that the rules load with it.
+
+If you have an `init.sh` of your own, it says that `/session-end` and `/verify` are going to run it.
+
+Start a new session afterwards, or type `/clear`. Claude Code reads `AGENTS.md`, and the hook gives the
+agent the rules and the state, when a session starts.
 
 Outside a git repository it asks whether to run `git init` first. For a C/C++ project without
 `.clang-format` or `.clang-tidy`, it ends by recommending `/cpp-init`. If a file cannot be written, it
@@ -126,7 +132,7 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
 
 - **Rules:** it runs the check of every rule in `golden-rules.md` and reads the change for the rest. A
   check that is broken is reported as broken, not as passed.
-- **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
+- **Documents:** sentences about what the change has renamed, removed or made behave in another way.
 - **Instructions:** files, links, imports, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names
   and that are not there any more, with the commit that removed them, if there is one yet. A path in backticks
   that git has never had is taken for an example. Not noticed are a script or a target that another folder of
@@ -139,10 +145,6 @@ into a rule, or to leave it. Nothing changes without your answer.
 It also names rules that are older than half a year. A rule is there because a model made a mistake, and a
 newer one may not make it. The date and the model are in the rule's "Why / origin" line, or else the date
 is that of the commit that brought it. Rules marked `[user]` are left out.
-
-The scan of the documents has limits and names them: it knows functions and not variables, skips names
-under three characters, and shows at most 12 lines per name and 400 in all. If one of the limits was
-reached, the report says that this part is incomplete.
 
 You can name a feature or a path.
 

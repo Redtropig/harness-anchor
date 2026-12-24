@@ -127,7 +127,7 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 | `Unknown status: …` | It is one of `planned`, `in-progress`, `blocked` and `pass`. With any other, the feature is neither open nor finished |
 | `feature_list.json is not valid JSON after this edit`, `… has no list of features …` | The agent has just broken it. `git diff feature_list.json` shows how |
 | `… is outside the scope_paths of '…'` | The active feature has said where it lives, and the agent has edited something else. Once per session and file |
-| `State files: too long: …` | `progress.md` is over 64 KB, `feature_list.json` over 32, `golden-rules.md` or `AGENTS.md` over 8, or `session-handoff.md` over 4. `/harness-anchor:session-end` helps to shorten them |
+| `State files: too long: …` | `progress.md` is over 64 KB, `feature_list.json` over 32, `golden-rules.md` over 8, or `session-handoff.md` over 4. `/harness-anchor:session-end` helps to shorten them |
 
 Every message is a hint. Nothing is ever blocked.
 
@@ -139,26 +139,6 @@ It names what is missing. A state file: `/harness-anchor:anchor` writes it. A to
 `PATH` only, so check the entry above before you install a second copy. For CMake, the reason is in
 `.harness-anchor/init-configure.log` or `.harness-anchor/init-build.log`. In an `init.sh` from before v0.20.0
 they are `.build-configure.log` and `.build-build.log`.
-
----
-
-## The drift report says that its scan is incomplete
-
-For `/harness-anchor:gc`, `scripts/doc-drift-scan.sh` looks for sentences about functions that have changed. On stderr it says what
-it has covered, and the report passes that on:
-
-| Line | Meaning |
-|---|---|
-| `skipped — <reason>` | Nothing was searched: no git, no commit to compare with, no documents, or no changed file in a language it knows |
-| `not searched — <names>` | Names under three characters. They would match everywhere |
-| `… PARTIAL` | Only the first names, or the first lines, were looked at |
-| `per-symbol cap 12 hit by <name(count)>` | Of these names, only 12 lines are shown |
-| `scanned N symbol(s) x M doc(s), K candidate(s), S shown` | All of it, if `K` and `S` are equal |
-
-The lines are candidates and not errors. A function called `read` or `get` matches a lot of ordinary
-prose. The constants at the top of the script set the limits and the list of languages.
-
-It knows functions only, so a sentence about a renamed option or macro goes unnoticed here.
 
 ---
 
@@ -186,7 +166,8 @@ These leftovers can go:
 - `PROJECT-TOC.md`. Nothing writes or reads it any more, so it goes out of date. Take it out of the list in
   `init.sh` as well, if it is there, and the line `@PROJECT-TOC.md` out of `AGENTS.md`.
 - In `AGENTS.md`, the section "Startup Rules" with its six steps. The file is loaded into every session,
-  and shorter is better. `/harness-anchor:anchor` shows the new template: choose "show the difference".
+  and shorter is better. `/harness-anchor:anchor` recognizes a manual from before v0.18.2 and offers today's
+  template in its place: choose "show the difference", and keep what you have written into it.
 
 If the plugin's logs were committed before `.harness-anchor/` was ignored:
 `git rm -r --cached .harness-anchor`.

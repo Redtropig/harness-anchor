@@ -162,7 +162,8 @@ for (const file of ['AGENTS.md', 'CLAUDE.md']) {
 // What git ignores comes from a build or belongs to one person.
 const candidates = [...new Set(found.map(({ path }) => path).filter(Boolean))]
     .filter((path) => !tracked.some((name) => name === path || `/${name}`.includes(`/${path}/`)));
-const ignored = new Set(candidates.length ? git('check-ignore', '--', ...candidates) : []);
+// (check-ignore refuses --literal-pathspecs. What it reads from its input it takes as it is.)
+const ignored = new Set(spawnSync('git', ['-C', root, 'check-ignore', '--stdin', '-z'], { input: candidates.join('\0'), encoding: 'utf8' }).stdout?.split('\0'));
 const lost = whatBecameOf(candidates.filter((path) => !ignored.has(path) && !/(^|\/)(node_modules|dist|build|target|out|\.harness-anchor)(\/|$)/.test(path)));
 
 const findings = new Set(found.map(({ where, trouble, how, path }) => {

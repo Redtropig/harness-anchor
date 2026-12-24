@@ -14,6 +14,13 @@ expect_contains() {
   esac
 }
 
+expect_absent() {
+  case "$3" in
+    *"$2"*) echo "  FAIL $1 → there is '$2'"; FAIL=$((FAIL+1));;
+    *)      echo "  OK   $1"; PASS=$((PASS+1));;
+  esac
+}
+
 ROOT=$(mktemp -d); trap 'rm -rf "$ROOT"' EXIT
 mkgit() { mkdir -p "$1"; ( cd "$1" || exit 1; git init -q; git config user.email t@e.com; git config user.name t; ); }
 
@@ -47,7 +54,7 @@ echo dirty > "$ROOT/proj/wip.txt"; echo dirty > "$ROOT/proj/草稿.txt"
 
 out=$(bash "$SR" --target "$ROOT/proj")
 expect_contains "header"          "## Status — proj-x" "$out"
-expect_contains "active feature"  "- **f-b**: Beta (second thing) — status: in-progress" "$out"
+expect_contains "active feature"  "- **f-b**: Beta" "$out"
 expect_contains "counts planned"  "- planned: 1" "$out"
 expect_contains "counts archived" "- pass: 1 (+2 archived)" "$out"
 expect_contains "counts blocked"  "- blocked: 0" "$out"
@@ -56,8 +63,21 @@ expect_contains "git dirty, not ASCII" "?? 草稿.txt" "$out"
 expect_contains "handoff head"    "# Handoff" "$out"
 expect_contains "gr count"        "- golden rules: 2 rule(s) (1 mechanical)" "$out"
 expect_contains "drift verdict"   "— CLEAN" "$out"
-expect_contains "feature age"     "day(s) ago" "$out"
-expect_contains "budget line"     "feature_list.json" "$out"
+expect_contains "budget line"     "- state budgets: feature_list.json 1KB/32KB" "$out"
+expect_absent   "no file is over its budget" "OVER" "$out"
+expect_absent   "AGENTS.md has no budget: nothing here makes it shorter" "AGENTS.md" "$out"
+
+# ---- how old the handoff is: git knows, the time of the file is that of the checkout ----
+( cd "$ROOT/proj" && echo '# Handoff' > session-handoff.md && git add session-handoff.md && GIT_AUTHOR_DATE="2026-01-05T10:00:00Z" GIT_COMMITTER_DATE="2026-01-05T10:00:00Z" git commit -qm handoff && git commit -q --allow-empty -m one && touch session-handoff.md )
+days=$(( ( $(date +%s) - 1767607200 ) / 86400 ))
+expect_contains "the age of a handoff that git has" "- handoff age: $days day(s) ago" "$(bash "$SR" --target "$ROOT/proj")"
+echo more >> "$ROOT/proj/session-handoff.md"
+expect_contains "and of one that has been changed since" "- handoff age: 0 minute(s) ago" "$(bash "$SR" --target "$ROOT/proj")"
+
+# ---- a formatter has touched everything ----
+mkgit "$ROOT/many"; cp "$ROOT/proj/feature_list.json" "$ROOT/many/"; for i in $(seq 1 80); do echo a > "$ROOT/many/f$i.txt"; done
+out=$(bash "$SR" --target "$ROOT/many")
+expect_contains "a long list is cut, and says so" "… and 31 more" "$out"
 
 # ---- what shows each criterion, and a line for /goal ----
 if command -v node >/dev/null 2>&1; then
@@ -101,6 +121,8 @@ out=$(bash "$SR" --target "$ROOT/broken")
 expect_contains "a broken ledger" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$out"
 if command -v node >/dev/null 2>&1; then expect_contains "a broken ledger has no evidence to show, and Node is not to blame" "(unknown: feature_list.json is not valid JSON:" "$out"
 else echo "  SKIP the evidence in a broken ledger: node not found"; fi
+printf '[ { "description": "Login", "passes": false } ]' > "$ROOT/broken/feature_list.json"
+expect_contains "a list that belongs to another tool" "(unknown: feature_list.json is not valid JSON, or has no list of features)" "$(bash "$SR" --target "$ROOT/broken")"
 printf '{ "features": [ "a note", { "id": "a", "name": "A", "status": "in-progress" } ] }' > "$ROOT/broken/feature_list.json"
 expect_contains "an entry that is no feature" "- **a**: A" "$(bash "$SR" --target "$ROOT/broken")"
 
