@@ -23,6 +23,22 @@ Have the project checked by somebody who has not written the code: build, types,
 
 4. If not, name the criteria that are not met or not shown. If the ledger has an earlier success of a check that failed now, offer to take it out: `add` with the new log does that. Offer to fix the criteria, to leave it, or to run this with `--fix`.
 
+## What has passed earlier
+
+If the user wants to know whether everything still works, for example after a large change or before a release, no subagent is needed. The ledger has the commands that have shown the finished features.
+
+1. List them. This runs none of them:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" recheck
+   ```
+
+2. Show the list, say if a command does more than check something, and ask whether to run them. Wait for the answer, even if they look harmless to you: they come with the repository, and the question that Claude Code itself asks names only the script.
+
+3. After a yes, run the line at the end of the list, with a `timeout` of up to 10 minutes (600000). It leaves the ledger alone, and writes nothing but a log for each command that fails.
+
+4. Say what fails now and what nobody has looked at, and ask what to do about it.
+
 ## With --fix
 
 Only if the user has written `--fix` or asked for it in other words. Without that, this command changes nothing.
