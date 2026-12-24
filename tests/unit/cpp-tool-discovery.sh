@@ -85,6 +85,20 @@ chmod +x "$FAKEDIR2/ha-othertool-dev"
 out9=$(PATH="$FAKEDIR2:$PATH" bash "$DISC" ha-othertool 2>/dev/null)
 expect_contains "[B4] non-numeric suffix is not treated as a version" "NOT_FOUND" "$out9"
 
+# ---- 10. where Homebrew and the installer of LLVM for Windows put things ----
+tool() { mkdir -p "$1"; printf '#!/bin/sh\n' > "$1/$2"; chmod +x "$1/$2"; }
+brew="$FAKEDIR/brew"; tool "$brew/bin" ha-ninja; tool "$brew/opt/llvm@9/bin" ha-tidy; tool "$brew/opt/llvm@19/bin" ha-tidy
+found() { HA_OS=darwin HOMEBREW_PREFIX="$brew" PATH="/usr/bin:/bin" bash "$DISC" "$1" 2>/dev/null; }
+expect_contains "a tool in Homebrew's own bin" "${TAB}$brew/bin/ha-ninja${TAB}brew" "$(found ha-ninja)"
+expect_contains "one that only llvm@19 has, and not the older one" "${TAB}$brew/opt/llvm@19/bin/ha-tidy${TAB}brew" "$(found ha-tidy)"
+none=$(found ha-none)
+expect_contains "what it lists are the folders it has looked into" "$brew/opt/llvm@19/bin" "$none"
+expect_not_contains "and not one that is not there" "$brew/opt/llvm/bin" "$none"
+tool "$FAKEDIR/Program Files/LLVM/bin" ha-tidy.exe
+# To Git Bash, ha-tidy is there if ha-tidy.exe is, so it may come back without the ending.
+llvm=$(HA_OS=windows PROGRAMFILES="$FAKEDIR/Program Files" PATH="/usr/bin:/bin" bash "$DISC" ha-tidy 2>/dev/null)
+expect_contains "LLVM for Windows" "/LLVM/bin/ha-tidy${TAB}llvm-dir" "${llvm/.exe/}"
+
 echo ""
 echo "cpp-tool-discovery: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

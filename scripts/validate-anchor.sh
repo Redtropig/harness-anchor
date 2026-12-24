@@ -7,12 +7,12 @@
 #   [1/12]   Required top-level files exist (.claude-plugin/plugin.json, hooks/hooks.json, etc.)
 #   [2/12]   JSON files parse; scripts/*.mjs pass node --check
 #   [3-4/12] Every SKILL.md has name + description frontmatter (one line of at most 250 characters); every skills/cpp-* scopes itself to C/C++ within the first 80 chars (invariant #5, skill half); non-vacuity guarded
-#   [5/12]   Every agent has name + description frontmatter + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
-#   [6/12]   Every command has a description + a well-shaped allowed-tools list
-#   [7/12]   SessionStart hook is executable and produces valid JSON when run
+#   [5/12]   Every agent has name + description frontmatter, a list of tools that lets it neither start others nor edit files, + ends with the single-level constraint line (invariant #3); every evidence-writing agent mkdir -p .harness-anchor before writing (fresh-dir contract — .harness-anchor/ is gitignored, invariant #4)
+#   [6/12]   Every command has a description, and lets nothing run without a question but one named script
+#   [7/12]   hooks/run-hook.cmd can be started, and the SessionStart hook produces valid JSON
 #   [8/12]   Commands directory consistency (each commands/*.md is a usable /command)
 #   [9/12]   Every template referenced from commands/anchor.md + cpp-init.md AND from scaffold.sh's template map exists
-#   [10/12]  Command↔script wiring: the four mechanism scripts exist + executable + bash -n; every ${CLAUDE_PLUGIN_ROOT}/scripts/* referenced by a command/agent md resolves
+#   [10/12]  Command↔script wiring: the four mechanism scripts exist + executable + bash -n; every ${CLAUDE_PLUGIN_ROOT}/scripts/* referenced by a command, agent or skill resolves
 #   [11/12]  Platform layer (v0.13.0): scripts/lib/portable.sh exists + bash -n; the hook list is DERIVED from hooks/hooks.json (registry → disk: every registered hook exists, sources the lib, and runs inside ha_hook, which sets up the platform and stops it after 5s, invariant #7). tests/windows-compat.sh [5/5] runs the other direction (disk → wiring, globbing hooks/)
 #   [12/12]  Platform sidecars (v0.14.0): skills/*/platform/<os>.md ↔ SKILL.md pointer integrity (bidirectional, same-skill relative); os names in taxonomy
 
@@ -90,21 +90,6 @@ while IFS= read -r f; do
         fail "invalid JSON: $f"
     fi
 done < <(find . -name '*.json' -not -path './node_modules/*' -not -path './.harness-anchor/*' -not -path './tests/manifest-fixtures/*' 2>/dev/null)
-# 2c: the skill-local feature-list schema must stay byte-identical to the template.
-# It was a git symlink until v0.13.0; symlinks materialize as broken text stubs on
-# Windows (core.symlinks=false), so it is now a real copy guarded by this parity
-# check instead of the filesystem link (mechanical guarantee replaces the symlink).
-SCHEMA_TPL="templates/feature_list.schema.json"
-SCHEMA_SKILL="skills/feature-state-keeper/feature-list.schema.json"
-if [ -f "$SCHEMA_TPL" ] && [ -f "$SCHEMA_SKILL" ]; then
-    if cmp -s "$SCHEMA_TPL" "$SCHEMA_SKILL"; then
-        ok "schema parity: $SCHEMA_SKILL == $SCHEMA_TPL"
-    else
-        fail "schema drift: $SCHEMA_SKILL differs from $SCHEMA_TPL (re-copy the template)"
-    fi
-else
-    fail "schema parity: one of $SCHEMA_TPL / $SCHEMA_SKILL missing"
-fi
 # 2b: Node tools must at least parse (glob, not an enumerated list — enumeration rots).
 if command -v node >/dev/null 2>&1; then
     while IFS= read -r mjs; do
@@ -190,6 +175,15 @@ if [ -d agents ]; then
         else
             fail "$agent: missing single-level constraint line (invariant #3)"
         fi
+        # What holds it to that is the list of its tools. Without one it has them all.
+        tools=$(awk '/^---$/{c++; next} c==1 && /^tools:/{sub(/^tools:[[:space:]]*/,""); print; exit}' "$agent")
+        if [ -z "$tools" ]; then
+            fail "$agent: no 'tools:' line, so it has every tool"
+        elif grep -qE '(^|[ ,])(Agent|Task|Write|Edit|NotebookEdit)([ ,(]|$)' <<< "$tools"; then
+            fail "$agent: its tools let it start other subagents or edit files: $tools"
+        else
+            ok "$agent can neither start other subagents nor edit files"
+        fi
     done < <(find agents -name '*.md' 2>/dev/null)
 else
     warn "no agents/ directory"
@@ -210,7 +204,7 @@ done < <(grep -rlE '(tee|>|to) `?\.harness-anchor/' agents commands skills --inc
 echo ""
 
 # ---- 6. Command frontmatter (description, no name required) ----
-echo "[6/12] Command frontmatter (description + allowed-tools shape)..."
+echo "[6/12] Command frontmatter (description, and what runs without a question)..."
 if [ -d commands ]; then
     while IFS= read -r cmd; do
         [ -e "$cmd" ] || continue
@@ -221,13 +215,16 @@ if [ -d commands ]; then
         # Commands do NOT have a `name` field — the filename IS the name.
         desc=$(awk '/^---$/{c++; next} c==1 && /^description:/{sub(/^description:[[:space:]]*/,""); print; exit}' "$cmd")
         check_description "$cmd" "$desc"
-        # allowed-tools shape (R4) — delegate to the shared single-source validator
-        # so the rule can never drift from the negative-fixture CI check.
-        at_result=$(bash scripts/check-allowed-tools.sh "$cmd" 2>/dev/null)
-        if grep -q '^PASS' <<< "$at_result"; then
-            ok "$cmd allowed-tools shape"
+        # This line does not limit a command. It lets the agent use these tools without a question
+        # until the user writes again (tests/platform/cases/permissions.test.mjs). So it may name
+        # one of our own scripts, as it is called, and nothing after it.
+        grant=$(awk '/^---$/{c++; next} c==1 && /^allowed-tools:/{sub(/^allowed-tools:[[:space:]]*/,""); print; exit}' "$cmd")
+        if [ -z "$grant" ]; then
+            ok "$cmd lets nothing run without a question"
+        elif [[ "$grant" =~ ^Bash\(bash\ \"\$\{CLAUDE_PLUGIN_ROOT\}/scripts/[a-z-]+\.sh\"\)$ ]]; then
+            ok "$cmd lets one script run without a question: $grant"
         else
-            fail "$cmd allowed-tools: ${at_result#FAIL: }"
+            fail "$cmd: 'allowed-tools: $grant' lets more run without a question than one of our own scripts"
         fi
     done < <(find commands -name '*.md' 2>/dev/null)
 else
@@ -236,8 +233,16 @@ fi
 echo ""
 
 # ---- 7. SessionStart hook smoke test ----
-echo "[7/12] SessionStart hook smoke test..."
-if [ -x hooks/session-start ]; then
+echo "[7/12] Launcher and SessionStart hook smoke test..."
+# Claude Code starts this file itself, and all others through it. Ask git first: it has the bit
+# also on Windows, where the file system has none.
+bit=$(git ls-files -s hooks/run-hook.cmd 2>/dev/null)
+if [[ "$bit" == 100755* ]] || { [ -z "$bit" ] && [ -x hooks/run-hook.cmd ]; }; then
+    ok "hooks/run-hook.cmd can be started"
+else
+    fail "hooks/run-hook.cmd is not executable, so no hook runs on Linux and macOS"
+fi
+if [ -f hooks/session-start ]; then
     # shellcheck disable=SC2086
     if out=$(CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash hooks/session-start 2>/dev/null) && [ -n "$PYBIN" ] && \
        echo "$out" | $PYBIN -c "import sys,json; d=json.load(sys.stdin); assert 'hookSpecificOutput' in d, 'missing hookSpecificOutput'; assert d['hookSpecificOutput'].get('hookEventName')=='SessionStart'" 2>/dev/null; then
@@ -246,7 +251,7 @@ if [ -x hooks/session-start ]; then
         fail "session-start invalid output: $(echo "$out" | head -c 200)"
     fi
 else
-    fail "hooks/session-start not executable"
+    fail "hooks/session-start is missing"
 fi
 echo ""
 
@@ -320,18 +325,17 @@ for s in \
     scripts/status-report.sh \
     scripts/scaffold.sh \
     scripts/session-end-precheck.sh \
-    scripts/cpp-tool-discovery.sh \
-    scripts/doc-drift-scan.sh
+    scripts/cpp-tool-discovery.sh
 do
     if [ -x "$s" ]; then ok "$s executable"; else fail "$s missing or not executable"; fi
     if [ -f "$s" ] && bash -n "$s" 2>/dev/null; then ok "$s bash -n"; else fail "$s fails bash -n"; fi
 done
-# Every scripts/* path referenced from commands/ or agents/ must exist —
+# Every scripts/* path referenced from commands/, agents/ or skills/ must exist —
 # a thin wrapper whose script reference rots is a dead command.
 while IFS= read -r ref; do
     [ -n "$ref" ] || continue
-    if [ -f "$ref" ]; then ok "referenced $ref"; else fail "dangling script reference: $ref (from commands/ or agents/)"; fi
-done < <(grep -rhoE '\{CLAUDE_PLUGIN_ROOT\}/scripts/[A-Za-z0-9._-]+' commands/ agents/ 2>/dev/null | sed 's|.*{CLAUDE_PLUGIN_ROOT}/||' | sort -u)
+    if [ -f "$ref" ]; then ok "referenced $ref"; else fail "dangling script reference: $ref (from commands/, agents/ or skills/)"; fi
+done < <(grep -rhoE '\{CLAUDE_PLUGIN_ROOT\}/scripts/[A-Za-z0-9._-]+' commands/ agents/ skills/ 2>/dev/null | sed 's|.*{CLAUDE_PLUGIN_ROOT}/||' | sort -u)
 echo ""
 
 # ---- 11. Platform layer wiring (v0.13.0 Windows compatibility) ----

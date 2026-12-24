@@ -1,7 +1,7 @@
 # Troubleshooting
 
-<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
-> **Aligned with commit** [`e0058e4`](https://github.com/Redtropig/harness-anchor/commit/e0058e4ee7dbd0b36de647f1dd9b7298051e2646) (harness-anchor v0.20.0, 2026-12-23).
+<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
+> **Aligned with commit** [`9f8b100`](https://github.com/Redtropig/harness-anchor/commit/9f8b100af9771e3e4ead6120a167a1b89c84b49c) (harness-anchor v0.21.0, 2026-12-23).
 > What the hooks do was checked against the code and in real sessions (`tests/platform/`). The Windows
 > entries were checked on CI and not on a desktop.
 
@@ -12,7 +12,6 @@
 - [A tool is "not found", and you know it is there](#a-tool-is-not-found-and-you-know-it-is-there)
 - [What a message means](#what-a-message-means)
 - [init.sh fails](#initsh-fails)
-- [The drift report says that its scan is incomplete](#the-drift-report-says-that-its-scan-is-incomplete)
 - [Windows](#windows)
 - [After updating from an earlier version](#after-updating-from-an-earlier-version)
 
@@ -72,8 +71,7 @@ Claude Code reads `AGENTS.md` by itself only if there is no `CLAUDE.md`, `.claud
 `CLAUDE.local.md` in the project or in a folder above it. Where one of these exists, it is read
 *instead*. `golden-rules.md` is never read by itself. `/memory` lists what was loaded.
 
-Two lines settle it, outside backticks. `/harness-anchor:anchor` offers the first and points out the
-second:
+Two lines settle it, outside backticks. `/harness-anchor:anchor` offers to add them:
 
 - `@AGENTS.md` in the `CLAUDE.md` next to `AGENTS.md`. Create that file if the one in the way is
   elsewhere. If `CLAUDE.md` is a link to a shared file, put `@../AGENTS.md` into `.claude/CLAUDE.md`
@@ -117,17 +115,17 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 
 | Message | Meaning |
 |---|---|
-| `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file and take it out of the list in `init.sh` |
+| `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old, and not while a command runs in the background. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file and take it out of the list in `init.sh` |
 | `This … call has failed 3 times with the same input, and the files git can see were in the same state each time` | For the agent, once, until a file changes. Nothing is said outside git, with more than 10,000 files, or with another repository inside, such as a submodule, because then the state of the files is not known |
 | `… is evidence for '…', which has the status pass` | The agent has edited a file that a passed feature names as its evidence |
 | `'…' is marked pass, but: …` | For the agent, right after it has marked a feature: a criterion has no evidence, the code has changed since the check, or a file it names is not there. `evidence.mjs pass` marks a feature only if all of that is in order |
 | `'…': criterion N has changed, and what shows it was a check of the old one` | Evidence is for what the criterion said, and no longer counts. Run a check for what it says now |
-| `Duplicate feature id(s): …`, or without Node `… has more than one feature with the id '…'` | Status and evidence are looked up by id. The newer feature needs another |
+| `Duplicate feature id(s): …`, or without Node `… has more than one feature with the id '…'` | Status and evidence are looked up by id. If a merge has left one feature twice, delete the entry that is wrong. If they are two features, the newer one gets another id |
 | `Blocked, and nothing says what for: …` | The entry has the status `blocked` and no `blockedReason`. Whoever reads it has to know what it waits for |
 | `Unknown status: …` | It is one of `planned`, `in-progress`, `blocked` and `pass`. With any other, the feature is neither open nor finished |
 | `feature_list.json is not valid JSON after this edit`, `… has no list of features …` | The agent has just broken it. `git diff feature_list.json` shows how |
 | `… is outside the scope_paths of '…'` | The active feature has said where it lives, and the agent has edited something else. Once per session and file |
-| `State files: too long: …` | `progress.md` is over 64 KB, `feature_list.json` over 32, `golden-rules.md` or `AGENTS.md` over 8, or `session-handoff.md` over 4. `/harness-anchor:session-end` helps to shorten them |
+| `State files: too long: …` | `progress.md` is over 64 KB, `feature_list.json` over 32, `golden-rules.md` over 8, or `session-handoff.md` over 4. `/harness-anchor:session-end` helps to shorten them |
 
 Every message is a hint. Nothing is ever blocked.
 
@@ -137,36 +135,18 @@ Every message is a hint. Nothing is ever blocked.
 
 It names what is missing. A state file: `/harness-anchor:anchor` writes it. A tool: `init.sh` looks on
 `PATH` only, so check the entry above before you install a second copy. For CMake, the reason is in
-`.harness-anchor/init-configure.log` or `.harness-anchor/init-build.log`. In an `init.sh` from before v0.20.0
-they are `.build-configure.log` and `.build-build.log`.
-
----
-
-## The drift report says that its scan is incomplete
-
-For `/harness-anchor:gc`, `scripts/doc-drift-scan.sh` looks for sentences about functions that have changed. On stderr it says what
-it has covered, and the report passes that on:
-
-| Line | Meaning |
-|---|---|
-| `skipped — <reason>` | Nothing was searched: no git, no commit to compare with, no documents, or no changed file in a language it knows |
-| `not searched — <names>` | Names under three characters. They would match everywhere |
-| `… PARTIAL` | Only the first names, or the first lines, were looked at |
-| `per-symbol cap 12 hit by <name(count)>` | Of these names, only 12 lines are shown |
-| `scanned N symbol(s) x M doc(s), K candidate(s), S shown` | All of it, if `K` and `S` are equal |
-
-The lines are candidates and not errors. A function called `read` or `get` matches a lot of ordinary
-prose. The constants at the top of the script set the limits and the list of languages.
-
-It knows functions only, so a sentence about a renamed option or macro goes unnoticed here.
+`.build/init.log`. An `init.sh` from before v0.21.0 also builds the whole project, with as many compilers at
+once as there are files. Replace `-j` with `-j 8` there, or have `/harness-anchor:cpp-init` write today's.
 
 ---
 
 ## Windows
 
 The hooks need Git Bash, which comes with [Git for Windows](https://git-scm.com/downloads/win).
-`hooks/run-hook.cmd` finds it. It skips the bash of WSL, which cannot open Windows paths. If there is no
-Git Bash, the hooks do nothing.
+`hooks/run-hook.cmd` finds it. It skips the bash of WSL, which cannot open Windows paths. Without Git Bash,
+Claude Code [runs hooks in PowerShell](https://code.claude.com/docs/en/hooks), which cannot start this file.
+According to that page you then see a notice that a hook has failed, and nothing is blocked. This has not been tried.
+Install Git for Windows, or disable the plugin.
 
 - **`$'\r': command not found`** when you run a script by hand: the file was checked out with Windows line
   endings. Delete it and run `git checkout -- .`; `.gitattributes` sets the right ones.
@@ -186,7 +166,8 @@ These leftovers can go:
 - `PROJECT-TOC.md`. Nothing writes or reads it any more, so it goes out of date. Take it out of the list in
   `init.sh` as well, if it is there, and the line `@PROJECT-TOC.md` out of `AGENTS.md`.
 - In `AGENTS.md`, the section "Startup Rules" with its six steps. The file is loaded into every session,
-  and shorter is better. `/harness-anchor:anchor` shows the new template: choose "show the difference".
+  and shorter is better. `/harness-anchor:anchor` recognizes a manual from before v0.18.2 and offers today's
+  template in its place: choose "show the difference", and keep what you have written into it.
 
 If the plugin's logs were committed before `.harness-anchor/` was ignored:
 `git rm -r --cached .harness-anchor`.

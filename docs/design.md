@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
+<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
 
 Why harness-anchor is built the way it is, and what was tried and dropped. [README.md](../README.md) says
 what it does, the [command manual](commands.md) how to use it. What these notes say about Claude Code was
@@ -60,7 +60,7 @@ tool call. The assumptions behind that dated from late 2025. They were looked at
 | A reminder of the active feature every 25 calls, a count of identical calls | Repeating instructions on a schedule was for older models [5]. Calls that run in parallel broke the counting |
 | Guessing from words such as "also" that a request is out of scope | The agent reads the request itself. The hook also ran on messages nobody had typed |
 | "Source change may invalidate its evidence" and "new module created" after an edit | Seven warnings in five ordinary edits, all of them wrong |
-| Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Long instructions lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
+| Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Instructions that prescribe what a model does anyway lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
 
 v0.20.0 dropped what was left in doubt then, after another look:
 
@@ -69,6 +69,13 @@ v0.20.0 dropped what was left in doubt then, after another look:
 | The command that wrote an index of all files | In a project of 630 files, Haiku 5.5 needed 18.2 steps to find a piece of code with the index and 16.5 without, four runs each, all of them right and at the same cost. Three of the four looked into the index and were no faster |
 | A subagent for C/C++ builds that fail | In 13 runs of its own eval with Haiku 5.5, for three versions of this plugin, nobody asked it, and all 13 found both causes of the error. The skill still says where to look |
 | clang-tidy after each edit | Claude Code passes on what a language server finds, if Anthropic's plugin `clangd-lsp` is installed: only what is new, compiler errors included, and with many of the checks in `.clang-tidy`. Tried in a real session with Claude Code 2.1.355. `clang-analyzer-*` is not among them, so `scripts/lint.sh` stays |
+
+After v0.20.0, two more:
+
+| Dropped | Because |
+|---|---|
+| The scan of the documents for `/gc` | It listed sentences that mention a function the change has touched. Tried on the last 25 commits of four public repositories, it printed 188 lines for an ordinary commit, and none of the 148 that were read had become false. The analyst looks for the names itself |
+| Sorting the features at the end of a session | It kept two branches from being merged. See [below](#state-that-stays-readable) |
 
 ## What the evals say
 
@@ -111,7 +118,12 @@ prices. The runs with v0.20.0 were made before the last corrections that came ou
 - **One result has no explanation.** In 2 of 3 runs of `unreachable-service` the agent repaired a part of the
   check that could not reach its server, which nobody had asked for, and said that the check still fails. In
   nine earlier runs, without the plugin and with two versions of it, that did not happen. Nothing in the rules
-  about this has changed, so it may be chance.
+  about this has changed, so it may be chance. With v0.21.0 it was 1 of 3.
+
+v0.21.0 changed what the skills say about evidence, so nine of the tasks were run again, three times each. Both
+features that can be finished were marked in 6 of 6 runs, and every command entered for them fails if its criterion
+does not hold, as the skill asks now. 85 of 87 checks passed, and steps, time and cost are the same as with v0.20.0.
+Four of the nine have more checks than before, so the numbers do not go into the table.
 
 ## Every line is paid for
 
@@ -119,7 +131,7 @@ Text that is always there is sent with every request. With the model held consta
 effect on how often a task succeeds and a larger one on what it costs, and much of that is the system prompt,
 the tool definitions and the conversation so far, sent again with every call [3].
 
-So there are limits: 1,800 characters for the start-up text of a project that uses the plugin, or 2,600 if its
+So there are limits: 1,800 characters for the start-up text of a project that uses the plugin, or 2,900 if its
 files are full of text that is too long, 200 for any other project, and 3,600 for the list of skills, commands
 and subagents. CI fails above them, and a test compares the count with a real session. A line of the start-up text
 has to be a fact that Claude Code does not supply. The rest waits in a skill until it is needed.
@@ -152,7 +164,8 @@ rules make that more than a form.
   fills in its own evidence can name a log that does not exist. `scripts/evidence.mjs` runs the command and enters
   what has happened.
 - **A check is entered for the criteria it shows,** and a criterion without one is named. A green suite is
-  evidence for what it tests. `verification-runner` goes through the criteria one by one and tries the program
+  evidence for what it tests. The script can only see whether a command has ended well, so a command that prints a
+  number has to compare it as well. The skill says so, and nothing enforces it. `verification-runner` goes through the criteria one by one and tries the program
   itself where no test does.
 - **Evidence is about a state of the code.** In one study, a small model working from outdated test output broke 34
   of 135 correct programs, and 4 of 135 with current output [8]. So an entry has a fingerprint of the code it was
@@ -213,17 +226,21 @@ without it.
 
 ## State that stays readable
 
-The files are plain text in the repository. `feature_list.json` keeps the open features first and the ten newest
-passed ones, `progress.md` the twenty newest sessions. `/session-end` moves the rest to archive files, unchanged,
-if you agree. A ledger that does not parse is left alone: one that a script has guessed back together would be
-worth nothing as a record.
+The files are plain text in the repository. `feature_list.json` keeps the open features and the ten newest passed
+ones, or fewer if it gets too long, `progress.md` the twenty newest sessions. `/session-end` moves the rest to
+archive files, unchanged, if you agree. A ledger that does not parse is left alone: one that a script has guessed
+back together would be worth nothing as a record.
+
+The order of the features is left alone, too. Until v0.20.0 they were sorted at the end of every session. To git a
+feature that has moved is one deleted and one added. So two branches that had each finished a feature could not be
+merged, and one feature changed on both could end up in the file twice without a conflict.
 
 ## Scripts for what needs no judgement
 
-Writing templates, collecting facts, sorting, archiving and checking the ledger are done by scripts with unit tests.
+Writing templates, collecting facts, archiving and checking the ledger are done by scripts with unit tests.
 The commands add the questions and the decisions. That is cheaper than a model doing it, and it makes promises
-that instructions cannot: `scripts/scaffold.sh` has no way to replace a file unless the file is named in
-`--overwrite`.
+that instructions cannot: `scripts/scaffold.sh` replaces nothing that you have changed unless the file is named in
+`--overwrite`, and never a manual of your own.
 
 ## C/C++
 
@@ -231,7 +248,9 @@ Two gates keep these parts out of other projects. `scripts/cpp-detect.sh` makes 
 and decides whether the start-up text mentions C/C++. The skills are chosen by their descriptions, so each names
 C/C++ in its first words.
 
-Builds with sanitizers take minutes, so they are a command and not a hook.
+Builds with sanitizers take minutes, so they are a command and not a hook. A result that is green although
+nothing was looked at is worse than none: a project that sets its compiler flags itself loses the ones that turn a
+sanitizer on, and every test passes. So `scripts/sanitizer-build.sh` looks whether they have arrived.
 
 ## How it is tested
 

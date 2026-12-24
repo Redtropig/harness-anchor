@@ -69,6 +69,25 @@ for f in Makefile BUILD.bazel; do
     is "a $f and a C file do" "$T/$f" '"is_cpp_project":true'
 done
 
+# ---- C files that are not the project's own ----
+J="$T/js"; mkdir -p "$J/node_modules/nan" "$J/ios"; git init -q "$J"; echo node_modules/ > "$J/.gitignore"; echo 'test:' > "$J/Makefile"
+echo '//' | tee "$J/node_modules/nan/nan.h" "$J/node_modules/nan/nan.c" > "$J/ios/App-Bridging-Header.h"
+is "what git ignores does not count, nor does a header alone" "$J" '"is_cpp_project":false'
+mkdir "$J/.deps"; echo x > "$J/.deps/a.c"; echo .deps/ >> "$J/.gitignore"; is "whatever the folder is called" "$J" '"is_cpp_project":false'
+mkdir -p "$J/testdata" "$J/third_party/zlib"; echo x | tee "$J/testdata/a.c" > "$J/third_party/zlib/zlib.c"
+is "nor do test data and what others have written" "$J" '"is_cpp_project":false'
+echo x > "$J/calc.hpp"; is "a header of C++ does" "$J" '"is_cpp_project":true'
+echo "project('notes', version: '1.0')" > "$J/meson.build"; rm "$J/calc.hpp"; is "a Meson project without a compiler" "$J" '"is_cpp_project":false'
+echo "project('notes', ['c', 'cython'])" > "$J/meson.build"; is "and one with C" "$J" '"is_cpp_project":true'
+printf "project('notes (2)')\nadd_languages('cpp')\n" > "$J/meson.build"; echo x > "$J/app.cc"; is "or with a source, wherever it names the language" "$J" '"is_cpp_project":true'; rm "$J/meson.build" "$J/app.cc"
+printf 'project(sim\n  VERSION 1.0\n  LANGUAGES Fortran)\n' > "$J/CMakeLists.txt"; is "CMake for Fortran" "$J" '"is_cpp_project":false'
+printf 'project(sim Fortran CXX)\n' > "$J/CMakeLists.txt"; is "and for both" "$J" '"is_cpp_project":true'
+printf 'project(sim)\n' > "$J/CMakeLists.txt"; is "by itself CMake takes C and C++, also before there is a source" "$J" '"is_cpp_project":true'
+
+# ---- a style that is above the build file ----
+mkdir "$J/native"; mv "$J/CMakeLists.txt" "$J/native/"; touch "$J/.clang-format"
+is "a .clang-format above holds here as well" "$J/native" '"has_clang_format":true' '"has_clang_tidy":false'
+
 echo ""
 echo "cpp-detect: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

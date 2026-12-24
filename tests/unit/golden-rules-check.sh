@@ -110,5 +110,12 @@ printf '# Golden Rules — x\n\n## Rules\n\n_No rules yet._\n' > "$ROOT/tpl/gold
 expect_contains "zero rules header"  "0 rule(s), 0 mechanical" "$(bash "$GRC" --target "$ROOT/tpl")"
 expect_contains "zero rules count"   "0 0" "$(bash "$GRC" --target "$ROOT/tpl" --count)"
 
+# ---- a check that does not end is stopped, with what it has started ----
+L=$(mktemp -d); printf '### GR-1 — a\n- **Check:** `(sleep 3; echo late > late.txt) & sleep 9`\n' > "$L/golden-rules.md"
+out=$(HA_CHECK_LIMIT=1 bash "$GRC" --target "$L")
+case "$out" in *"CHECK-ERROR (timeout >1s)"*) echo "  OK   a check that hangs is an error, not clean"; PASS=$((PASS+1)) ;; *) echo "  FAIL it says: $out"; FAIL=$((FAIL+1)) ;; esac
+sleep 3; if [ -e "$L/late.txt" ]; then echo "  FAIL it went on"; FAIL=$((FAIL+1)); else echo "  OK   and does not go on"; PASS=$((PASS+1)); fi
+rm -rf "$L"
+
 echo ""; echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

@@ -1,7 +1,7 @@
 # Command manual
 
-<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
-> **Aligned with commit** [`e0058e4`](https://github.com/Redtropig/harness-anchor/commit/e0058e4ee7dbd0b36de647f1dd9b7298051e2646) (harness-anchor v0.20.0, 2026-12-23).
+<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
+> **Aligned with commit** [`9f8b100`](https://github.com/Redtropig/harness-anchor/commit/9f8b100af9771e3e4ead6120a167a1b89c84b49c) (harness-anchor v0.21.0, 2026-12-23).
 > Each command was read against its file under `commands/` and the script behind it. Which
 > commands the agent can run, and that the others work when typed, is tested in real sessions
 > (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.
@@ -23,12 +23,14 @@ prefix matters most for `/status` and `/verify`: on their own, those run Claude 
 | [`/session-end`](#session-end) | Leave the project for the next session | You and the agent | The state files |
 
 "The agent" means that Claude can start the command with its Skill tool when it fits. Claude Code asks
-you first, unless you have allowed it. No hook starts a command.
+you first, unless you have allowed it. No hook starts a command. Nor does a command change what you are
+asked about: each program and each edit it needs goes by your own permissions. Only the script behind
+`/status`, which reads and prints, runs without a question.
 
 Three things hold for all of them:
 
-- **A file you have is never replaced without a question.** `scripts/scaffold.sh` has no way to do it
-  except by naming the file in `--overwrite`.
+- **A file you have is never replaced without a question.** `scripts/scaffold.sh` replaces only what is
+  named in `--overwrite`, and an `init.sh` from `/anchor` that nobody has changed since.
 - **You commit.** `/session-end` offers a commit of the state files. No command commits your code.
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
@@ -45,16 +47,22 @@ same way, by its build file, so it can be a folder of its own in a larger projec
 Sets a project up. Run it once, at the start; it is safe to run again.
 
 It writes the files that are missing: `AGENTS.md`, `golden-rules.md`, `feature_list.json` with its
-schema, `init.sh`, `progress.md` and `session-handoff.md`. For a file that exists it asks: overwrite,
-skip, or show the difference. `feature_list.json` and `golden-rules.md` are kept without a question,
-because they hold work.
+schema, `init.sh`, `progress.md` and `session-handoff.md`. A file you have is kept: none of them is
+offered to be replaced by an empty form. Only for what an older version of the plugin has written it
+asks: overwrite, skip, or show the difference.
 
-Two files are only added to, if you agree:
+Three files are only added to, if you agree:
 
 - `.gitignore` gets `.harness-anchor/`.
 - `CLAUDE.md` gets the line `@AGENTS.md`. Claude Code reads that file *instead of* `AGENTS.md`, so the
   manual would never load without it. If the file in the way is in another folder, a `CLAUDE.md` with
   just that line is created.
+- An `AGENTS.md` of your own gets the line `@golden-rules.md`, so that the rules load with it.
+
+If you have an `init.sh` of your own, it says that `/session-end` and `/verify` are going to run it.
+
+Start a new session afterwards, or type `/clear`. Claude Code reads `AGENTS.md`, and the hook gives the
+agent the rules and the state, when a session starts.
 
 Outside a git repository it asks whether to run `git init` first. For a C/C++ project without
 `.clang-format` or `.clang-tidy`, it ends by recommending `/cpp-init`. If a file cannot be written, it
@@ -69,9 +77,13 @@ Adds what a C/C++ project needs, after `/anchor`:
 | File | |
 |---|---|
 | `.clang-format`, `.clang-tidy` | A baseline to change: LLVM style with 4 spaces and 100 columns; bugprone, cert, analyzer and core guidelines checks |
-| `scripts/lint.sh` | Runs clang-tidy with the right build directory and, on macOS, the SDK it needs |
-| `init.sh` | For CMake and Meson: checks the tools, configures, builds |
-| `scripts/sanitizer-build.sh` | For CMake: build and tests with ASan and UBSan |
+| `scripts/lint.sh` | Runs clang-tidy with the right build directory and, on macOS, the SDK it needs. It ends with 1 if there are findings |
+| `init.sh` | For CMake and Meson: looks for the tools and configures. It does not build |
+| `scripts/sanitizer-build.sh` | For CMake: build and tests with ASan and UBSan, or with TSan |
+
+They build in `.build/`, or with Meson in `builddir/`. Git does not see either. `init.sh` makes a link
+`compile_commands.json` to the one in there, unless you have one. A `.clang-format` or `.clang-tidy` further up
+in the repository holds for a folder below it, so none is written next to it.
 
 It looks for the tools first, also where installers put them without adding them to `PATH`. If one was
 found off `PATH`, `scripts/lint.sh` looks on `PATH` first and falls back to that place, so that the file
@@ -124,7 +136,7 @@ Asks whether recent changes still fit the project. It has nothing to do with `gi
 
 - **Rules:** it runs the check of every rule in `golden-rules.md` and reads the change for the rest. A
   check that is broken is reported as broken, not as passed.
-- **Documents:** sentences about functions the change has touched, and commands or files it has renamed.
+- **Documents:** sentences about what the change has renamed, removed or made behave in another way.
 - **Instructions:** files, links, imports, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names
   and that are not there any more, with the commit that removed them, if there is one yet. A path in backticks
   that git has never had is taken for an example. Not noticed are a script or a target that another folder of
@@ -138,10 +150,6 @@ It also names rules that are older than half a year. A rule is there because a m
 newer one may not make it. The date and the model are in the rule's "Why / origin" line, or else the date
 is that of the commit that brought it. Rules marked `[user]` are left out.
 
-The scan of the documents has limits and names them: it knows functions and not variables, skips names
-under three characters, and shows at most 12 lines per name and 400 in all. If one of the limits was
-reached, the report says that this part is incomplete.
-
 You can name a feature or a path.
 
 ---
@@ -149,14 +157,15 @@ You can name a feature or a path.
 ## `/sanitize`
 
 Builds a C/C++ project with sanitizers and runs its tests: ASan and UBSan together, or TSan if the
-symptom points to threads. It uses `scripts/sanitizer-build.sh` if there is one. The output is saved as
+symptom points to threads. It uses `scripts/sanitizer-build.sh` if there is one, which refuses to call a run
+green in which no test ran or the flags never reached the compiler. The output is saved as
 `.harness-anchor/sanitize-<which>-<time>.log`, and the result is one of three:
 
 | Result | Meaning |
 |---|---|
 | CLEAN | Nothing was found on the paths the tests took |
 | DIRTY | Something was found: what, where, and a proposal |
-| NOT RUN | The tools failed before a test ran. That says nothing about the code |
+| NOT RUN | No test ran, or none was built with a sanitizer. That says nothing about the code |
 
 TSan does not exist on Windows, and MSVC has no UBSan. The `cpp-sanitizers` skill has the alternatives.
 The command refuses in a project that is not C/C++.
@@ -191,15 +200,15 @@ Leaves the project so that a session that knows nothing of this one can go on:
    and how many commits old it is. What was checked stands apart from what is only said, because the next
    session cannot ask and takes both for true.
 4. `progress.md` gets an entry at the top, for the work that is not in it yet.
-5. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
-   criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
+5. `feature_list.json` is updated. `pass` needs evidence for every criterion, and the command refuses
+   without it. If an older `pass` has none, or its files are gone,
    you are asked whether to run the check or to take the `pass` back.
 6. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
    only in the chat, correct `AGENTS.md`, commit the state files.
 
 **Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
-`feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
-`feature_archive.json`. It refuses to touch a ledger that does not parse.
+`feature_list.json`, or fewer if the file is longer than 32 KB, and moves the others, unchanged, to
+`progress-archive.md` and `feature_archive.json`. It refuses to touch a ledger that does not parse.
 
 Before any commit the state files are searched once more, and a line that looks like a password or a key is
 named. Your code is never committed.

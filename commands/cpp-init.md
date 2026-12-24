@@ -1,6 +1,5 @@
 ---
 description: Add the C/C++ files to a project that is set up. Writes .clang-format, .clang-tidy, a lint script, a sanitizer build, and an init.sh for CMake or Meson.
-allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 disable-model-invocation: true
 ---
 
@@ -19,7 +18,7 @@ Add the C/C++ files to a project that has been set up with `/harness-anchor:anch
 2. Write the files:
 
    ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --cpp
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --cpp
    ```
 
    The report reads like that of `/harness-anchor:anchor`, and conflicts are settled in the same way, with `--cpp` in each call. An existing `init.sh` or `.clang-tidy` holds somebody's decisions, so ask. Exit 4 means that the project has no state files yet, exit 3 that it is no C/C++ project; pass that on and stop.
@@ -28,12 +27,10 @@ Add the C/C++ files to a project that has been set up with `/harness-anchor:anch
 
 4. Make the lint command work here and elsewhere. `scripts/lint.sh` and `AGENTS.md` are shared, so a path from this machine must not be the only way.
    - Found on PATH (`path`): leave the plain name.
-   - Found anywhere else: in `scripts/lint.sh`, look on PATH first and fall back to the path you found, and use the variable in the `exec` line at the end, or it changes nothing:
+   - Found anywhere else: change one line in `scripts/lint.sh`, so that it looks on PATH first and falls back to the path you found:
 
      ```bash
      CLANG_TIDY="${CLANG_TIDY:-$(command -v clang-tidy || echo '<path found in step 1>')}"
-     ...
-     exec "$CLANG_TIDY" -p "$CC_DIR" ...
      ```
 
    Put the lint command into `AGENTS.md`. If nothing was found, write what was searched and when, as in step 1, and not that there is no linter.

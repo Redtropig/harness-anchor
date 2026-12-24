@@ -7,7 +7,7 @@
 #
 # Output (stdout, one line per tool, TAB-separated):
 #   FOUND<TAB><tool><TAB><abs-path><TAB><how>
-#   NOT_FOUND<TAB><tool><TAB>searched:<comma-list>
+#   NOT_FOUND<TAB><tool><TAB>searched:<comma-list of the folders, PATH and xcrun>
 # <how> is a closed set: path|vs-llvm|vs-cmake|xcrun|brew|llvm-dir|versioned
 # Exit code: ALWAYS 0 — discovery results live in stdout, never in $?. Callers
 # must not need `|| true`, and `set -e` callers must not abort on a missing tool.
@@ -19,6 +19,7 @@
 # clang-tidy/clang-format on this machine" from an empty `where`, wrote it into
 # AGENTS.md, and silently skipped three capabilities for the rest of the session.
 #
+# The list has folders and not names such as "Homebrew": that would say more than was done.
 # RESIDUAL BLIND SPOT: a tool installed in a genuinely non-standard location
 # (portable unzip, user-chosen prefix) still reports NOT_FOUND. That is exactly
 # why the NOT_FOUND line ENUMERATES what was searched — "not found" must always
@@ -91,11 +92,19 @@ candidate_dirs() {
             printf 'vs-cmake|%s\n' "$root/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja"
             printf 'vs-cmake|%s\n' "$root/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin"
         fi
+        # LLVM's own installer, also by way of winget, leaves PATH alone unless asked.
+        root=$(ha_normalize_path "${PROGRAMFILES:-/c/Program Files}")
+        printf 'llvm-dir|%s\n' "$root/LLVM/bin"
         ;;
       darwin)
-        if [ -n "${HOMEBREW_PREFIX:-}" ]; then printf 'brew|%s\n' "$HOMEBREW_PREFIX/opt/llvm/bin"; fi
-        printf 'brew|%s\n' "/opt/homebrew/opt/llvm/bin"
-        printf 'brew|%s\n' "/usr/local/opt/llvm/bin"
+        local prefix="" d=""
+        for prefix in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local; do
+            [ -n "$prefix" ] || continue
+            printf 'brew|%s\n' "$prefix/bin" "$prefix/opt/llvm/bin"
+            # llvm@19 and the like, the newest first
+            for d in "$prefix"/opt/llvm@*/bin; do [ ! -d "$d" ] || printf '%s\n' "$d"; done |
+                sed 's/^\(.*llvm@\)\([0-9]*\)/\2 &/' | sort -rn | sed 's/^[0-9]* /brew|/'
+        done
         ;;
       linux)
         local d
@@ -123,7 +132,7 @@ search_one() {
     # 3. Platform-known install locations.
     while IFS='|' read -r how dir; do
         [ -n "$dir" ] || continue
-        case ",$scope," in *",$how,"*) :;; *) scope="$scope,$how";; esac
+        [ ! -d "$dir" ] || case ",$scope," in *",$dir,"*) :;; *) scope="$scope,$dir";; esac
         for p in "$dir/$tool" "$dir/$tool.exe"; do
             if [ -x "$p" ]; then emit_found "$tool" "$p" "$how"; return 0; fi
         done
@@ -134,7 +143,7 @@ EOF
     # 4. Versioned variants (clang-tidy-20, clang-format-19, ...) — on PATH and
     #    in the same known dirs. Highest version wins. Glob-enumerated, never
     #    from a hard-coded ladder; see best_versioned().
-    scope="$scope,versioned"
+    scope="$scope (also as $tool-<version>)"
     local d best="" bestv=-1 cand="" candv=""
     # PATH side: $PATH is colon-separated here, including under Git-Bash. Split
     # it ONCE into an array rather than setting IFS around a `for` — the split

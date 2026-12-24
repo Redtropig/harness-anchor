@@ -7,7 +7,7 @@
 #      evidence or the code has changed since the check
 #   2. the file is evidence for a feature that has passed
 #   3. the file is outside the paths that the active feature has declared (`scope_paths`),
-#      once per session and file
+#      once per session, agent and file
 #
 # It does not judge by itself whether a change belongs to the active feature, and does not
 # count calls or context. Those were guesses, and wrong on ordinary work. It does not look at
@@ -28,6 +28,8 @@
 #       the edit, or if looking at the code takes more than 4 seconds. The ids are looked at
 #       in any case;
 #     - 3, if it takes more than 3 seconds, or if no note can be kept that it has been said;
+#     - a file of more than about 3 MB: what was in it before comes with the input, and that is
+#       read for one second;
 #     - without Node, of 1 only the ids are looked at, and 3 is skipped. Without Python as
 #       well, nothing is left.
 
@@ -62,7 +64,7 @@ def artifacts(f):  # as paths in the project
 out = []
 if file == "feature_list.json":
     for i in sorted({str(i) for i in ids if i and ids.count(i) > 1}):
-        out.append(f"feature_list.json has more than one feature with the id '{i}'. Status and evidence are looked up by id, so the newer one needs another.")
+        out.append(f"feature_list.json has more than one feature with the id '{i}'. Status and evidence are looked up by id, so only one can keep it.")
 for f in features:
     # "docs/a.md:12" points into the file.
     if f.get("status") == "pass" and any(a == file or a.startswith(file + ":") for a in artifacts(f)):
@@ -84,7 +86,7 @@ const artifacts = (f) => [f.evidence?.artifacts, [f.evidence?.checks].flat().map
 const out = [];
 if (file === "feature_list.json") {
   for (const id of [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].sort()) {
-    out.push(`feature_list.json has more than one feature with the id '${id}'. Status and evidence are looked up by id, so the newer one needs another.`);
+    out.push(`feature_list.json has more than one feature with the id '${id}'. Status and evidence are looked up by id, so only one can keep it.`);
   }
 }
 for (const f of features) {
@@ -116,10 +118,12 @@ ledger_edit() {
 
 # $1 = project root, $2 = a file, relative to it. Whether that is outside the declared paths.
 outside_scope() {
-    local session="" told="" found=""
+    local session="" agent="" told="" found=""
     grep -q '"scope_paths"' "$1/feature_list.json" 2>/dev/null && command -v node >/dev/null 2>&1 || return 0
     session=$(printf '%s' "$HOOK_STDIN" | ha_json_field session_id)
-    told="$1/.harness-anchor/scope-${session//[^A-Za-z0-9._-]/}"
+    # A subagent has not had the rules, and what it is told ends with it.
+    agent=$(printf '%s' "$HOOK_STDIN" | ha_json_field agent_id)
+    told="$1/.harness-anchor/scope-${session//[^A-Za-z0-9._-]/}${agent:+-${agent//[^A-Za-z0-9._-]/}}"
     ! grep -qxF -- "$2" "$told" 2>/dev/null || return 0
     found=$(ha_within 3 node "$PLUGIN_ROOT/scripts/scope-check.mjs" "$1" "$2")
     [ -n "$found" ] || return 0
@@ -132,6 +136,7 @@ outside_scope() {
 main() {
     local file="" root="" name="" said="" more=""
     [ -n "$HOOK_STDIN" ] || return 0
+    ! ha_unused file_path || return 0
     ha_json_engine_init   # once here, or every $(...) below looks for one again
     file=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field tool_input.file_path)")
     [ -n "$file" ] || return 0

@@ -1,6 +1,5 @@
 ---
 description: Check whether recent changes still fit the project. Finds broken golden rules, helpers written twice, dead code and outdated documents. Reports only. Not git gc.
-allowed-tools: Task, Read, Bash
 ---
 
 # /harness-anchor:gc
@@ -15,6 +14,6 @@ Check whether the recent changes still fit the project: rules broken, helpers wr
    - fix findings that belong to the active feature, the worst first, showing each change. A larger clean-up is separate work;
    - turn a finding that is not the first of its kind into a rule (the `capturing-golden-rules` skill), so that this command finds it next time;
    - leave it, and note it in `session-handoff.md`;
-   - for an old rule, try whether it is still needed: have a fresh session do the work that the rule came from, in a copy without the rule. If the mistake does not come back, propose to remove it.
+   - for an old rule, find out whether it is still needed. That takes a new session of the user's in a worktree in which the rule is deleted, with the work that the rule came from. A subagent will not do: it is given the rules of this project whatever folder it works in. If the mistake does not come back, propose to remove the rule.
 
 A clean report covers what was looked at and the rules there are. It does not say that there is nothing to improve.

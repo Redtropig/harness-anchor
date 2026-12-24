@@ -8,8 +8,8 @@
 <h1 align="center">harness-anchor</h1>
 
 <p align="center">
-  <strong>A warn-only runtime layer for Claude Code agents.</strong><br>
-  It keeps feature state, scope and handoffs on disk, so they survive compaction.
+  <strong>What is being worked on, what comes next, and what has shown that a feature is done:</strong><br>
+  a Claude Code plugin that keeps it in files git tracks, and warns instead of blocking.
 </p>
 
 <p align="center">
@@ -28,14 +28,25 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-[superpowers](https://github.com/obra/superpowers) gives an agent *process*:
-brainstorm, plan, TDD, review. harness-anchor gives it *state and evidence*:
-which feature is active, what the last session left, and what counts as "done".
-It is built to work alongside superpowers and does not require it.
+A new Claude Code session does not know what the last one decided, and an agent
+judges its own work kindly. harness-anchor gives it a record: a list of features
+with criteria that somebody can check, a handoff with the next action, and for
+each criterion the command that has shown it. The agent gets the state when a
+session starts, keeps it up to date, and hears about it when it calls something
+done that nothing has shown.
 
-harness-anchor never blocks a tool call. It keeps state in files tracked by git,
-reads them back when a session starts, and asks the agent for evidence before it
-calls anything done.
+You see the files, `/harness-anchor:status`, and at most one line per session
+when the handoff falls behind. The hooks speak to the agent, not to you.
+
+**It is worth it** where the next session cannot simply resume the last one: work
+that goes on for days, several people or machines on one repository, cloud
+sessions, or a need to look up later what "done" rested on. **It is not** for
+one-off tasks, or for one person who resumes their sessions and is content with
+Claude Code's own memory. Small tasks come out right without it, and [it
+costs](#what-it-deliberately-does-not-do).
+
+It works alongside [superpowers](https://github.com/obra/superpowers), which gives
+an agent a *process* (plan, test first, review), and does not require it.
 
 ## The failure modes it's built around
 
@@ -73,7 +84,7 @@ A session then opens with this in the agent's context, followed by the
 
 ```text
 <harness-anchor-state>
-Plugin:          harness-anchor v0.20.0
+Plugin:          harness-anchor v0.21.0
 Active feature:  feat-3: PDF export pipeline
 Next action:     Wire the renderer into the CLI, then run `scripts/lint.sh`. (session-handoff.md, 1 commit behind)
 Golden rules:    3, in golden-rules.md
@@ -86,31 +97,46 @@ Golden rules:    3, in golden-rules.md
 |---|---|
 | Claude Code, git and bash | Everything. On Windows, bash comes from [Git for Windows](https://git-scm.com/downloads/win) |
 | Python 3 or Node.js, either one | Reading `feature_list.json`. With neither, the hooks still run and skip the checks that depend on it |
-| Node.js | Entering evidence and checking it, and the archiving and sorting in `/session-end`. Without it, the agent writes the entries by hand |
+| Node.js 18 or later | Entering evidence and checking it, and the archiving in `/session-end`. Without it, the agent writes the entries by hand |
 
 From your shell:
 
 ```bash
-claude plugin install harness-anchor --marketplace Redtropig/harness-anchor
+cd your-project
+claude plugin install harness-anchor --marketplace Redtropig/harness-anchor --scope local
 ```
+
+`--scope local` turns it on in this project and for you alone. Without it, the
+plugin is on in all your projects, and each request there carries its list of
+skills and commands. With `--scope project`, it goes into the settings that you
+share through git.
 
 That form needs Claude Code 2.1.292 or later. On an older version, add the
 marketplace first:
 
 ```bash
 claude plugin marketplace add Redtropig/harness-anchor
-claude plugin install harness-anchor@harness-anchor-local
+claude plugin install harness-anchor@harness-anchor-local --scope local
 ```
 
-Inside a session, use `/plugin` in place of `claude plugin`.
-`harness-anchor-local` is the marketplace's id, not a development build.
+Before 2.1.277, Claude Code does not read `AGENTS.md` by itself. This version was
+tested with 2.1.355.
+
+`harness-anchor-local` is the marketplace's id, not a development build. Inside a
+session, `/plugin install` knows no `--scope` and
+[installs for all your projects](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session).
+A cloud session has the state files, which are in git, but
+[not the plugins of your computer](https://code.claude.com/docs/en/plugins/install#install-a-plugin):
+add this one to your claude.ai account for that.
 
 Start a new session and ask the agent what harness-anchor told it. If that is
 nothing, see
 [troubleshooting](docs/troubleshooting.md#the-start-up-text-is-missing).
 
-To update, run `claude plugin update harness-anchor@harness-anchor-local`.
-Claude Code leaves auto-update off for third-party marketplaces.
+To update, run `claude plugin update harness-anchor@harness-anchor-local --scope local`.
+Claude Code leaves auto-update off for third-party marketplaces. To remove it, use
+`uninstall` in place of `update`. The state files stay in your project. They are
+plain text and work without the plugin.
 
 ## Quick start
 
@@ -120,7 +146,8 @@ Run these in Claude Code, inside a git repository:
    `.harness-anchor/`, where the hooks keep their logs. It asks before it
    changes a file you already have.
 2. Fill in `AGENTS.md`, and replace the example entry in `feature_list.json`
-   with your first real feature.
+   with your first real feature. Then start a new session, or type `/clear`: the
+   agent is given `AGENTS.md`, the rules and the state when a session starts.
 3. Work as usual. The hooks and skills run on their own.
 4. **`/harness-anchor:verify`** has the build, the tests and each criterion of the
    feature checked in a fresh context, and marks it `pass` if you agree.
@@ -210,8 +237,10 @@ session.
   characters from this plugin with each request, roughly 1,200 tokens, and any
   other project about 3,300. CI fails above fixed limits, and
   `bash scripts/measure-context.sh` prints the current numbers. Keeping the record
-  is work, too: in the evals a session with the plugin wrote a third more than one
-  without it.
+  is work, too: in the evals, with the smallest current model, a session with the
+  plugin took 202 seconds instead of 141 and cost $0.058 instead of $0.028.
+- **It does not change what you are asked.** Its commands run programs and edit
+  files only as your own permissions allow.
 
 ## C/C++ projects
 
@@ -259,12 +288,12 @@ choice and the alternative that was rejected.
 ```bash
 bash scripts/validate-anchor.sh      # plugin self-consistency
 bash scripts/validate-manifests.sh   # manifest names and versions
-bash tests/windows-compat.sh         # static Windows checks, runnable on any OS
+bash tests/run.sh                    # unit tests, hook contracts, what other systems need
 bash scripts/measure-context.sh      # what every session carries, against its limits
 ```
 
-CI runs these on every pull request, along with the hook contracts, the unit
-tests and ShellCheck. [tests/README.md](tests/README.md) describes each layer.
+CI runs these on every pull request, along with ShellCheck.
+[tests/README.md](tests/README.md) describes each layer.
 
 To contribute, start with [CONTRIBUTING.md](.github/CONTRIBUTING.md). To report
 a vulnerability, see [SECURITY.md](.github/SECURITY.md).

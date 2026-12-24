@@ -212,6 +212,15 @@ node -e 'const fs = require("fs"), l = JSON.parse(fs.readFileSync(process.argv[1
 enter run --feature pay --criterion 2 -- echo pay; enter add "$(find "$R/.harness-anchor" -name 'echo-older-*')"; enter pass --feature pay; echo four > "$R/cart/total.py"; later
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "and that is the one that ran last, not the one that was entered last"; else bad "exit $rc: $out"; fi
 echo four > "$R/pay/card.py"; later; has "so a change there is noticed" "The code of 'pay' (pay/**) has changed"
+# One check that is run again says nothing about the criteria it is not for.
+enter run --feature pay --criterion 2 -- echo pay; later; if [ -z "$out" ]; then ok "checked again, and the other check was made with another scope"; else bad "said: $out"; fi
+enter run --feature pay --criterion 1 -- echo first; echo five > "$R/pay/card.py"; enter run --feature pay --criterion 2 -- echo pay; later
+has "of two checks, the one that is still old" "since criterion 1 (x) was checked"
+enter run --feature pay --criterion 1 -- echo first; later; if [ -z "$out" ]; then ok "until that has run again as well"; else bad "said: $out"; fi
+
+# ---- the same feature twice, as a merge can leave it ----
+check '{ "id": "pay", "status": "blocked", "blockedReason": "r", "done_criteria": ["x"] }' '{ "id": "pay", "status": "in-progress", "done_criteria": ["x"] }'
+has "which of them goes depends on whether it is one feature or two" "If a merge has left one feature twice"
 
 # ---- a status that is none of the four ----
 check '{ "id": "a", "status": "done", "done_criteria": ["x"] }' '{ "id": "b", "status": "in progress", "done_criteria": ["x"] }' "$open"
@@ -270,7 +279,7 @@ printf '{ "features": [' > "$TMP/before.json"; out=$(node "$VALIDATE" --before "
 expect_exit "an earlier version that does not parse" 3 "$rc"; has "says nothing about the ids now" "Duplicate feature id(s): 'was'"
 case "$out" in *"marked pass"*) bad "but it cannot tell old problems from new ones: $out" ;; *) ok "and nobody can tell which problems are new" ;; esac
 printf '{ "features": [ { "id": "a", } ] }' > "$R/feature_list.json"; out=$(node "$VALIDATE" --before "$TMP/before.json" "$R/feature_list.json" 2>&1)
-expect_exit "an edit that breaks the file" 1 "$?"; has "is told where" "line 1"
+expect_exit "an edit that breaks the file" 1 "$?"; has "is told where" "$(node -e 'try { JSON.parse("{ ]") } catch (e) { console.log(/line \d/.test(e.message) ? "line 1" : "position") }')"
 printf '{ "features": [ %s ] }' "$open" > "$TMP/before.json"
 for text in '{ "features": {} }' '{ "project": "p" }' '[]' 'null'; do printf '%s' "$text" > "$R/feature_list.json"; out=$(node "$VALIDATE" --before "$TMP/before.json" "$R/feature_list.json" 2>&1); expect_exit "an edit that leaves $text" 3 "$?"; has "it says what is gone" "no list of features"; done
 printf '{ "features": [ ' > "$R/feature_archive.json"; edit "$was" "$was, $(pass hollow null)"; expect_exit "an archive that is damaged is no reason to keep quiet about this edit" 3 "$rc"; has "it says the same" "'hollow'"; rm "$R/feature_archive.json"

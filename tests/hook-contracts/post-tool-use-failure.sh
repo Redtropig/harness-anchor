@@ -47,6 +47,13 @@ fail_call a s2 Bash "$(cmd 'npm test')" >/dev/null; fail_call a s2 Bash "$(cmd '
 fail_call a s2 Bash "$(cmd 'npm test')" >/dev/null; fail_call a s2 Bash "$(cmd 'ls y')" >/dev/null
 says "still the 3rd time" "has failed 3 times" "$(fail_call a s2 Bash "$(cmd 'npm test')")"
 
+echo "=== a worktree that Claude Code has made inside the project is no obstacle ==="
+new_project wt; git -C "$T/wt" worktree add -q .claude/worktrees/fix -b fix
+for i in 1 2; do fail_call wt s1 Bash "$(cmd 'make')" > /dev/null; done
+says "the 3rd failure is pointed out" "has failed 3 times" "$(fail_call wt s1 Bash "$(cmd 'make')")"
+touch -t 202001010000 "$T/wt/.harness-anchor/fail-long-ago.tsv"; fail_call wt s2 Bash "$(cmd 'make')" > /dev/null
+if [ ! -e "$T/wt/.harness-anchor/fail-long-ago.tsv" ]; then ok "the notes of old sessions are removed"; else bad "fail-long-ago.tsv is still there"; fi
+
 echo "=== a change to the code starts the count again ==="
 # Which changes count is ha_code_state's business: tests/unit/portable-lib.sh.
 for i in 1 2 3; do

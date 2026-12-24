@@ -7,16 +7,18 @@
  *                      newest first); older sections move to progress-archive.md,
  *                      prepended so the archive stays newest-archived-first.
  *   feature_list.json  keeps every non-pass feature + the PASS_KEEP most recently
- *                      completed pass entries; older pass entries move — evidence
- *                      objects intact — to feature_archive.json (same schema shape,
- *                      no extra per-entry fields; git history records when).
+ *                      completed pass entries, or fewer if the file would be longer than
+ *                      LEDGER_LIMIT, but always PASS_FLOOR; older pass entries move —
+ *                      evidence objects intact — to feature_archive.json (same schema
+ *                      shape, no extra per-entry fields; git history records when).
  *
  * Safety contract:
  *   - Deterministic + idempotent: a second run is a no-op (exit 0, zero diff).
- *   - Archive-first write order: a crash between writes leaves duplicates, never
- *     loss; the duplicate guard makes the re-run converge (identical content already
- *     archived → skipped on write, still removed from hot). Same key with DIFFERENT
- *     content → abort, no writes (never silently merge).
+ *   - Archive-first write order: a crash between writes leaves duplicates, never loss.
+ *     A feature that is in the archive already is not written twice, and the same id with
+ *     DIFFERENT content → abort, no writes (never silently merge). A section of the
+ *     progress log has no key: two sessions may have the same heading, or the same text.
+ *     So all of them move, and after a crash the archive has some twice.
  *   - Malformed JSON / unexpected shape / a ledger with duplicate feature ids →
  *     exit 1, no writes. This tool never "repairs" the ledger — and never operates
  *     on a corrupt one (feature-list-validate.mjs is the fix path).
@@ -27,14 +29,17 @@
  * Exit:  0 = archived or nothing to do; 1 = hard error (nothing written).
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { argv, exit } from 'node:process';
+import { indentOf, locked, replace } from './lib/files.mjs';
 import { entryStarts, insertEntry } from './lib/progress.mjs';
 import { projectDir } from './lib/project.mjs';
 
 const PROGRESS_KEEP = 20;
 const PASS_KEEP = 10;
+const PASS_FLOOR = 3;
+const LEDGER_LIMIT = 32768;   // bytes. Above that, hooks/session-start calls it too long
 
 let dryRun = false;
 let target = process.cwd();
@@ -89,7 +94,7 @@ function archiveProgress() {
     const keep = sections.slice(0, PROGRESS_KEEP);   // newest-first per prepend contract
     const move = sections.slice(PROGRESS_KEEP);
 
-    let archText = existsSync(archPath) ? readFileSync(archPath, 'utf8')
+    const archText = existsSync(archPath) ? readFileSync(archPath, 'utf8')
         : `# Progress Log — Archive
 
 > Older sessions moved out of progress.md by state-archive.mjs (newest archived first).
@@ -97,24 +102,7 @@ function archiveProgress() {
 
 ---
 `;
-
-    // Duplicate guard, keyed on the section's `## ` header line.
-    const archLines = new Set(archText.split('\n'));
-    const toAdd = [];
-    for (const sec of move) {
-        if (archLines.has(sec[0])) {
-            if (archText.includes(sectionText(sec))) continue;   // crash residue → already there
-            console.error(`state-archive: conflict — '${sec[0]}' exists in progress-archive.md with different content; aborting (no writes)`);
-            hardError = true;
-            return;
-        }
-        toAdd.push(sec);
-    }
-
-    if (toAdd.length > 0) {
-        const movedBlock = toAdd.map(sectionText).join('\n\n');
-        writes.push([archPath, insertEntry(archText, movedBlock)]);
-    }
+    writes.push([archPath, insertEntry(archText, move.map(sectionText).join('\n\n'))]);
 
     // Hot rewrite: header (+ idempotent pointer line, for pre-v0.9.0 files) + kept sections.
     const headerOut = [...header];
@@ -125,7 +113,7 @@ function archiveProgress() {
     }
     writes.push([hotPath, `${[headerOut.join('\n').trim(), ...keep.map(sectionText)].join('\n\n')}\n`]);
 
-    report.push(`progress.md: ${sections.length} sections → keep ${PROGRESS_KEEP}, archive ${move.length} (${toAdd.length} new, ${move.length - toAdd.length} already archived)`);
+    report.push(`progress.md: ${sections.length} sections → keep ${PROGRESS_KEEP}, archive ${move.length}`);
 }
 
 // ---------- feature_list.json ----------
@@ -142,9 +130,10 @@ function byNewestFirst(a, b) {
 }
 
 function loadJson(path, label) {
-    let data;
+    let data, raw;
     try {
-        data = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+        raw = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
+        data = JSON.parse(raw);
     } catch (err) {
         console.error(`state-archive: invalid JSON in ${label}: ${err && err.message ? err.message : err}; aborting (no writes)`);
         hardError = true;
@@ -155,7 +144,7 @@ function loadJson(path, label) {
         hardError = true;
         return null;
     }
-    return data;
+    return { data, written: () => `${JSON.stringify(data, null, indentOf(raw))}\n` };
 }
 
 function archiveFeatures() {
@@ -163,11 +152,17 @@ function archiveFeatures() {
     const archPath = join(target, 'feature_archive.json');
     if (!existsSync(hotPath)) { report.push('feature_list.json: absent — skipped'); return; }
 
-    const data = loadJson(hotPath, 'feature_list.json');
+    const hot = loadJson(hotPath, 'feature_list.json');
     if (hardError) return;
+    const { data } = hot;
 
-    const passes = data.features.filter(f => f && f.status === 'pass');
-    if (passes.length <= PASS_KEEP) {
+    const all = data.features;
+    const passes = all.filter(f => f && f.status === 'pass').sort(byNewestFirst);
+    let keep = Math.min(passes.length, PASS_KEEP);
+    const moveSet = new Set(passes.slice(keep));
+    const rest = () => { data.features = all.filter(f => !moveSet.has(f)); return hot.written(); };
+    while (keep > PASS_FLOOR && Buffer.byteLength(rest()) > LEDGER_LIMIT) moveSet.add(passes[--keep]);
+    if (moveSet.size === 0) {
         report.push(`feature_list.json: ${passes.length} pass within hot window (${PASS_KEEP})`);
         return;
     }
@@ -177,7 +172,7 @@ function archiveFeatures() {
     // "Never repairs" implies never operating on corrupt input — feature-list-validate.mjs
     // is the fix path (rename the newer entry), then re-run.
     const idCounts = new Map();
-    for (const f of data.features) {
+    for (const f of all) {
         if (f && typeof f.id === 'string') idCounts.set(f.id, (idCounts.get(f.id) || 0) + 1);
     }
     const hotDups = [...idCounts.entries()].filter(([, n]) => n > 1).map(([id]) => id);
@@ -187,12 +182,11 @@ function archiveFeatures() {
         return;
     }
 
-    const moveSet = new Set([...passes].sort(byNewestFirst).slice(PASS_KEEP));
-
-    let arch;
+    let arch, archive;
     if (existsSync(archPath)) {
-        arch = loadJson(archPath, 'feature_archive.json');
+        archive = loadJson(archPath, 'feature_archive.json');
         if (hardError) return;
+        arch = archive.data;
     } else {
         arch = {
             $schema: './feature_list.schema.json',
@@ -219,34 +213,42 @@ function archiveFeatures() {
     }
     arch.features.sort(byNewestFirst);
 
-    data.features = data.features.filter(f => !moveSet.has(f));
-
-    writes.push([archPath, JSON.stringify(arch, null, 2) + '\n']);
-    writes.push([hotPath, JSON.stringify(data, null, 2) + '\n']);
-    report.push(`feature_list.json: ${passes.length} pass → keep ${PASS_KEEP}, archive ${moveSet.size} (${added} new, ${residue} already archived)`);
+    writes.push([archPath, archive?.written() ?? `${JSON.stringify(arch, null, 2)}\n`]);
+    writes.push([hotPath, rest()]);
+    report.push(`feature_list.json: ${passes.length} pass → keep ${keep}, archive ${moveSet.size} (${added} new, ${residue} already archived)`);
 }
 
 // ---------- main ----------
 
-archiveProgress();
-if (hardError) exit(1);
-archiveFeatures();
-if (hardError) exit(1);
+const logs = join(target, '.harness-anchor');
 
-for (const line of report) console.log(line);
-if (writes.length === 0) {
-    console.log('nothing to archive');
-    exit(0);
-}
-if (dryRun) {
-    console.log('(dry-run: no files written)');
-    exit(0);
+function main() {
+    archiveProgress();
+    if (!hardError) archiveFeatures();
+    if (hardError) return 1;
+
+    for (const line of report) console.log(line);
+    if (writes.length === 0) {
+        console.log('nothing to archive');
+        return 0;
+    }
+    if (dryRun) {
+        console.log('(dry-run: no files written)');
+        return 0;
+    }
+    try {
+        for (const [p, content] of writes) replace(p, content, logs);   // archive queued before hot
+    } catch (err) {
+        console.error(`state-archive: write failed: ${err && err.message ? err.message : err} — the archives come first, so nothing is lost; fix the cause and re-run`);
+        return 1;
+    }
+    console.log('archived.');
+    return 0;
 }
 try {
-    for (const [p, content] of writes) writeFileSync(p, content);   // archive queued before hot
+    // Read and written in one go, or what evidence.mjs enters in between would be lost.
+    exit(dryRun || !existsSync(join(target, 'feature_list.json')) ? main() : locked(logs, main));
 } catch (err) {
-    console.error(`state-archive: write failed: ${err && err.message ? err.message : err} — state may be mid-relocation (archive-first order); fix the cause and re-run: the duplicate guard makes re-runs converge`);
+    console.error(`state-archive: ${err && err.message ? err.message : err}; nothing written`);
     exit(1);
 }
-console.log('archived.');
-exit(0);

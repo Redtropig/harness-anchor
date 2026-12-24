@@ -16,5 +16,12 @@ if ! command -v node >/dev/null 2>&1; then
     exit 2
 fi
 
+shopt -s nullglob
+cases=("$HERE"/cases/*"${1:-}"*.test.mjs)
+if [ "${#cases[@]}" -eq 0 ]; then
+    echo "platform tests: nothing was checked, no case has '$1' in its file name." >&2
+    exit 2
+fi
+
 echo "Claude Code $version"
-node --test "$HERE"/cases/*"${1:-}"*.test.mjs
+node --test "${cases[@]}"

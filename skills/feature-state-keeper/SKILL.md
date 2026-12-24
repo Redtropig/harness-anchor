@@ -13,14 +13,14 @@ Three files carry the work from one session to the next. Git tracks them.
 | `session-handoff.md` | Where things stand now, and the next action |
 | `progress.md` | What each session did, newest first |
 
-To pick up the work, read the handoff and the top of `feature_list.json`, where the open features are. `progress.md` answers questions about the past.
+To pick up the work, read the handoff and the open features in `feature_list.json`. `progress.md` answers questions about the past.
 
 ## The active feature
 
 One feature is `in-progress` at a time, unless AGENTS.md says that this project works on several.
 
 - **The user asks for something else.** Say what is open and in what state before you start, and keep the two apart: the unfinished changes of the active feature do not end up in the same commit. A small fix needs no entry in `feature_list.json` and does not change the active feature. Anything larger becomes a feature: `planned` if it can wait. If it goes first, the active one goes back to `planned`, or to `blocked` with a `blockedReason`.
-- **You find more work yourself.** Tell the user, and do not start it. What is more than a small fix becomes a `planned` feature.
+- **You find more work yourself.** If one of the active feature's criteria needs it, it is part of the feature. If not, mention it, enter what is more than a small fix as a `planned` feature, and go on with the active one.
 
 ## Adding a feature
 
@@ -47,7 +47,7 @@ One feature is `in-progress` at a time, unless AGENTS.md says that this project 
 
 ## Finishing one
 
-A feature becomes `pass` when each of its criteria has evidence, made with the code as it is now. So enter it last: the next change outdates it. The `anti-hallucination-gates` skill says what counts. This enters it and marks the feature:
+A feature becomes `pass` when each of its criteria has evidence, made with the code as it is now. So enter it last: the next change outdates it. The `anti-hallucination-gates` skill says what counts: a command has to fail if the criterion does not hold. This enters it and marks the feature:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion 2 -- npm test
@@ -65,13 +65,13 @@ Most features that are called done and are not have a green suite that never ask
 
 Bring both up to date once per piece of work, when it is done or has to stop. Earlier there is nothing to say yet. If you wait for the end of the session, a compaction may come first.
 
-- **progress.md** gets one short entry: a heading `## <date and time> — <feature>`, and `###` for headings inside it, because every `##` counts as an entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
+- **progress.md** gets one short entry: a heading `## <date> — <feature>`, and `###` for headings inside it, because every `##` counts as an entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md - <<'ENTRY'` reads it from the lines that follow, up to `ENTRY`, and puts it on top without loading the file. Earlier entries stay as they are.
 - **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, what was checked (the command, the result, the time), what is only believed, open questions, and what not to touch. 300 words are enough.
 
-`/harness-anchor:session-end` writes both at the end of a session. It also sorts the features and, if the user agrees, moves old ones to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.
+`/harness-anchor:session-end` writes both at the end of a session. If the user agrees, it moves old features to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.
 
 ## With subagents, worktrees and superpowers
 
 - Subagents that work side by side do not write these files. The session that started them does, once, when they are back. They run their checks with `evidence.mjs run --log-only --criterion <n>`, and write down what they have seen with `evidence.mjs note --log-only`. `evidence.mjs add <log>` enters both.
 - A worktree has the state files, because they are tracked. It has no logs, because `.harness-anchor/` is not. That is not a sign that something is missing.
-- Plans and task lists of superpowers hold the steps of the active feature. `feature_list.json` holds the outcome. Do not copy steps into it. Change its status when the plan is done.
+- Plans and task lists of superpowers, and its own `progress.md` below `.superpowers/`, hold the steps of the active feature. `feature_list.json` holds the outcome. Do not copy steps into it. Change its status when the plan is done.

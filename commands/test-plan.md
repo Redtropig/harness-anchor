@@ -1,6 +1,5 @@
 ---
 description: Find what the tests miss, in a fresh context. Looks for behaviour no test covers and for tests that never run. Use after implementing, before a feature becomes pass. Read-only.
-allowed-tools: Task, Read, Bash
 ---
 
 # /harness-anchor:test-plan

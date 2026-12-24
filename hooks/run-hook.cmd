@@ -45,7 +45,9 @@ if defined HA_BASH_EXE (
 )
 
 REM No usable bash found - exit silently rather than error
-REM (plugin still works, just without hook context injection)
+REM (plugin still works, just without hook context injection). Only for a caller
+REM that starts this file: without Git Bash, Claude Code hands the command to
+REM PowerShell, which does not parse a quoted path followed by a word.
 exit /b 0
 CMDBLOCK
 

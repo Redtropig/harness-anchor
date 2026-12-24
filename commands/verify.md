@@ -1,6 +1,5 @@
 ---
 description: Check a feature in a fresh context, with evidence for each done criterion. Runs build, types, tests and lint. Use before a feature becomes pass. --fix repairs what it finds, in at most two rounds.
-allowed-tools: Task, Read, Bash, Edit, Write
 ---
 
 # /harness-anchor:verify

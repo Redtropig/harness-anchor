@@ -35,7 +35,6 @@ has "and it says where the files are" "Project folder: $P"  "$out"
 out=$(bash "$S/session-end-precheck.sh" --target "$P" --skip-init)
 if [[ "$out" == *"Project folder"* ]]; then bad "that line is there although it is the folder asked for"; else ok "which it does not if that is the folder asked for"; fi
 has "golden-rules-check.sh"  "1 rule(s), 1 mechanical"     "$(bash "$S/golden-rules-check.sh" --target "$IN")"
-has "doc-drift-scan.sh"      "README.md"                   "$(bash "$S/doc-drift-scan.sh" --target "$IN" 2>/dev/null)"
 has "state-archive.mjs"      "22 sections → keep 20"       "$(node "$S/state-archive.mjs" --dry-run --target "$IN" 2>&1)"
 (cd "$IN" && node "$S/feature-list-validate.mjs" --check cart) > "$T/out" 2>&1; rc=$?
 if [ "$rc" -eq 3 ]; then ok "feature-list-validate.mjs knows the ids that are taken"; else bad "feature-list-validate.mjs calls 'cart' free: exit $rc $(cat "$T/out")"; fi

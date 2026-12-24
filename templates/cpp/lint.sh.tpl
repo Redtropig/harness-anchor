@@ -13,9 +13,16 @@
 #   bash scripts/lint.sh                    # lint all tracked C/C++ sources
 #   bash scripts/lint.sh src/foo.cpp ...    # lint specific files (preferred mid-feature:
 #                                           # changed files only — scope discipline)
-set -euo pipefail
+# Exit: 0 nothing found · 1 findings · 2 nothing was checked
+set -uo pipefail
 
-cd "$(dirname "$0")/.."   # repo root
+CLANG_TIDY="${CLANG_TIDY:-clang-tidy}"
+FILES=()
+for f in "$@"; do
+    case "$f" in /*|[A-Za-z]:*) FILES+=("$f") ;; *) if [ -e "$f" ]; then FILES+=("$PWD/$f"); else FILES+=("$f"); fi ;; esac
+done
+cd "$(dirname "$0")/.." || exit 2   # repo root
+command -v "$CLANG_TIDY" >/dev/null 2>&1 || { echo "lint.sh: there is no $CLANG_TIDY, searched PATH. Nothing was checked" >&2; exit 2; }
 
 # Locate the compilation database.
 CC_DIR=""
@@ -27,11 +34,10 @@ for d in . .build build builddir; do
 done
 if [ -z "$CC_DIR" ]; then
     echo "lint.sh: compile_commands.json not found (looked in ., .build/, build/, builddir/)." >&2
-    echo "Generate it, e.g.: cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON  (or run: bash init.sh)" >&2
-    exit 1
+    echo "CMake writes it with: cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON   Make: bear -- make   Meson: by itself" >&2
+    exit 2
 fi
 
-FILES=("$@")
 if [ ${#FILES[@]} -eq 0 ]; then
     # Adjust per project if you want a narrower default (e.g. src/*.cpp).
     # -z keeps paths that are not ASCII as they are; git escapes them otherwise.
@@ -54,4 +60,10 @@ if [ "$(uname -s)" = "Darwin" ] && command -v xcrun >/dev/null 2>&1; then
     fi
 fi
 
-exec clang-tidy -p "$CC_DIR" ${EXTRA[@]+"${EXTRA[@]}"} "${FILES[@]}"
+# clang-tidy ends with 0 also if it has warnings to show. For a script or an agent that reads
+# only the result, that would be "clean".
+out=$(mktemp); trap 'rm -f "$out"' EXIT
+"$CLANG_TIDY" -p "$CC_DIR" ${EXTRA[@]+"${EXTRA[@]}"} "${FILES[@]}" | tee "$out"
+result=${PIPESTATUS[0]}
+[ "$result" -eq 0 ] || exit 1
+! grep -qE ':[0-9]+: (warning|error): ' "$out" || exit 1

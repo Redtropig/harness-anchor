@@ -65,6 +65,7 @@ process.stdout.write(lines.concat(JSON.stringify(fixed(i))).join("\n") + "\n");'
 main() {
     [ -n "$HOOK_STDIN" ] || return 0
     local session="" agent="" cwd="" tool="" interrupted="" input="" root="" state="" dir="" log="" call="" n=""
+    ! ha_unused cwd || return 0
 
     {
         IFS= read -r session; IFS= read -r agent; IFS= read -r cwd; IFS= read -r tool

@@ -99,6 +99,11 @@ has   "the same once it is staged" "AGENTS.md:1 names scripts/lint.sh, removed, 
 git -C "$P" commit -qm "after it"; says; has "and once it is committed" "names scripts/lint.sh, removed in $(git -C "$P" rev-parse --short HEAD)"; hasnt "it no longer says that it is not" "not committed yet"
 rm "$P/AGENTS.md"
 
+# ---- what git ignores is made by a build, and is not there for a reason ----
+echo x > "$P/scripts/made.txt"; git -C "$P" add -A; git -C "$P" commit -qm "a file that was tracked once"; git -C "$P" rm -q scripts/made.txt; echo 'scripts/made.txt' >> "$P/.gitignore"; git -C "$P" add -A; git -C "$P" commit -qm "it is made now"
+manual 'The build writes `scripts/made.txt`.'; quiet "a file that git ignores now"
+rm "$P/AGENTS.md"
+
 # ---- where it is asked ----
 manual 'Run `scripts/old-lint.sh`.'; says "$P/web/deep"; has "from any folder of the project" "AGENTS.md:1"
 echo old > "$P/web/old.md"; git -C "$P" add -A; git -C "$P" commit -qm old; git -C "$P" mv web/old.md web/new.md; git -C "$P" commit -qm new

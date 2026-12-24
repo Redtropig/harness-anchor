@@ -32,8 +32,8 @@ git -C "$P" add -A; git -C "$P" commit -qm start
 SESSION=one
 says() { # <file> [<what was in it>, if Claude Code tells] → sets out
     local before=""; [ $# -lt 2 ] || before=",\"originalFile\":\"$(printf '%s' "$2" | ha_json_escape)\""
-    out=$(printf '{"session_id":"%s","cwd":"%s","tool_name":"Edit","tool_input":{"file_path":"%s/%s"},"tool_response":{"filePath":"%s/%s"%s}}' \
-        "$SESSION" "$P" "$P" "$1" "$P" "$1" "$before" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null)
+    out=$(printf '{"session_id":"%s",%s"cwd":"%s","tool_name":"Edit","tool_input":{"file_path":"%s/%s"},"tool_response":{"filePath":"%s/%s"%s}}' \
+        "$SESSION" "${AGENT:+\"agent_id\":\"$AGENT\",}" "$P" "$P" "$1" "$P" "$1" "$before" | bash "$PLUGIN_ROOT/hooks/post-tool-use" 2>/dev/null)
     [ -z "$out" ] || printf '%s' "$out" | ha_json_valid || bad "not valid JSON: $(head -c 200 <<< "$out")"
 }
 edits() { # <the new ledger> → sets out
@@ -85,6 +85,7 @@ says src/cart/cart.py x; has "a file outside" "src/cart/cart.py"; has "whose fea
 says src/cart/cart.py x; silent "the same file again"
 says src/cart/total.py x; has "another one" "src/cart/total.py"
 says src/latest.py x; has "a name that only ends like that of a test" "src/latest.py"
+AGENT=sub; says src/told.py x; has "a subagent is told" "src/told.py is outside"; AGENT=""; says src/told.py x; has "and so is the agent that has the rules, when it edits the same file" "src/told.py is outside"; says src/told.py x; silent "but each only once"
 touch -t 202001010000 "$P/.harness-anchor/scope-long-ago"; says src/first.py x; if [ ! -e "$P/.harness-anchor/scope-long-ago" ]; then ok "the notes of old sessions are removed"; else bad "scope-long-ago is still there"; fi
 SESSION=two; says src/cart/cart.py x; has "a new session is told again" "src/cart/cart.py"
 if chmod a-w "$P/.harness-anchor" && ! touch "$P/.harness-anchor/x" 2>/dev/null; then
@@ -98,6 +99,12 @@ ledger "$(feature pay in-progress null "$scope")" "$(feature cart in-progress nu
 says src/other.py x; silent "one of them has not declared any"
 ledger "$(feature pay pass null "$scope")" "$(feature cart in-progress null '"scope_paths": []')" > "$P/feature_list.json"
 says src/other.py x; silent "nor has the only one that is active"
+
+echo "=== a hundred features at once ==="
+many() { local i=0 all=(); for i in $(seq 1 100); do all+=("$(feature "feature-number-$i" "$1" null)"); done; ledger "${all[@]}"; }
+many planned > "$P/feature_list.json"; edits "$(many pass)"
+if [ "${#out}" -lt 5000 ]; then ok "the message has a limit: ${#out} characters"; else bad "${#out} characters. Above 10,000 the agent gets the beginning only"; fi
+has "it says how many there are" "90 more"; has "and what to do comes through" "evidence.mjs"
 
 echo ""
 echo " Pass: $PASS    Fail: $FAIL"

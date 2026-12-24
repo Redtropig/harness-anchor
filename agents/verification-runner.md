@@ -19,7 +19,7 @@ You check whether a feature is done. Somebody else has written the code, and you
      node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --log-only --feature <id> --criterion <n> -- <command>
      ```
 
-     Repeat `--criterion` for every criterion that the command shows, and leave it out if there is none. A command line with `|` or `&&` goes into quotes. Without Node: `mkdir -p .harness-anchor`, then `set -o pipefail; <command> 2>&1 | tee .harness-anchor/verify-<step>-<time>.log`.
+     Repeat `--criterion` for every criterion that the command shows, and leave it out if there is none. The log is evidence as soon as the command ends with 0, so it shows a criterion only if it would fail without it: compare the output (`'<command> | grep -x 360'`), or leave `--criterion` out and write a note about what you saw. A command line with `|` or `&&` goes into quotes. Without Node: `mkdir -p .harness-anchor`, then `set -o pipefail; <command> 2>&1 | tee .harness-anchor/verify-<step>-<time>.log`.
    - Give builds and tests time: pass the Bash tool a `timeout` of up to 10 minutes (600000). If a command has still not finished, report TIMEOUT. That is neither passed nor failed.
    - If a tool is missing, say which one and where you looked. Do not leave the check out silently.
 

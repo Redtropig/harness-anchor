@@ -32,4 +32,4 @@ If you cannot tell what the right answer is, ask the user. A guessed expectation
 
 ## In a fresh context
 
-For more than a small change, run `/harness-anchor:test-plan`. It has the subagent `harness-anchor:coverage-analyst` read the code without knowing how it came about, and saves its report as `.harness-anchor/coverage-<time>.md`. It changes nothing. You write the tests, and `/harness-anchor:verify` runs them. A gap that stays open belongs in the feature's notes, and the feature is not `pass` as long as it concerns one of its criteria.
+`/harness-anchor:test-plan` does this in a fresh context. Suggest it to the user where a mistake would be expensive, and run it when they agree or have asked whether the tests are enough. It has the subagent `harness-anchor:coverage-analyst` read the code without knowing how it came about, and saves its report as `.harness-anchor/coverage-<time>.md`. It changes nothing. You write the tests, and `/harness-anchor:verify` runs them. A gap that stays open belongs in the feature's notes, and the feature is not `pass` as long as it concerns one of its criteria.

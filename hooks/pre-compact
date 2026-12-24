@@ -18,6 +18,7 @@ set -uo pipefail
 
 main() {
     local root="" active=""
+    ! ha_unused cwd || return 0
     ha_json_engine_init   # once here, or every $(...) below looks for one again
     root=$(ha_session_project "$(printf '%s' "$HOOK_STDIN" | ha_json_field cwd)") || return 0
 

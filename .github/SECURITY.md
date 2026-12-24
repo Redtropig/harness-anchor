@@ -35,6 +35,8 @@ is their job:
 - `/harness-anchor:verify` and `/harness-anchor:sanitize` run the project's build and tests.
 - `/harness-anchor:session-end` and `/harness-anchor:verify` run `init.sh`. The
   first also runs the checks for a feature that is finished.
+- `/harness-anchor:test-plan` has the project's test runner list its tests. For Python,
+  that loads the test files.
 - `/harness-anchor:gc` runs the check commands written in `golden-rules.md`.
 - `scripts/evidence.mjs run` runs the command it is given, which is how a check
   gets into `feature_list.json`. Claude Code asks before the agent runs it, as
@@ -42,6 +44,12 @@ is their job:
   every command that is passed through it. The command line goes into that file
   as it is, and git tracks the file. `/harness-anchor:session-end` looks for
   secrets in it before it offers a commit.
+
+Claude Code asks before each of these commands is run, as for any other, unless
+your own settings allow it. No command of this plugin lifts that, apart from
+`/harness-anchor:status`, whose script only reads. Until v0.20.0 this was not so:
+after any command of the plugin, the agent could run shell commands without a
+question until your next message.
 
 In a repository you don't trust, read `init.sh` and `golden-rules.md` before
 using these, as you would any build script.

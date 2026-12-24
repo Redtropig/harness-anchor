@@ -10,7 +10,7 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PYBIN=$(ha_python) || { echo "this test needs Python"; exit 1; }
 
 NORMAL=1800     # a project in good order
-MOST=2600       # whatever the project's files contain
+MOST=2900       # whatever the project's files contain
 UNUSED=200      # a project that does not use the plugin
 
 PASS=0; FAIL=0
@@ -23,15 +23,17 @@ commit() { git -C "$P" add -A; git -C "$P" -c user.name=t -c user.email=t@exampl
 
 # What was said in two conversations, the way Claude Code writes it down.
 printf '{"type":"user","message":{"content":"hello"}}\n' > "$T/without.jsonl"
-$PYBIN - "$PLUGIN_ROOT/hooks/rules.md" "$T/with.jsonl" <<'PY'
-import json, sys
-json.dump({"attachment": {"content": [open(sys.argv[1], encoding="utf-8").read()]}}, open(sys.argv[2], "w"))
-PY
+said() { # <folder of the plugin at that time> <transcript>
+    # The folder goes in as text. Git Bash rewrites an argument that looks like a path.
+    sed "s|\${CLAUDE_PLUGIN_ROOT}|$1|g" "$PLUGIN_ROOT/hooks/rules.md" | $PYBIN -c 'import json, sys
+json.dump({"attachment": {"content": [sys.stdin.buffer.read().decode("utf-8")]}}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)' "$2"
+}
+said "$PLUGIN_ROOT" "$T/with.jsonl"; said "/cache/harness-anchor/0.19.0" "$T/older.jsonl"
 
 text=""
-start() { # <source> [directory]: puts what the agent is told into $text
+start() { # <source> [directory] [where the agent is by now]: puts what the agent is told into $text
     local out
-    out=$(printf '{"session_id":"s","transcript_path":"%s","cwd":"%s","hook_event_name":"SessionStart","source":"%s"}' "$T/with.jsonl" "${2:-$P}" "$1" |
+    out=$(printf '{"session_id":"s","transcript_path":"%s","cwd":"%s","hook_event_name":"SessionStart","source":"%s"}' "$T/with.jsonl" "${3:-${2:-$P}}" "$1" |
         CLAUDE_PROJECT_DIR="${2:-$P}" bash "$PLUGIN_ROOT/hooks/session-start" 2>/dev/null)
     text=$(ha_json_field hookSpecificOutput.additionalContext <<< "$out")
     [ -z "$out" ] || printf '%s' "$out" | ha_json_valid || bad "$1: not valid JSON: $(head -c 200 <<< "$out")"
@@ -73,7 +75,7 @@ printf '# Rules\n\n<!--\n### GR-N — an example\n-->\n\n### GR-1 — one\n\n###
 commit anchored
 start startup
 has   "the active feature, also outside ASCII" "pay: Payment — 结算"
-has   "the next action, and how old it is"     "Wire the renderer into the CLI. (session-handoff.md, up to date)"
+has   "the next action, and how old it is"     "Wire the renderer into the CLI. (session-handoff.md, no commit since)"
 has   "the number of golden rules"             "2, in golden-rules.md"
 hasnt "nothing about files in good order"      "State files:"
 hasnt "nothing about C/C++"                    "C/C++"
@@ -129,13 +131,16 @@ has   "a handoff nobody filled in names no next action" "Next action:     not na
 
 echo "=== state files that have grown too long ==="
 head -c 65536 /dev/zero | tr '\0' x > "$P/progress.md"; start startup; hasnt "exactly at the limit" "State files:"
-echo x >> "$P/progress.md"; head -c 9000 /dev/zero | tr '\0' x > "$P/AGENTS.md"; start startup
-has "beyond it, named on one line" "State files:     too long: progress.md, AGENTS.md"
+echo x >> "$P/progress.md"; head -c 9000 /dev/zero | tr '\0' x | tee "$P/AGENTS.md" > "$P/golden-rules.md"; start startup
+has "beyond it, named on one line, but not AGENTS.md, which nothing here makes shorter" "State files:     too long: progress.md, golden-rules.md. "
 
 echo "=== a C/C++ project ==="
+printf "project('notes')\n" > "$P/meson.build"; start startup; hasnt "a Meson project without C is none" "/harness-anchor:cpp-init"; rm "$P/meson.build"
 printf 'cmake_minimum_required(VERSION 3.20)\nproject(x CXX)\n' > "$P/CMakeLists.txt"
 start startup; has "without the clang files" "/harness-anchor:cpp-init"
-touch "$P/.clang-tidy"; start startup; hasnt "with one of them" "/harness-anchor:cpp-init"; rm "$P/.clang-tidy"
+touch "$P/.clang-tidy"; start startup; hasnt "with one of them" "/harness-anchor:cpp-init"
+mkdir "$P/part"; cp "$P/CMakeLists.txt" "$P/feature_list.json" "$P/part/"; start startup "$P/part"
+hasnt "or one further up, which holds here as well" "/harness-anchor:cpp-init"; rm -r "$P/part" "$P/.clang-tidy"
 mkdir -p "$P/native/src"; mv "$P/CMakeLists.txt" "$P/native/"; echo 'int main() {}' > "$P/native/src/main.cpp"
 start startup; hasnt "nor if the C++ part is a folder of its own, where the files may well be" "/harness-anchor:cpp-init"; rm -r "$P/native"
 mkdir -p "$P/vendor/sys/unix/cgo"; echo 'all:' > "$P/Makefile"; echo 'int x;' > "$P/vendor/sys/unix/cgo/x.c"; git -C "$P" add -A
@@ -147,8 +152,12 @@ printf '{ "project": "shop", "features": [ { "id": "f", "name": "%s", "descripti
 printf '## Next action\n\n%s\n' "$long" > "$P/session-handoff.md"
 printf '### GR-1 — %s\n' "$long" > "$P/golden-rules.md"
 head -c 40000 /dev/zero | tr '\0' ' ' >> "$P/feature_list.json"
-commit long
-start compact; all_rules "with everything too long"; fits "with everything too long" "$MOST"
+printf 'cmake_minimum_required(VERSION 3.20)\nproject(x CXX)\n' > "$P/CMakeLists.txt"; rm -f "$P/.clang-tidy" "$P/.clang-format"
+commit long; for i in $(seq 1 12); do commit "work $i"; done
+start compact "$P/web"; all_rules "with everything too long"
+has "a C/C++ project, and one in whose subfolder the session starts, too" "Project root:"; has "that makes two lines more" "/harness-anchor:cpp-init"
+fits "with everything too long" "$MOST"
+rm "$P/CMakeLists.txt"
 
 echo "=== a ledger that is broken ==="
 for broken in '{ "features": [ { "id": "a", } ] }' '<<<<<<< HEAD' '{ "features": { "a": 1 } }'; do
@@ -164,7 +173,16 @@ resumed() { # <transcript>
 }
 resumed "$T/without.jsonl"; all_rules "a conversation that has not had them"
 resumed "$T/with.jsonl";    has "one that has gets the state" "Active feature:"; hasnt "and not the rules again" "done_criteria"
+resumed "$T/older.jsonl";   all_rules "one that has had them from an older version, whose folder will go"
 resumed "$T/none.jsonl";    hasnt "nor does one without a transcript, like a forked one" "done_criteria"
+
+echo "=== the agent has moved into a worktree ==="
+printf '{ "features": [ { "id": "cart", "name": "Cart", "status": "in-progress" }, { "id": "coupons", "name": "Coupons", "status": "planned" } ] }' > "$P/feature_list.json"; commit "two features"
+W="$P/.claude/worktrees/fix"; git -C "$P" worktree add -q "$W" -b fix
+printf '{ "features": [ { "id": "cart", "name": "Cart", "status": "blocked", "blockedReason": "r" }, { "id": "coupons", "name": "Coupons", "status": "in-progress" } ] }' > "$W/feature_list.json"
+start compact "$P" "$W"; has "after a compaction it is told the state of that one" "Active feature:  coupons: Coupons"
+start compact "$P" "$T"; has "in a folder that belongs to no project, that of the project it began in" "Active feature:  cart: Cart"
+git -C "$P" worktree remove --force "$W"
 
 echo "=== without Python, and without Node too ==="
 S="$T/shim"; mkdir "$S"

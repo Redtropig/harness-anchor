@@ -172,7 +172,7 @@ if [ -f "$PLUGIN_JSON" ]; then
     if grep -q "PASS" <<< "$result"; then
         ok "plugin.json valid"
     else
-        echo "$result" | while IFS= read -r line; do fail "$line"; done
+        while IFS= read -r line; do fail "${line#FAIL: }"; done <<< "$result"   # not in a pipe: fail() would count in a subshell
     fi
 else
     fail "plugin.json not found"
@@ -221,7 +221,7 @@ PY
     if grep -q "PASS" <<< "$result"; then
         ok "marketplace.json valid"
     else
-        echo "$result" | while IFS= read -r line; do fail "$line"; done
+        while IFS= read -r line; do fail "${line#FAIL: }"; done <<< "$result"   # not in a pipe: fail() would count in a subshell
     fi
 else
     fail "marketplace.json not found"
@@ -242,6 +242,13 @@ elif [ "$pv" = "$mv" ]; then
     ok "versions match: $pv"
 else
     fail "version mismatch: plugin.json=$pv, marketplace.json=$mv"
+fi
+# People install <name in the marketplace>@<marketplace>, and Claude Code looks for that name.
+# shellcheck disable=SC2086
+if $PYBIN -c "import json,sys; p,m=(json.load(open(f)) for f in sys.argv[1:]); sys.exit([x.get('name') for x in m['plugins']] != [p.get('name')])" "$PLUGIN_JSON" "$MARKETPLACE_JSON" 2>/dev/null; then
+    ok "the marketplace offers the plugin under its name"
+else
+    fail "the marketplace offers the plugin under another name than plugin.json gives it"
 fi
 echo ""
 

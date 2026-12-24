@@ -53,11 +53,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" pass
 ```
 
 - This is about the active feature, or the one you name with `--feature <id>`.
-- Name a criterion only if the command really shows it. One that fails is not entered.
+- The ledger keeps the exit code, and not what was printed. So a command shows a criterion only if it fails when the criterion does not hold: a test does, and a program that prints a total does not. Compare what it prints, all of it: `run --criterion 1 -- 'python3 -m shop total | grep -x 360'`. If only reading the output can tell, run it without `--criterion`, read it, and enter what you saw as a `note`.
 - The ledger keeps the command as you give it, and git tracks that file. So no secret in it: in single quotes, `'$TOKEN'` stays a name.
 - `pass` marks the feature if every criterion has a check or a note and the code is still the same. Otherwise it says what is missing.
 - What the checks do not say goes into `evidence.notes`: skipped tests, warnings left for later.
 
 Without Node, save the output with `mkdir -p .harness-anchor; set -o pipefail; npm test 2>&1 | tee .harness-anchor/tests-<time>.log`, and write `timestamp`, `commit`, `artifacts`, `notes` and the status by hand. Without `pipefail` the exit code is that of `tee`.
 
-`/harness-anchor:verify` collects all this in a fresh context, and one such run is enough: it also satisfies the verification skill of superpowers.
+`/harness-anchor:verify` collects all this in a fresh context, and one such run is enough.

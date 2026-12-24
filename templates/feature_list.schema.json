@@ -130,6 +130,7 @@
         {
           "if": { "properties": { "status": { "const": "pass" } } },
           "then": {
+            "required": ["evidence"],
             "properties": {
               "evidence": {
                 "type": "object",
@@ -137,6 +138,10 @@
               }
             }
           }
+        },
+        {
+          "if": { "properties": { "status": { "const": "blocked" } } },
+          "then": { "required": ["blockedReason"] }
         }
       ]
     }

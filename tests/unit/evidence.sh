@@ -307,6 +307,33 @@ e pass; hasnt "and one number instead of a list is understood" "3 (Works offline
 mkdir "$P/.harness-anchor/ledger.lock"; touch -t 202001010000 "$P/.harness-anchor/ledger.lock"
 e run --criterion 2 -- true; is "a lock that was left behind long ago is no obstacle" "$rc $(get "c.length") $(ls -d "$P"/.harness-anchor/*.lock 2>/dev/null)" "0 3 "
 
+echo "=== old logs ==="
+ledger in-progress; e run --criterion 1 -- echo named; log=$(get "c[0].log" | tr -d '"')
+for f in "$log" .harness-anchor/npm-test-20250101T000000Z.log .harness-anchor/npm-test-20250101T000000Z-2.log .harness-anchor/mine.log; do echo x >> "$P/$f"; touch -t 202501010000 "$P/$f"; done
+ln -s gone-by-now "$P/.harness-anchor/a-check-20250101T000000Z.log" 2>/dev/null   # as if another check had just removed it
+e run --criterion 2 -- echo another; is "another check may be clearing them away as well" "$rc $(get "c.length")" "0 2"
+rm -f "$P/.harness-anchor/a-check-20250101T000000Z.log"
+if [ -e "$P/$log" ] && [ -e "$P/.harness-anchor/mine.log" ]; then ok "a log that the ledger names stays, however old, and so does a file of somebody else"; else bad "gone: $(ls "$P/.harness-anchor")"; fi
+left=$(find "$P/.harness-anchor" -name '*20250101*')
+if [ -n "$left" ]; then bad "still there: $left"; else ok "those of checks that are more than a month old and in no ledger go"; fi
+
+echo "=== two branches ==="
+# Each finishes a feature of its own. What this script writes stays where it was, so git can put them together.
+ledger planned; git -C "$P" add -A; git -C "$P" commit -qm "two features are planned"
+for who in ann:checkout:0 ben:reports:1; do IFS=: read -r branch id n <<< "$who"
+    git -C "$P" switch -qc "$branch" main; edit "l.features[$n].status = 'in-progress'"; echo "$id" > "$P/src/$id.py"; git -C "$P" add -A
+    e run --criterion 1 -- echo "the check of $id"; [ "$n" = 1 ] || e run --criterion 2,3 -- echo "the others"
+    e pass; is "$branch has finished $id" "$rc" 0; git -C "$P" add -A; git -C "$P" commit -qm "$id"
+done
+git -C "$P" switch -q main; git -C "$P" merge -q ann > /dev/null 2>&1; out=$(git -C "$P" merge ben 2>&1); rc=$?
+is "both go together without a conflict in the ledger" "$rc $(get "l.features.map((f) => [f.id, f.status, f.evidence.checks.length])")" '0 [["checkout","pass",2],["reports","pass",1]]'
+
+echo "=== an old Node ==="
+echo 'delete Array.prototype.at; delete Object.getPrototypeOf(Uint8Array.prototype).at;' > "$T/old.cjs"
+old="$T/old.cjs"; ! command -v cygpath >/dev/null 2>&1 || old=$(cygpath -m "$old")   # nobody translates a path inside this variable
+export NODE_OPTIONS="--require $old"; ledger in-progress; e run --criterion 1 -- touch "$T/ran-on-old"; unset NODE_OPTIONS
+is  "it is refused" "$rc" 2; has "with the version that is needed" "needs Node"; if [ -e "$T/ran-on-old" ]; then bad "but the check ran first"; else ok "before anything has run"; fi
+
 echo "=== outside git ==="
 rm -rf "$P/.git"; ledger in-progress; for c in 1 2 3; do e run --criterion $c -- echo "check $c"; done
 is    "there is no state of the code to compare" "$(get "['fingerprint' in c[0], 'commit' in c[0]]")" '[false,false]'

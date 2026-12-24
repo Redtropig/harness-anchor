@@ -11,9 +11,9 @@
 # (warn-only: silent skip, never an infra error in agent context).
 #
 # Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
-#   ha_session_project, ha_project_dir, ha_build_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
-#   ha_json_valid, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
-#   ha_commits_behind, ha_next_action, ha_cut, ha_within, ha_evidence.
+#   ha_session_project, ha_unused, ha_project_dir, ha_build_dir, ha_above, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
+#   ha_json_valid, ha_flist_facts, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
+#   ha_commits_behind, ha_next_action, ha_cut, ha_first, ha_within, ha_limited, ha_evidence.
 
 # ---- platform ----
 # HA_OS taxonomy: windows | darwin | linux. validate-anchor's HA_OS_TAXONOMY
@@ -71,6 +71,8 @@ ha_hook() {
         guard=$!
     } 2>/dev/null
     set +m
+    # Claude Code stops its hooks when the user presses Esc.
+    trap 'kill -9 -- "-$work" "-$guard" 2>/dev/null; rm -rf "$HA_TEMP" 2>/dev/null; exit 0' TERM INT HUP
     if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null
@@ -118,6 +120,17 @@ ha_session_project() {
     ha_find_project_root "${1:-}" || ha_find_project_root "${CLAUDE_PROJECT_DIR:-}"
 }
 
+ha_unused() {
+    # $1 = the field of HOOK_STDIN that has a path in it → is it certain that no project there
+    # uses this plugin? Then a hook has nothing to do. It runs after every edit and every turn in
+    # all projects of the user, so this looks before Python or Node is started, which takes longer
+    # than the rest together.
+    local at=""
+    [[ "$HOOK_STDIN" =~ \"$1\":\"(([^\"\\]|\\\\)+)\" ]] || return 1   # no plain answer
+    at="${BASH_REMATCH[1]//\\\\//}"
+    ! ha_session_project "$at" > /dev/null
+}
+
 ha_project_dir() {
     # $1 = a folder → the folder of the project it is in, or that folder itself if it is in
     # none. A script takes "the project" from here, because a session can start in any
@@ -148,6 +161,17 @@ ha_build_dir() {
         dir=$(dirname "$dir")
     done
     printf '%s' "${found:-$here}"
+}
+
+ha_above() {
+    # $1 = the name of a settings file → where it is, in the current folder or one above, up
+    # to the top of the repository.
+    local dir="$PWD"
+    while :; do
+        [ ! -f "$dir/$1" ] || { printf '%s' "$dir/$1"; return 0; }
+        [ ! -e "$dir/.git" ] && [ "$(dirname "$dir")" != "$dir" ] || return 0
+        dir=$(dirname "$dir")
+    done
 }
 
 # ---- engine detection (cached per process) ----
@@ -322,45 +346,75 @@ ha_json_valid() {
     esac
 }
 
-ha_flist_active() {
-    # $1 = feature_list.json → "id: name" of first in-progress feature, or the
-    # literal "(no in-progress feature)" when the file parses but none is
-    # in-progress. Empty output = no engine / unreadable (engines only —
-    # arbitrary user JSON is beyond the bash tier by design). ha_flist_trouble
-    # says which of the two it is.
+ha_flist_facts() {
+    # $1 = feature_list.json, $2 = feature_archive.json or nothing → what they say, one
+    # key=value per line: project, planned, in-progress, blocked, pass, archived (-1 if that
+    # file cannot be read), and "active=<id>: <name>" for each feature that is in-progress.
+    # Nothing without an engine, and nothing if the file has no list of features (engines
+    # only: arbitrary user JSON is beyond the bash tier by design). ha_flist_trouble says
+    # which of the two it is.
+    local facts=""
     [ -f "${1:-}" ] || return 0
     ha_json_engine_init
     case "$HA_JSON_ENGINE" in
         python3|python|py)
             # shellcheck disable=SC2086
-            $HA_PY - "$1" <<'PY' 2>/dev/null || true
+            facts=$($HA_PY - "$1" "${2:-}" <<'PY' 2>/dev/null || true
 import json, sys
-try:
-    with open(sys.argv[1], encoding='utf-8-sig') as f:
+def load(path):
+    with open(path, encoding="utf-8-sig") as f:
         d = json.load(f)
-    line = "(no in-progress feature)"
-    features = d.get('features', [])
-    assert isinstance(features, list)
-    for feat in features:
-        if isinstance(feat, dict) and feat.get('status') == 'in-progress':
-            line = "%s: %s" % (feat.get('id', '?'), feat.get('name', ''))
-            break
-    sys.stdout.buffer.write((line + "\n").encode('utf-8', 'replace'))
-except Exception:
-    pass
+    if not isinstance(d["features"], list):
+        raise ValueError
+    return d
+def line(key, value):
+    return "%s=%s" % (key, " ".join(str(value).split()))
+d = load(sys.argv[1])
+features = [f for f in d["features"] if isinstance(f, dict)]
+out = [line("project", d.get("project") or "(unnamed)")]
+out += [line("active", "%s: %s" % (f.get("id", "?"), f.get("name") or "")) for f in features if f.get("status") == "in-progress"]
+out += [line(k, sum(1 for f in features if f.get("status") == k)) for k in ("planned", "in-progress", "blocked", "pass")]
+if sys.argv[2]:
+    try:
+        out.append(line("archived", len(load(sys.argv[2])["features"])))
+    except Exception:
+        out.append("archived=-1")
+sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8", "replace"))
 PY
-            ;;
+) ;;
         node)
-            node -e '
-let d;
-try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); } catch (e) { process.exit(0); }
-let hit = null;
-for (const f of (d.features || [])) {
-    if (f && f.status === "in-progress") { hit = (f.id === undefined ? "?" : f.id) + ": " + (f.name || ""); break; }
+            facts=$(node -e '
+const load = (path) => {
+    const d = JSON.parse(require("fs").readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+    if (!Array.isArray(d.features)) throw new Error();
+    return d;
+};
+const line = (key, value) => key + "=" + String(value).trim().replace(/\s+/g, " ");
+const d = load(process.argv[1]);
+const features = d.features.filter((f) => f && typeof f === "object" && !Array.isArray(f));
+const out = [line("project", d.project || "(unnamed)")];
+for (const f of features) if (f.status === "in-progress") out.push(line("active", (f.id === undefined ? "?" : f.id) + ": " + (f.name || "")));
+for (const k of ["planned", "in-progress", "blocked", "pass"]) out.push(line(k, features.filter((f) => f.status === k).length));
+if (process.argv[2]) {
+    try { out.push(line("archived", load(process.argv[2]).features.length)); } catch (e) { out.push("archived=-1"); }
 }
-console.log(hit === null ? "(no in-progress feature)" : hit);
-' "$1" 2>/dev/null || true
-            ;;
+console.log(out.join("\n"));' "$1" "${2:-}" 2>/dev/null || true) ;;
+    esac
+    # Windows programs end a line with \r\n.
+    [ -z "$facts" ] || printf '%s\n' "${facts//$'\r'/}"
+}
+
+ha_flist_active() {
+    # $1 = feature_list.json → "id: name" of the feature that is in-progress, "2 at a time:
+    # a, b" if there are several, "(no in-progress feature)", or nothing if that is unknown.
+    local facts="" active="" ids=""
+    facts=$(ha_flist_facts "${1:-}")
+    [ -n "$facts" ] || return 0
+    active=$(sed -n 's/^active=//p' <<< "$facts")
+    case "$active" in
+        "")     echo "(no in-progress feature)" ;;
+        *$'\n'*) ids=$(sed 's/: .*//' <<< "$active"); echo "$(grep -c . <<< "$ids") at a time: ${ids//$'\n'/, }" ;;
+        *)      printf '%s\n' "$active" ;;
     esac
 }
 
@@ -386,7 +440,8 @@ ha_code_state() {
     # plugin's runtime files.
     # Empty when there is no telling: outside git, with more than 10,000 files, or with
     # another repository inside this one, such as a submodule, because git does not look
-    # into that. Nor is a home directory that is a repository worth the walk.
+    # into that. (The worktrees Claude Code makes in .claude/worktrees are left out: what happens
+    # there does not concern this one.) Nor is a home directory that is a repository worth the walk.
     local top=""
     top=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || return 0
     [ ! "$top" -ef "${HOME:-}" ] || return 0
@@ -395,7 +450,7 @@ ha_code_state() {
         tmp=$(ha_temp -d) || exit 0
         trap 'rm -rf "$tmp"' EXIT
         git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard \
-            -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' > "$tmp/names" || exit 0
+            -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' ':(top,exclude).claude/worktrees' > "$tmp/names" || exit 0
         [ "$(tr -dc '\0' < "$tmp/names" | wc -c)" -le "${HA_MAX_FILES:-10000}" ] || exit 0
         if stat -c %s . >/dev/null; then stat=(stat -c '%f %s %y %n'); else stat=(stat -f '%p %z %Fm %N'); fi
         xargs -0 "${stat[@]}" -- < "$tmp/names" > "$tmp/facts" 2>&1   # an error for a deleted file
@@ -517,6 +572,14 @@ ha_cut() {
     ) 2>/dev/null
 }
 
+ha_first() {
+    # $1 = how many, $2 = lines → the first ones, and how many more there are.
+    local all=""
+    all=$(grep -c . <<< "$2")
+    head -n "$1" <<< "$2"
+    [ "$all" -le "$1" ] || echo "… and $((all - $1)) more"
+}
+
 ha_within() {
     # $1 = seconds, then a command, which is stopped after that time. For hooks: whatever
     # the command has started goes on until the hook ends, and is stopped with it. That is
@@ -535,6 +598,28 @@ ha_within() {
     wait "$guard" 2>/dev/null
     cat "$out"
     rm -f "$out"
+    return "$result"
+}
+
+ha_limited() {
+    # $1 = seconds, $2 = a file for the output, then a command → its result, or 124 if it was
+    # stopped, together with whatever it had started. For a script that runs a program of the
+    # user's. (In a hook, ha_within: there everything ends with the hook.) What the command
+    # leaves running when it ends by itself, such as a server, goes on.
+    local limit="$1" out="$2" work="" guard="" result=0
+    shift 2
+    set -m   # each job in a process group of its own, as in ha_hook
+    {
+        "$@" > "$out" 2>&1 < /dev/null &
+        work=$!
+        { sleep "$limit"; : > "$out.late"; kill -9 -- "-$work"; } > /dev/null 2>&1 < /dev/null &
+        guard=$!
+    } 2>/dev/null
+    set +m
+    wait "$work" 2>/dev/null; result=$?
+    kill -9 -- "-$guard" 2>/dev/null
+    wait "$guard" 2>/dev/null
+    [ ! -e "$out.late" ] || { rm -f "$out.late"; result=124; }
     return "$result"
 }
 

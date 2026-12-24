@@ -101,6 +101,18 @@ order   "a ## in a code block is no heading"                $'# TITLE\n\n## FIRS
 printf '# TITLE\n' > "$TMP/p.md"
 if printf '## 2026-05-01 NEW\n\n### Achieved\n\n```md\n## an example\n```\n' | node "$PP" "$TMP/p.md" - 2>/dev/null; then ok "and does not count"; else bad "an example in a code block was taken for a heading"; fi
 
+# Written in one step: a reader never sees half of it, and what goes wrong leaves the old one.
+D="$TMP/step"; mkdir -p "$D/real"; printf '# Log\n' > "$D/real/progress.md"
+ln -s real/progress.md "$D/progress.md" 2>/dev/null; chmod 640 "$D/real/progress.md"
+if [ -L "$D/progress.md" ] && [ "$(ls -l "$D/real/progress.md" | cut -c1-10)" = "-rw-r-----" ]; then
+    printf '## 2026-12-23 — one\n\n- work\n' | node "$PP" "$D/progress.md" -
+    if [ -L "$D/progress.md" ] && grep -q '^## 2026-12-23' "$D/real/progress.md"; then ok "a link stays a link"; else bad "the link is gone, or the entry"; fi
+    if [ "$(ls -l "$D/real/progress.md" | cut -c1-10)" = "-rw-r-----" ]; then ok "with the same permissions"; else bad "$(ls -l "$D/real/progress.md")"; fi
+else echo "  SKIP a progress.md that is a link: this system has no links, or no permissions"; fi
+before=$(cat "$D/real/progress.md"); mkdir "$D/real/progress.md.new"
+if printf '## 2026-12-24 — two\n' | node "$PP" "$D/real/progress.md" - 2>/dev/null; then bad "it says that it has written, and could not"; else ok "it says so if it could not write"; fi
+if [ "$(cat "$D/real/progress.md")" = "$before" ] && [ -d "$D/real/progress.md.new" ]; then ok "and the old one is still there, and so is what was in the way"; else bad "changed"; fi
+
 echo ""
 echo " Pass: $PASS  Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

@@ -172,6 +172,15 @@ if [ "$HA_JSON_ENGINE" != "none" ]; then
     printf '{ "features": [ {"id":"f","name":"结—","status":"in-progress"} ] }' > "$ROOT/zh.json"
     printf '{"features":["a note",{"id":"a","name":"A","status":"in-progress"}]}' > "$ROOT/odd.json"
     expect_eq "what is no feature is passed over" "$(ha_flist_active "$ROOT/odd.json")" "a: A"
+    printf '{"features":[{"id":"a","name":"A","status":"in-progress"},{"id":"b","name":"B","status":"in-progress"},{"id":"c","status":"pass"}]}' > "$ROOT/two.json"
+    for engine in "" node; do   # both answer the same
+        [ -z "$engine" ] || command -v node >/dev/null 2>&1 || continue
+        expect_eq "two at a time are both named${engine:+, with Node}" "$(HA_JSON_ENGINE=$engine ha_flist_active "$ROOT/two.json")" "2 at a time: a, b"
+        for shape in '[{"id":"a","status":"in-progress"}]' '{"features":null}' '{}' '"text"'; do
+            printf '%s' "$shape" > "$ROOT/shape.json"
+            expect_eq "no list of features, no answer${engine:+, with Node}: $shape" "$(HA_JSON_ENGINE=$engine ha_flist_facts "$ROOT/shape.json")" ""
+        done
+    done
     printf '\357\273\277{"features":[{"id":"a","name":"A","status":"in-progress"}]}' > "$ROOT/odd.json"
     expect_eq "nor does the mark some Windows programs put first matter" "$(ha_flist_active "$ROOT/odd.json")" "a: A"
     ! command -v node >/dev/null 2>&1 || expect_eq "nor to Node" "$(HA_JSON_ENGINE=node ha_flist_active "$ROOT/odd.json")" "a: A"

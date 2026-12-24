@@ -13,28 +13,18 @@ You look at recent changes and ask whether they still fit the project. You have 
 1. **Rules.**
 
    ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/scripts/golden-rules-check.sh" --target "$(pwd)"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/golden-rules-check.sh"
    ```
 
    It runs the check of every rule in `golden-rules.md`. `FINDINGS` are candidates: read them and decide. `CHECK-ERROR` means that the check itself is broken; report that, it is not a clean result. Rules marked `[MANUAL]` are for you to compare with the change. The conventions in `AGENTS.md` count too. If it ends with rules that are older than half a year, name them under Questions, and say for which of them you no longer find the reason in the code.
 
-2. **Documents.**
+2. **Documents.** Take from the diff the names it has renamed, removed or given another behaviour: functions, commands, options, files, settings. Look for each in the documents (`git grep -nw '<name>' -- '*.md'`) and read what they say about it. A document can also describe the behaviour without the name, so read the part of `README.md` and `AGENTS.md` that is about what has changed. `progress.md` tells the past and is not out of date.
 
    ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/scripts/doc-drift-scan.sh" --target "$(pwd)"
-   ```
-
-   It lists sentences that mention a function the change has touched. Decide for each whether it is still true. The match is by the beginning of a word, so a function called `get` or `read` brings many rows that mean nothing.
-
-   Read what it prints to stderr: that is what it has covered. After `skipped`, `not searched` or `PARTIAL`, a short list or an empty one does not mean that the documents are right. It knows functions only, not variables, macros or types, and not every language.
-
-   ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/instructions-check.mjs" --target "$(pwd)"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/instructions-check.mjs"
    ```
 
    This lists files, links, npm scripts and make targets that `AGENTS.md` or `CLAUDE.md` names and that are not there any more. Read each line first: it may speak of the past, or of another folder. If it sends its reader to something that is gone, it is at least a `should`, because an agent will follow it.
-
-   Then look yourself for what that script does not know: commands and options that the change has renamed or removed and that `AGENTS.md`, `CLAUDE.md` or `README.md` still names, and files that `README.md` names.
 
 3. **The code itself:**
    - something the project already has, written again
@@ -56,7 +46,7 @@ Report what conflicts with a rule, a convention or the code around it, and not w
 - [must | should | could] <file:line>: <what, and what it conflicts with>. <the smallest change that settles it>
 
 ### Not covered
-- <broken checks, and what the scan did not search>
+- <broken checks, and what you did not look at>
 
 ### Questions
 - <what may be deliberate>

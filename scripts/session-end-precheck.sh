@@ -14,10 +14,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# Platform layer (v0.13.0): engine discovery (python3→python→py→node).
 # shellcheck disable=SC1091
-. "$SCRIPT_DIR/lib/portable.sh" 2>/dev/null || true
-command -v ha_platform_init >/dev/null 2>&1 && ha_platform_init
+. "$SCRIPT_DIR/lib/portable.sh" || exit 1
+ha_platform_init
 TARGET="."; SKIP_INIT=0
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -32,106 +31,46 @@ while [ $# -gt 0 ]; do
 done
 
 given=$(cd "$TARGET" && pwd)
-if command -v ha_project_dir >/dev/null 2>&1; then TARGET=$(ha_project_dir "$TARGET"); fi
+TARGET=$(ha_project_dir "$TARGET")
 
 echo "## Session-end pre-check — $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 [ "$TARGET" = "$given" ] || echo "Project folder: $TARGET"
 echo ""
 
-# ---- 1. Active feature + counts (python3→node engine, key=value protocol) ----
+# ---- 1. Active feature + counts ----
 echo "### Active feature"
 FLIST="$TARGET/feature_list.json"
 if [ ! -f "$FLIST" ]; then
+    # Its init.sh is somebody else's, so nothing here runs it.
     echo "(no feature_list.json — un-anchored; suggest /harness-anchor:anchor)"
+    exit 0
+fi
+facts=$(ha_flist_facts "$FLIST")
+if [ -z "$facts" ]; then
+    echo "(unknown: $(ha_flist_trouble))"
 else
-    facts=""
-    HA_PY="${HA_PY:-}"
-    command -v ha_python >/dev/null 2>&1 && HA_PY=$(ha_python || true)
-    if [ -n "$HA_PY" ] && [ "${HA_JSON_ENGINE:-}" != "node" ]; then
-        # shellcheck disable=SC2086
-        facts=$($HA_PY - "$FLIST" <<'PY' 2>/dev/null || true
-import json, sys
-def clean(s): return str(s).replace("\n", " ").replace("\t", " ")
-try:
-    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
-    features = d.get("features", [])
-    assert isinstance(features, list)
-except Exception:
-    sys.exit(3)
-counts = {}
-active = None
-for f in features:
-    if not isinstance(f, dict):
-        continue
-    s = f.get("status", "unknown")
-    counts[s] = counts.get(s, 0) + 1
-    if s == "in-progress" and active is None:
-        active = f
-if active is not None:
-    print("active=%s: %s" % (clean(active.get("id", "?")), clean(active.get("name", ""))))
-print("counts=planned %d / in-progress %d / pass %d / blocked %d" % (
-    counts.get("planned", 0), counts.get("in-progress", 0),
-    counts.get("pass", 0), counts.get("blocked", 0)))
-PY
-)
-    fi
-    if [ -z "$facts" ] && command -v node >/dev/null 2>&1; then
-        facts=$(node -e '
-const fs = require("fs");
-const clean = s => String(s).replace(/[\n\t]/g, " ");
-let d; try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); } catch (e) { process.exit(3); }
-if (!Array.isArray(d.features === undefined ? [] : d.features)) process.exit(3);
-const counts = {}; let active = null;
-for (const f of (d.features || []).filter((f) => f && typeof f === "object")) {
-    const s = f.status || "unknown";
-    counts[s] = (counts[s] || 0) + 1;
-    if (s === "in-progress" && active === null) active = f;
-}
-if (active !== null) console.log("active=" + clean(active.id || "?") + ": " + clean(active.name || ""));
-console.log("counts=planned " + (counts["planned"]||0) + " / in-progress " + (counts["in-progress"]||0)
-    + " / pass " + (counts["pass"]||0) + " / blocked " + (counts["blocked"]||0));
-' "$FLIST" 2>/dev/null || true)
-    fi
-    # Windows python/node emit \r\n; strip stray CR from the multi-line facts. (v0.13.0)
-    facts="${facts//$'\r'/}"
-    if [ -z "$facts" ]; then
-        echo "(unknown: $(ha_flist_trouble 2>/dev/null || echo "feature_list.json could not be read"))"
-    else
-        av=$(printf '%s\n' "$facts" | sed -n 's/^active=//p')
-        cv=$(printf '%s\n' "$facts" | sed -n 's/^counts=//p')
-        if [ -n "$av" ]; then echo "- **${av%%:*}**:${av#*:}"; else echo "- (no in-progress feature)"; fi
-        echo "- counts: $cv"
-    fi
+    if grep -q '^active=' <<< "$facts"; then sed -n 's/^active=\([^:]*\):/- **\1**:/p' <<< "$facts"; else echo "- (no in-progress feature)"; fi
+    echo "- counts: $(for k in planned in-progress pass blocked; do sed -n "s/^$k=/$k /p" <<< "$facts"; done | paste -sd / - | sed 's,/, / ,g')"
 fi
 echo ""
 
-# ---- 2. init.sh under a 60s SIGKILL watchdog ----
+# ---- 2. init.sh, for a minute at most ----
 echo "### init.sh"
+LIMIT="${HA_INIT_LIMIT:-60}"
 if [ "$SKIP_INIT" -eq 1 ]; then
     echo "- init.sh: SKIPPED (--skip-init)"
 elif [ ! -f "$TARGET/init.sh" ]; then
     echo "- init.sh: (no init.sh)"
 else
-    of=$(mktemp); rf=$(mktemp)
-    ( cd "$TARGET" && bash init.sh > "$of" 2>&1; echo $? > "$rf" ) &
-    ip=$!
-    ( sleep 60; kill -9 "$ip" 2>/dev/null ) >/dev/null 2>&1 &
-    wd=$!
-    wait "$ip" 2>/dev/null
-    kill -9 "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
-    if [ ! -s "$rf" ]; then
-        echo "- init.sh: TIMEOUT (>60s)"
-        tail -5 "$of" 2>/dev/null | sed 's/^/    /'
-    else
-        irc=$(tr -cd '0-9' < "$rf"); irc="${irc:-1}"
-        if [ "$irc" -eq 0 ]; then
-            echo "- init.sh: PASS (exit 0)"
-        else
-            echo "- init.sh: FAIL (exit $irc)"
-            tail -5 "$of" 2>/dev/null | sed 's/^/    /'
-        fi
-    fi
-    rm -f "$of" "$rf"
+    of=$(mktemp)
+    ( cd "$TARGET" && ha_limited "$LIMIT" "$of" bash init.sh ); irc=$?
+    case "$irc" in
+        0)   echo "- init.sh: PASS (exit 0)" ;;
+        124) echo "- init.sh: TIMEOUT (>${LIMIT}s), stopped with everything it had started" ;;
+        *)   echo "- init.sh: FAIL (exit $irc)" ;;
+    esac
+    [ "$irc" -eq 0 ] || tail -5 "$of" | sed 's/^/    /'
+    rm -f "$of"
 fi
 echo ""
 
@@ -146,9 +85,7 @@ echo ""
 
 # ---- 4. Ledger validation ----
 echo "### Ledger validation (feature-list-validate)"
-if [ ! -f "$FLIST" ]; then
-    echo "- (no feature_list.json)"
-elif command -v node >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/feature-list-validate.mjs" ]; then
+if command -v node >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/feature-list-validate.mjs" ]; then
     if lv=$(node "$SCRIPT_DIR/feature-list-validate.mjs" "$FLIST" 2>&1); then
         echo "- ledger: OK"
         [ -z "$lv" ] || printf '%s\n' "$lv"
@@ -179,33 +116,20 @@ NOT_RUNTIME=(':(top)' ':(top,exclude,glob)**/.harness-anchor/**')
 
 # Paths are shown to a reader, so they are printed as they are, not escaped. git
 # still puts quotes around one with a space.
-GIT=(git -C "$TARGET" -c core.quotePath=false)
+GIT=(git -C "$TARGET" -c core.quotePath=false -c status.relativePaths=true)
 
 # ---- 5. Working tree, two columns (state files vs source) ----
 echo "### Working tree"
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
+    # A state file is one of these in the project's folder. In another one the same name is
+    # source: docker/db/init.sh, docs/progress.md.
+    own='^...(AGENTS\.md|feature_list\.json|feature_list\.schema\.json|progress\.md|progress-archive\.md|session-handoff\.md|golden-rules\.md|feature_archive\.json|init\.sh)$'
     porcelain=$("${GIT[@]}" status --short -- "${NOT_RUNTIME[@]}" 2>/dev/null || true)
-    state_lines=""; source_lines=""
-    while IFS= read -r line; do
-        [ -n "$line" ] || continue
-        path="${line#???}"
-        path="${path#* -> }"
-        base=$(basename "${path%\"}")
-        case "$base" in
-            AGENTS.md|feature_list.json|feature_list.schema.json|progress.md|progress-archive.md|session-handoff.md|PROJECT-TOC.md|golden-rules.md|feature_archive.json|context-budget.md|init.sh)
-                state_lines="${state_lines}    ${line}
-" ;;
-            *)
-                source_lines="${source_lines}    ${line}
-" ;;
-        esac
-    done <<EOF
-$porcelain
-EOF
-    echo "state files:"
-    if [ -n "$state_lines" ]; then printf '%s' "$state_lines"; else echo "    (clean)"; fi
-    echo "source/other:"
-    if [ -n "$source_lines" ]; then printf '%s' "$source_lines"; else echo "    (clean)"; fi
+    column() { # $1 = its lines
+        if [ -n "$1" ]; then ha_first 50 "$1" | sed 's/^/    /'; else echo "    (clean)"; fi
+    }
+    echo "state files:"; column "$(grep -E "$own" <<< "$porcelain")"
+    echo "source/other:"; column "$(grep -vE "$own" <<< "$porcelain")"
 else
     echo "(not a git repo)"
 fi
@@ -219,13 +143,13 @@ echo ""
 # false-positive — the human adjudicates).
 echo "### Secrets scan (state files)"
 sec_hits=0
-for sf in AGENTS.md feature_list.json feature_archive.json progress.md progress-archive.md session-handoff.md golden-rules.md context-budget.md PROJECT-TOC.md init.sh; do
+for sf in AGENTS.md feature_list.json feature_archive.json progress.md progress-archive.md session-handoff.md golden-rules.md init.sh; do
     p="$TARGET/$sf"
     [ -f "$p" ] || continue
     while IFS= read -r pl; do
         [ -n "$pl" ] || continue
         pat="${pl%|*}"; label="${pl##*|}"
-        lines=$(grep -nE "$pat" "$p" 2>/dev/null | head -5 | cut -d: -f1 | tr '\n' ' ')
+        lines=$(grep -nE -e "$pat" "$p" 2>/dev/null | head -5 | cut -d: -f1 | tr '\n' ' ')
         for ln in $lines; do
             echo "- SECRET? ${sf}:${ln} (${label}) — redact before committing"
             sec_hits=$((sec_hits + 1))
@@ -234,10 +158,11 @@ for sf in AGENTS.md feature_list.json feature_archive.json progress.md progress-
 AKIA[0-9A-Z]{16}|aws-access-key
 (ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}|github-token
 github_pat_[A-Za-z0-9_]{22,}|github-fine-grained-pat
-sk-[A-Za-z0-9_-]{20,}|api-secret-key
+(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|api-secret-key
 xox[baprs]-[A-Za-z0-9-]{10,}|slack-token
 -----BEGIN [A-Z ]*PRIVATE KEY-----|private-key
 [Bb]earer +[A-Za-z0-9._~+/-]{16,}|bearer-token
+[A-Z0-9_]*(KEY|SECRET|TOKEN|PASSWORD|PASSWD)=["']?[^"' $<{]{12,}|environment-variable
 (api[_-]?key|secret|token|password|passwd)["' ]*[:=]["' ]*[^"' ]{12,}|credential-assignment
 PATTERNS
 done

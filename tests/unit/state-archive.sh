@@ -9,7 +9,7 @@
 #   5. idempotent: a second run is a no-op
 #   6. malformed JSON -> exit 1, no writes
 #   7. same id in archive with DIFFERENT content -> abort, no writes
-#   8. crash residue (identical content already archived) -> converges (hot shrinks)
+#   8. crash residue (features archived already) -> converges (hot shrinks)
 #   9. repeat archival prepends newer block above older archive content
 # shellcheck disable=SC2086  # every $PYBIN call site word-splits intentionally ("py -3")
 set -uo pipefail
@@ -227,7 +227,7 @@ echo "=== 12. a log whose lines separate entries, not the header ==="
 D="$TMP/lines"; mkdir -p "$D"
 { printf '# Log\n'; for i in $(seq 22 -1 1); do printf '\n## Session %d\n\n- work item %d\n\n---\n' "$i" "$i"; done; } > "$D/progress.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1)
-if grep -q '22 sections → keep 20, archive 2 ' <<< "$out"; then ok "every entry is counted, the first one too"; else bad "miscounted: $out"; fi
+if grep -q '22 sections → keep 20, archive 2$' <<< "$out"; then ok "every entry is counted, the first one too"; else bad "miscounted: $out"; fi
 if [ "$(sed '/^$/d' "$D/progress.md" | sed -n '1p;3p')" = $'# Log\n## Session 22' ]; then ok "the title stays on top"; else bad "the file starts with: $(head -5 "$D/progress.md")"; fi
 if [ "$(grep -c '^## Session' "$D/progress.md")" = 20 ] && [ "$(grep '^## ' "$D/progress-archive.md" | paste -sd ' ' -)" = "## Session 2 ## Session 1" ]; then
     ok "the two oldest moved"; else bad "archive has: $(grep '^## ' "$D/progress-archive.md")"; fi
@@ -237,18 +237,76 @@ D="$TMP/quoted"; mkdir -p "$D"
 quoted() { printf '\n## 2026-06-01 — Session %d\n\n```\n## main...origin/main\n M a.c\n```\n' "$1"; }
 { printf '# Log\n'; for i in $(seq 22 -1 1); do quoted "$i"; done; } > "$D/progress.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1)
-if grep -q '22 sections → keep 20, archive 2 ' <<< "$out"; then ok "it does not count"; else bad "miscounted: $out"; fi
+if grep -q '22 sections → keep 20, archive 2$' <<< "$out"; then ok "it does not count"; else bad "miscounted: $out"; fi
 if [ "$(sed -n '/Session 1$/,$p' "$D/progress-archive.md")" = "$(quoted 1 | sed 1d)" ]; then ok "and is moved as it was"; else bad "changed on the way: $(sed -n '/Session 1$/,$p' "$D/progress-archive.md")"; fi
 { printf '# Log\n'; quoted 23; sed 1d "$D/progress.md"; } > "$D/p" && mv "$D/p" "$D/progress.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && grep -q '21 sections → keep 20, archive 1 ' <<< "$out"; then ok "nor does it get in the way of the next time"; else bad "exit $rc: $out"; fi
+if [ "$rc" -eq 0 ] && grep -q '21 sections → keep 20, archive 1$' <<< "$out"; then ok "nor does it get in the way of the next time"; else bad "exit $rc: $out"; fi
 { printf '# Log\n'; for i in $(seq 22 -1 1); do quoted "$i"; done; } | sed $'s/$/\r/' > "$D/progress.md"; rm "$D/progress-archive.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1)
-if grep -q '22 sections → keep 20, archive 2 ' <<< "$out"; then ok "with the line ends of Windows, too"; else bad "miscounted with CRLF: $out"; fi
+if grep -q '22 sections → keep 20, archive 2$' <<< "$out"; then ok "with the line ends of Windows, too"; else bad "miscounted with CRLF: $out"; fi
 # One entry that never closes its block must not hide all the older ones.
 { printf '# Log\n\n## 2026-06-01 — Session 23\n\n```\nnpm test\n'; for i in $(seq 22 -1 1); do printf '\n## 2026-06-01 — Session %d\n\n- work\n' "$i"; done; } > "$D/progress.md"; rm "$D/progress-archive.md"
 out=$(node "$ARCHIVE" --target "$D" 2>&1)
-if grep -q '23 sections → keep 20, archive 3 ' <<< "$out"; then ok "a block that is never closed hides nothing"; else bad "miscounted: $out"; fi
+if grep -q '23 sections → keep 20, archive 3$' <<< "$out"; then ok "a block that is never closed hides nothing"; else bad "miscounted: $out"; fi
+
+echo "=== 14. entries have no key: two may have the same heading, or the same text ==="
+D="$TMP/same"; mkdir -p "$D"
+entry() { printf '\n## %s\n\n%s\n' "$1" "$2"; }
+{ printf '# Log\n'; for i in $(seq 20 -1 3); do entry "2026-11-$i — other" "- work $i"; done
+  entry "2026-11-01 — checkout" "- afternoon"; entry "2026-11-01 — checkout" "- morning"; } > "$D/progress.md"
+for i in 21 22 23; do   # one more session each time, so that the two leave in two runs
+    { printf '# Log\n'; entry "2026-12-$i — later" "- work"; sed 1d "$D/progress.md"; } > "$D/p" && mv "$D/p" "$D/progress.md"
+    out=$(node "$ARCHIVE" --target "$D" 2>&1) || bad "run $i: $out"
+done
+if [ "$(grep -h 'afternoon\|morning' "$D/progress-archive.md" | paste -sd ' ' -)" = "- afternoon - morning" ]; then ok "two sessions of one day are both moved, the newer one on top"; else bad "of the two, the archive has: $(grep -h 'afternoon\|morning' "$D/progress-archive.md" | paste -sd ' ' -)"; fi
+D="$TMP/parts"; mkdir -p "$D"
+{ printf '# Log\n'; for i in $(seq 24 -1 13); do entry "2026-11-$i — work" "- done $i"; entry "Open" "None."; done; } > "$D/progress.md"
+before=$(grep -c '^None\.$' "$D/progress.md")
+node "$ARCHIVE" --target "$D" >/dev/null 2>&1
+if [ "$(cat "$D/progress.md" "$D/progress-archive.md" | grep -c '^None\.$')" = "$before" ]; then ok "a part that is the same in every entry is not lost"; else bad "of $before parts $(cat "$D/progress.md" "$D/progress-archive.md" | grep -c '^None\.$') are left"; fi
+
+echo "=== 15. a ledger that is too long: fewer than ten stay ==="
+# hooks/session-start calls it too long above this many bytes, and sends people here.
+limit=$(sed -nE 's/.*feature_list\.json:([0-9]+).*/\1/p' "$PLUGIN_ROOT/hooks/session-start")
+D="$TMP/long"; mkdir -p "$D"
+$PYBIN - "$D/feature_list.json" <<'PY'
+import json, sys
+feats = [{"id": f"open-{i}", "name": "O", "status": "planned", "done_criteria": ["x"]} for i in range(3)]
+feats += [{"id": f"done-{i:02d}", "name": "D", "status": "pass", "done_criteria": ["x"], "completedAt": f"2026-03-{i:02d}T00:00:00Z",
+           "evidence": {"notes": "n" * 4000}} for i in range(1, 11)]
+json.dump({"project": "t", "features": feats}, open(sys.argv[1], "w"), indent=2)
+PY
+out=$(node "$ARCHIVE" --target "$D" 2>&1)
+size=$(wc -c < "$D/feature_list.json" | tr -d ' ')
+if [ -n "$limit" ] && [ "$size" -le "$limit" ]; then ok "it is short enough for hooks/session-start afterwards"; else bad "$size bytes, and the limit is ${limit:-not found}: $out"; fi
+if grep -q '"done-10"' "$D/feature_list.json" && grep -q '"done-01"' "$D/feature_archive.json" && [ "$(grep -c '"open-' "$D/feature_list.json")" = 3 ]; then ok "the oldest have moved, and no open feature"; else bad "$(grep -h '"id"' "$D/feature_list.json" | tr -d '\n')"; fi
+if grep -q 'nothing to archive' <<< "$(node "$ARCHIVE" --target "$D" 2>&1)"; then ok "a second run is a no-op"; else bad "a second run has moved more"; fi
+$PYBIN - "$D/feature_list.json" <<'PY'
+import json, sys
+feats = [{"id": f"done-{i}", "name": "D", "status": "pass", "done_criteria": ["x"], "completedAt": f"2026-04-0{i}T00:00:00Z",
+          "evidence": {"notes": "n" * 30000}} for i in range(1, 6)]
+json.dump({"project": "t", "features": feats}, open(sys.argv[1], "w"), indent=2)
+PY
+node "$ARCHIVE" --target "$D" >/dev/null 2>&1
+if [ "$(grep -c '"id"' "$D/feature_list.json")" = 3 ]; then ok "the three newest always stay"; else bad "$(grep -c '"id"' "$D/feature_list.json") stay"; fi
+
+echo "=== 16. how it writes ==="
+D="$TMP/write"; mkdir -p "$D"; make_progress "$D" 25; make_features "$D" 15
+$PYBIN - "$D/feature_list.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); json.dump(d, open(sys.argv[1], "w"), indent="\t")
+PY
+mkdir -p "$D/.harness-anchor/progress.md.new"   # the last file cannot be written, as if the disk were full
+out=$(node "$ARCHIVE" --target "$D" 2>&1); rc=$?
+if [ "$rc" -eq 1 ] && [ -f "$D/progress-archive.md" ] && grep -q 'Session 5$' "$D/progress.md"; then ok "the archive comes first, so an interrupted run has lost nothing"; else bad "exit $rc: $out"; fi
+rmdir "$D/.harness-anchor/progress.md.new"
+node "$ARCHIVE" --target "$D" >/dev/null 2>&1
+if grep -q '^	"features"' "$D/feature_list.json"; then ok "the ledger keeps its indentation"; else bad "$(sed -n 2p "$D/feature_list.json")"; fi
+make_features "$D" 15; rm -f "$D/feature_archive.json"; mkdir -p "$D/.harness-anchor/ledger.lock"
+( sleep 1; [ ! -e "$D/feature_archive.json" ] || touch "$D/early"; rmdir "$D/.harness-anchor/ledger.lock" ) &
+node "$ARCHIVE" --target "$D" >/dev/null 2>&1; wait
+if [ -f "$D/feature_archive.json" ] && [ ! -e "$D/early" ]; then ok "it waits for evidence.mjs to be done with the ledger"; else bad "it did not wait"; fi
 
 echo ""
 echo "==================================="

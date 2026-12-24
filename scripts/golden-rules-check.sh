@@ -35,7 +35,7 @@
 set -uo pipefail
 
 # shellcheck disable=SC1091
-. "$(dirname "$0")/lib/portable.sh" 2>/dev/null || true
+. "$(dirname "$0")/lib/portable.sh" || exit 1
 TARGET="."
 COUNT_ONLY=0
 while [ $# -gt 0 ]; do
@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if command -v ha_project_dir >/dev/null 2>&1; then TARGET=$(ha_project_dir "$TARGET"); fi
+TARGET=$(ha_project_dir "$TARGET")
 GR_FILE="$TARGET/golden-rules.md"
 if [ ! -f "$GR_FILE" ]; then
     if [ "$COUNT_ONLY" -eq 1 ]; then echo "0 0"; else echo "no golden-rules.md"; fi
@@ -117,20 +117,14 @@ if [ "$total" -eq 0 ]; then
     exit 0
 fi
 
-# ---- Run one command under a 5s SIGKILL watchdog (macOS-safe; see hooks) ----
+# ---- Run one command, for 5 seconds at most ----
+LIMIT="${HA_CHECK_LIMIT:-5}"
 run_check() { # $1 = cmd → sets: verdict, evidence (first 10 lines), out_lines
-    of=$(mktemp); rf=$(mktemp)
-    ( cd "$TARGET" && bash -c "$1" > "$of" 2>&1; echo $? > "$rf" ) &
-    cp_=$!
-    ( sleep 5; kill -9 "$cp_" 2>/dev/null ) >/dev/null 2>&1 &
-    wd=$!
-    wait "$cp_" 2>/dev/null
-    kill -9 "$wd" 2>/dev/null
-    wait "$wd" 2>/dev/null
-    if [ ! -s "$rf" ]; then
-        verdict="CHECK-ERROR (timeout >5s)"; evidence=""; out_lines=0
+    of=$(mktemp)
+    ( cd "$TARGET" && ha_limited "$LIMIT" "$of" bash -c "$1" ); rc=$?
+    if [ "$rc" -eq 124 ]; then
+        verdict="CHECK-ERROR (timeout >${LIMIT}s)"; evidence=""; out_lines=0
     else
-        rc=$(tr -cd '0-9' < "$rf"); rc="${rc:-1}"
         out_lines=$(wc -l < "$of" | tr -cd '0-9'); out_lines="${out_lines:-0}"
         if [ "$rc" -gt 1 ]; then
             verdict="CHECK-ERROR (exit $rc)"
@@ -146,7 +140,7 @@ run_check() { # $1 = cmd → sets: verdict, evidence (first 10 lines), out_lines
             verdict="CLEAN"; evidence=""
         fi
     fi
-    rm -f "$of" "$rf"
+    rm -f "$of"
 }
 
 while IFS=$'\t' read -r rid rtitle rcheck; do

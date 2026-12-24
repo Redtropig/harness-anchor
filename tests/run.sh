@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# run.sh — Runs the unit tests and the hook contracts, as many at a time as there are processors.
+# run.sh — Runs tests, as many at a time as there are processors.
 #
-# Usage: run.sh [--verbose] [<folder or file>...]     without a name: tests/unit and tests/hook-contracts
+# Usage: run.sh [--verbose] [<folder or file>...]
+#   Without a name: the unit tests, the hook contracts, and tests/posix-compat.sh and
+#   tests/windows-compat.sh, which look for what does not work on another system.
 #   It prints a line for each test, then everything that a failed one has printed. A test
 #   that has nothing to run with prints "SKIP: <why>", and is not counted as passed. One that
 #   leaves out some of its cases prints "  SKIP <which, and why>" for each, and is.
@@ -14,7 +16,7 @@ set -uo pipefail
 
 verbose=0
 [ "${1:-}" != --verbose ] || { verbose=1; shift; }
-if [ $# -eq 0 ]; then cd "$(dirname "$0")/.." || exit 2; set -- tests/unit tests/hook-contracts; fi
+if [ $# -eq 0 ]; then cd "$(dirname "$0")/.." || exit 2; set -- tests/unit tests/hook-contracts tests/posix-compat.sh tests/windows-compat.sh; fi
 
 files=()
 for given; do

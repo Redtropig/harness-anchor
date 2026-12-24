@@ -29,12 +29,12 @@ EOF
 # ---- full pass path ----
 mkproj "$ROOT/ok"
 printf '#!/bin/sh\necho env ok\nexit 0\n' > "$ROOT/ok/init.sh"; chmod +x "$ROOT/ok/init.sh"
-mkdir "$ROOT/ok/sub dir"; echo a > "$ROOT/ok/sub dir/session-handoff.md"
+mkdir "$ROOT/ok/sub dir" "$ROOT/ok/docs"; echo a > "$ROOT/ok/sub dir/session-handoff.md"; echo a > "$ROOT/ok/docs/progress.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm init )
 echo new > "$ROOT/ok/newfile.c"
 echo new > "$ROOT/ok/模块 b.c"   # git prints such a path escaped
 echo touch >> "$ROOT/ok/progress.md"
-echo touch >> "$ROOT/ok/sub dir/session-handoff.md"
+echo touch >> "$ROOT/ok/sub dir/session-handoff.md"; echo touch >> "$ROOT/ok/docs/progress.md"
 
 out=$(bash "$PC" --target "$ROOT/ok")
 expect_contains "header"        "## Session-end pre-check" "$out"
@@ -45,8 +45,9 @@ expect_contains "tree state col"   "state files:" "$out"
 expect_contains "tree state entry" "progress.md" "$out"
 expect_contains "tree source col"  "source/other:" "$out"
 expect_contains "tree source entry" "newfile.c" "$out"
-expect_contains "a state file below a directory with a space is a state file" "session-handoff.md" \
-  "$(printf '%s\n' "$out" | sed -n '/^state files:/,/^source/p')"
+expect_contains "a file with the name of a state file, in another folder, is none" "sub dir/session-handoff.md" \
+  "$(printf '%s\n' "$out" | sed -n '/^source/,/^$/p')"
+expect_contains "nor without a space in its path" "docs/progress.md" "$(printf '%s\n' "$out" | sed -n '/^source/,/^$/p')"
 expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"
@@ -65,6 +66,19 @@ expect_contains "init skipped"  "init.sh: SKIPPED (--skip-init)" "$out"
 printf 'env | grep -E "^(PYTHONUTF8|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)=" > seen.txt; exit 0\n' > "$ROOT/ok/init.sh"
 env -u PYTHONUTF8 -u GIT_OPTIONAL_LOCKS -u GIT_NO_LAZY_FETCH bash "$PC" --target "$ROOT/ok" >/dev/null; seen=$(cat "$ROOT/ok/seen.txt"); rm "$ROOT/ok/seen.txt"
 if [ -z "$seen" ]; then echo "  OK   init.sh runs in the user's own environment"; PASS=$((PASS+1)); else echo "  FAIL init.sh was given: $seen"; FAIL=$((FAIL+1)); fi
+
+# ---- a project that does not use the plugin: nothing of it is run ----
+mkdir "$ROOT/plain"; printf 'echo ran > ran.log\n' > "$ROOT/plain/init.sh"; out=$(bash "$PC" --target "$ROOT/plain")
+expect_contains "un-anchored" "un-anchored" "$out"
+if [ ! -e "$ROOT/plain/ran.log" ]; then echo "  OK   its init.sh is left alone"; PASS=$((PASS+1)); else echo "  FAIL it has run the init.sh of a project that is not ours"; FAIL=$((FAIL+1)); fi
+
+# ---- an init.sh that does not end is stopped, with everything it has started ----
+printf '(sleep 3; echo late > late.log) & echo begun; sleep 3; echo late > late.log\n' > "$ROOT/ok/init.sh"
+out=$(HA_INIT_LIMIT=1 bash "$PC" --target "$ROOT/ok")
+expect_contains "init timeout" "init.sh: TIMEOUT (>1s)" "$out"; expect_contains "with what it has said" "begun" "$out"
+sleep 3
+if [ ! -e "$ROOT/ok/late.log" ]; then echo "  OK   nothing goes on in the background"; PASS=$((PASS+1)); else echo "  FAIL it went on after it had been given up"; FAIL=$((FAIL+1)); rm "$ROOT/ok/late.log"; fi
+printf 'echo ready\n' > "$ROOT/ok/init.sh"
 
 # ---- absent init.sh ----
 mkproj "$ROOT/noinit"
@@ -115,6 +129,13 @@ printf '# log\ncurl -H "Authorization: Bearer abcdef0123456789xyz"\ncurl -H "Aut
 out=$(bash "$PC" --target "$SEC" --skip-init)
 expect_contains "secret flagged (file:line + label)" "SECRET? session-handoff.md:2 (github-token)" "$out"
 expect_contains "a token in a command that was entered as evidence" "SECRET? progress.md:2 (bearer-token)" "$out"
+# Names that end in "sk", and what a pasted environment looks like.
+printf '%s\n' '"log": ".harness-anchor/python3-tests-test-task-queue-20261224T002344Z.log"' 'see docs/risk-assessment-and-rollout-plan.md' 'OPENAI_API_KEY=$OPENAI_API_KEY_OF_THE_SHOP' 'API_KEY=<paste the key of the shop>' > "$SEC/golden-rules.md"
+printf '%s\n' 'DATABASE_PASSWORD=Sup3rS3cretValue99x' 'STRIPE_SECRET_KEY=rk_live_51Habcdefghijklmnop' 'export OPENAI_API_KEY="proj-abcdefghijklmnopqrstuvwx"' 'key is sk-proj-abcdefghijklmnopqrstuvwx' '-----BEGIN OPENSSH PRIVATE KEY-----' > "$SEC/init.sh"
+env_out=$(bash "$PC" --target "$SEC" --skip-init | grep 'SECRET?')
+case "$env_out" in *golden-rules.md*) echo "  FAIL a path or a placeholder is taken for a key: $(grep golden <<< "$env_out")"; FAIL=$((FAIL+1));; *) echo "  OK   task-, risk- and placeholders are no keys"; PASS=$((PASS+1));; esac
+if [ "$(grep -c 'SECRET? init.sh' <<< "$env_out")" = 5 ]; then echo "  OK   and each line of a pasted environment is found, and a private key"; PASS=$((PASS+1)); else echo "  FAIL of 5 lines it has found: $(grep init.sh <<< "$env_out")"; FAIL=$((FAIL+1)); fi
+rm "$SEC/golden-rules.md" "$SEC/init.sh"
 case "$out" in *"progress.md:3"*) echo "  FAIL a variable is taken for a token"; FAIL=$((FAIL+1));; *) echo "  OK   but not the name of a variable"; PASS=$((PASS+1));; esac
 case "$out" in
   *"$FAKE"*) echo "  FAIL secret value echoed in output"; FAIL=$((FAIL+1));;

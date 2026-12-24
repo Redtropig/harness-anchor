@@ -5,6 +5,7 @@
 | `scripts/validate-anchor.sh` | Is the plugin complete and consistent? Files, JSON, frontmatter, hooks that cannot block | A second | |
 | `tests/unit/` | Do the scripts do what they say? Is the shipped text free of names that no longer exist? | A minute | |
 | `tests/hook-contracts/` | Does each hook give the right answer to input we have written? | Half a minute | |
+| `tests/posix-compat.sh`, `tests/windows-compat.sh` | Is there anything that is known not to work on another system? | A second | |
 | `tests/bench/` | Is each hook well below its limit of 5 seconds? | Seconds | |
 | `scripts/measure-context.sh` | Does a session carry no more from this plugin than allowed? | Seconds | |
 | [`tests/platform/`](platform/README.md) | Does Claude Code do what we rely on? Real sessions with a scripted model | A second per session | Claude Code, no login |
@@ -14,7 +15,7 @@ Everything but the last two:
 
 ```bash
 bash scripts/validate-anchor.sh
-bash tests/run.sh                  # tests/unit and tests/hook-contracts, several at a time
+bash tests/run.sh                  # tests/unit, tests/hook-contracts and tests/*-compat.sh, several at a time
 bash tests/bench/hook-timing.sh
 bash scripts/measure-context.sh
 ```
@@ -42,13 +43,12 @@ project, such as a submodule: the hooks stay with the project the session was st
 
 ## Fixtures
 
-- `cpp-detection/`: a small project for each build system, and one that is not C/C++.
 - `e2e-cpp-fixture/`: a CMake project with state files. `bootstrap.sh` makes a repository of it.
-- `manifest-fixtures/`, `command-fixtures/`: broken files that the validators have to reject.
+- `manifest-fixtures/`: broken files that `scripts/validate-manifests.sh` has to reject.
 
 ## CI
 
-`.github/workflows/validate.yml` runs the first five layers on every pull request, on Linux, macOS and Windows.
+`.github/workflows/validate.yml` runs the first six layers on every pull request, on Linux, macOS and Windows.
 Windows runs a smaller set, because starting a process there takes many times as long. ShellCheck fails at the level
 of a warning. `.github/workflows/platform.yml` runs the real sessions on pull requests that touch what they
 cover, and every Monday, because Claude Code changes without us. The evals run by hand before a release
