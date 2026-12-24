@@ -20,13 +20,13 @@ Stop. Read this before doing anything.
 2. **What every session carries stays small.** The start-up text and the list of skills,
    commands and subagents are sent with every request, whether the session uses them or not.
    The limits, in characters: 1,800 for the start-up text of an anchored project in good
-   order, 2,600 whatever its files contain, 200 for any other project, 3,600 for the list.
+   order, 2,900 whatever its files contain, 200 for any other project, 3,600 for the list.
    `scripts/measure-context.sh` and `tests/hook-contracts/session-start.sh` hold them, and CI
    fails above them. A line of the start-up text is a fact about this project that Claude
    Code does not supply itself. A way of working belongs in a skill, which costs nothing
    until it is loaded, or nowhere. (The hard limit is Claude Code's: of more than 10,000
    characters from a hook, the model gets a preview.)
-3. **Subagents are single-level.** Their `tools` list leaves out `Agent`, which is what keeps them from starting others. Every subagent prompt also says so: *"Do not invoke other subagents from this one."*
+3. **Subagents are single-level and change nothing.** Their `tools` list leaves out `Agent`, which is what keeps them from starting others, and `Write` and `Edit`. `validate-anchor` [5/12] fails without that. Every subagent prompt also says so: *"Do not invoke other subagents from this one."*
 4. **State files are git-tracked by default.** `.harness-anchor/` (error log dir) is the only gitignored runtime path.
 5. **C/C++ parts stay out of other projects, through two gates.** `scripts/cpp-detect.sh`
    decides whether the start-up text mentions C/C++, and makes `/cpp-init` (exit 3) and
@@ -81,9 +81,8 @@ Stop. Read this before doing anything.
 
 ## Shell hazards no tool in this repo catches
 
-These are conventions, deliberately **not** invariants: the list above is mechanically
-enforced by a test, and these cannot be. Putting an unenforceable rule in that list
-would imply a check that does not exist.
+These are conventions, deliberately **not** invariants: the list above is held by a test
+wherever a test can, and says so where it cannot. For these there is none at all.
 
 1. **Under `set -u`, a bare `local x` is UNSET, not empty.** Reading it —
    `[ -n "$x" ]`, `"$x"`, `${x}` — aborts the script with `x: unbound variable`.
@@ -108,10 +107,11 @@ would imply a check that does not exist.
 ## Authoring a New Skill (when explicitly asked)
 
 1. Decide if it's generic (language-agnostic) or C/C++ specific. The frontmatter description must make this clear.
-2. Say what a good result is, and the facts the model cannot know or often gets wrong. Give steps only where the order matters. A skill that is loaded stays in the conversation, so keep it under 100 lines. No version history, no capitals for emphasis: the reason for a rule works better. What only one platform needs goes to `platform/<os>.md` (os ∈ the HA_OS taxonomy) behind "Windows: read …", with a path relative to the skill. Name another skill by its name, never by a path.
-3. The description is one line of at most 250 characters without `: `, and starts with when to use the skill.
-4. Add a case under `tests/evals/` (its README says how). The prompt is what a user would type, never names the skill, and the first check is about the result, not about whether the skill was loaded.
-5. Add it to the table in `docs/design.md` (invariant #12).
+2. No `allowed-tools`: in a skill or command that line limits nothing. It lets the agent use these tools without asking the user (`tests/platform/cases/permissions.test.mjs`).
+3. Say what a good result is, and the facts the model cannot know or often gets wrong. Give steps only where the order matters. A skill that is loaded stays in the conversation, so keep it under 100 lines. No version history, no capitals for emphasis: the reason for a rule works better. What only one platform needs goes to `platform/<os>.md` (os ∈ the HA_OS taxonomy) behind "Windows: read …", with a path relative to the skill. Name another skill by its name, never by a path.
+4. The description is one line of at most 250 characters without `: `, and starts with when to use the skill.
+5. Add a case under `tests/evals/` (its README says how). The prompt is what a user would type, never names the skill, and the first check is about the result, not about whether the skill was loaded.
+6. Add it to the table in `docs/design.md` (invariant #12).
 
 ## Authoring a New Hook (very rarely)
 
@@ -139,6 +139,7 @@ Before any commit that touches skills/hooks:
 
 ```bash
 bash scripts/validate-anchor.sh
+bash tests/run.sh                # unit tests and hook contracts, about a minute
 bash tests/platform/run.sh       # real sessions with a scripted model: needs Claude Code, but no login
 # Before a release: the evals, which need an account and cost money. See tests/evals/README.md
 ```

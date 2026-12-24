@@ -30,7 +30,7 @@ PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # The state of the project in $1, one fact per line. $2 = why the session starts.
 state() {
-    local root="$1" version="" active="" next="" behind="" rules="" long="" spec="" size=""
+    local root="$1" version="" active="" next="" behind="" rules="" long="" spec="" size="" cpp=""
 
     version=$(ha_json_field version < "$PLUGIN_ROOT/.claude-plugin/plugin.json")
     echo "Plugin:          harness-anchor v$version"
@@ -52,7 +52,7 @@ state() {
         behind=$(ha_commits_behind "$root" session-handoff.md)
         case "$behind" in
             "") behind="" ;;
-            0)  behind=", up to date" ;;
+            0)  behind=", no commit since" ;;   # what is not committed is not in it either way
             1)  behind=", 1 commit behind" ;;
             *)  behind=", $behind commits behind" ;;
         esac
@@ -62,32 +62,40 @@ state() {
     rules=$(grep -c '^### GR-[0-9]' "$root/golden-rules.md" 2>/dev/null)
     [ "${rules:-0}" -eq 0 ] || echo "Golden rules:    $rules, in golden-rules.md"
 
-    for spec in progress.md:65536 feature_list.json:32768 golden-rules.md:8192 AGENTS.md:8192 session-handoff.md:4096; do
+    # Not AGENTS.md: nothing in this plugin makes it longer, or could make it shorter.
+    for spec in progress.md:65536 feature_list.json:32768 golden-rules.md:8192 session-handoff.md:4096; do
         size=$(wc -c 2>/dev/null < "$root/${spec%%:*}" | tr -d ' ')
         [ "${size:-0}" -le "${spec##*:}" ] || long="$long${long:+, }${spec%%:*}"
     done
     [ -z "$long" ] || echo "State files:     too long: $long. /harness-anchor:session-end archives or trims them"
 
     # Only where the build file at the top leaves no doubt. Make and Bazel build anything.
-    if [ ! -f "$root/.clang-format" ] && [ ! -f "$root/.clang-tidy" ] &&
-       grep -qE '"build_system": *"(cmake|meson)"' <<< "$(ha_within 2 bash "$PLUGIN_ROOT/scripts/cpp-detect.sh" --target "$root" 2>/dev/null)"; then
-        echo "C/C++:           no .clang-format, no .clang-tidy. The user can add them with /harness-anchor:cpp-init"
+    # has_clang_format and has_clang_tidy are printed for C/C++ only. They also count a file
+    # further up in the repository, which holds here as well.
+    if [ ! -f "$root/.clang-format" ] && [ ! -f "$root/.clang-tidy" ]; then
+        cpp=$(ha_within 2 bash "$PLUGIN_ROOT/scripts/cpp-detect.sh" --target "$root" 2>/dev/null)
+        if grep -qE '"build_system": "(cmake|meson)"' <<< "$cpp" && [[ "$cpp" == *'"has_clang_format": false'*'"has_clang_tidy": false'* ]]; then
+            echo "C/C++:           no .clang-format, no .clang-tidy. The user can add them with /harness-anchor:cpp-init"
+        fi
     fi
 }
 
 main() {
-    local source="" root="" text="" rules="" given=""
+    local source="" root="" text="" rules="" given="" told=""
     ha_json_engine_init   # once here, or every $(...) below looks for one again
     source=$(printf '%s' "$HOOK_STDIN" | ha_json_field source)
 
-    DIR=$(ha_normalize_path "${CLAUDE_PROJECT_DIR:-}")
+    # Where the agent is. It may have gone into a worktree, and CLAUDE_PROJECT_DIR stays the same then.
+    DIR=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field cwd)")
+    [ -d "$DIR" ] || DIR=$(ha_normalize_path "${CLAUDE_PROJECT_DIR:-}")
     [ -d "$DIR" ] || DIR=$(git rev-parse --show-toplevel 2>/dev/null) || DIR=$(pwd)
-    if root=$(ha_find_project_root "$DIR"); then
+    if root=$(ha_session_project "$DIR"); then
         text="<harness-anchor-state>
 $(state "$root" "$source")
 </harness-anchor-state>"
-        # A session that was running when the project was set up has never had the rules. Its
-        # transcript shows that. A forked one has no transcript yet and is taken to have them.
+        # A session that was running when the project was set up has never had the rules, and one
+        # from before an update has them with a folder that is going to be removed. Its transcript
+        # shows both. A forked one has no transcript yet and is taken to have them.
         rules=$(cat "$PLUGIN_ROOT/hooks/rules.md")
         shopt -u patsub_replacement 2>/dev/null   # since bash 5.2, "&" in the new text would mean the old one
         if command -v node >/dev/null 2>&1; then rules="${rules//'${CLAUDE_PLUGIN_ROOT}'/$PLUGIN_ROOT}"
@@ -95,7 +103,9 @@ $(state "$root" "$source")
         case "$source" in
             resume|fork)
                 given=$(ha_normalize_path "$(printf '%s' "$HOOK_STDIN" | ha_json_field transcript_path)")
-                if [ ! -f "$given" ] || grep -qF "${rules%%$'\n'*}" "$given"; then rules=""; fi ;;
+                told="${rules%%$'\n'*}"
+                case "$rules" in *"$PLUGIN_ROOT"*) told="$PLUGIN_ROOT/scripts/evidence.mjs\\\" run --criterion 1,2 -- <command>" ;; esac   # the way JSON has it
+                if [ ! -f "$given" ] || grep -qF -- "$told" "$given"; then rules=""; fi ;;
         esac
         text="$text${rules:+
 

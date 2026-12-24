@@ -82,6 +82,10 @@ silent "no git"                      "$(stop nogit s1)"
 silent "malformed input"             "$(cd "$T/behind" && printf '{oops' | bash "$HOOK" 2>/dev/null)"
 silent "no input"                    "$(cd "$T/behind" && bash "$HOOK" </dev/null 2>/dev/null)"
 
+echo "=== what it leaves behind ==="
+new_project old 3; mkdir -p "$T/old/.harness-anchor"; touch -t 202001010000 "$T/old/.harness-anchor/stop-long-ago"; stop old s9 > /dev/null
+if [ ! -e "$T/old/.harness-anchor/stop-long-ago" ]; then ok "the notes of old sessions are removed"; else bad "stop-long-ago is still there"; fi
+
 echo ""
 echo " Pass: $PASS    Fail: $FAIL"
 if [ "$FAIL" -eq 0 ]; then echo " STATUS: PASSED"; exit 0; else echo " STATUS: FAILED"; exit 1; fi

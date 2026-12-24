@@ -11,7 +11,7 @@
 # (warn-only: silent skip, never an infra error in agent context).
 #
 # Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
-#   ha_session_project, ha_project_dir, ha_build_dir, ha_above, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
+#   ha_session_project, ha_unused, ha_project_dir, ha_build_dir, ha_above, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_facts, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
 #   ha_commits_behind, ha_next_action, ha_cut, ha_first, ha_within, ha_limited, ha_evidence.
 
@@ -71,6 +71,8 @@ ha_hook() {
         guard=$!
     } 2>/dev/null
     set +m
+    # Claude Code stops its hooks when the user presses Esc.
+    trap 'kill -9 -- "-$work" "-$guard" 2>/dev/null; rm -rf "$HA_TEMP" 2>/dev/null; exit 0' TERM INT HUP
     if wait "$work" 2>/dev/null; then cat "$HA_TEMP/out"; fi
     kill -9 -- "-$guard" 2>/dev/null
     kill -9 -- "-$work" 2>/dev/null
@@ -116,6 +118,17 @@ ha_session_project() {
     # The project a hook is about: the one around $1, where the agent is at work, or else the
     # one the session was started in. The agent may have gone into a repository inside it.
     ha_find_project_root "${1:-}" || ha_find_project_root "${CLAUDE_PROJECT_DIR:-}"
+}
+
+ha_unused() {
+    # $1 = the field of HOOK_STDIN that has a path in it → is it certain that no project there
+    # uses this plugin? Then a hook has nothing to do. It runs after every edit and every turn in
+    # all projects of the user, so this looks before Python or Node is started, which takes longer
+    # than the rest together.
+    local at=""
+    [[ "$HOOK_STDIN" =~ \"$1\":\"(([^\"\\]|\\\\)+)\" ]] || return 1   # no plain answer
+    at="${BASH_REMATCH[1]//\\\\//}"
+    ! ha_session_project "$at" > /dev/null
 }
 
 ha_project_dir() {
@@ -427,7 +440,8 @@ ha_code_state() {
     # plugin's runtime files.
     # Empty when there is no telling: outside git, with more than 10,000 files, or with
     # another repository inside this one, such as a submodule, because git does not look
-    # into that. Nor is a home directory that is a repository worth the walk.
+    # into that. (The worktrees Claude Code makes in .claude/worktrees are left out: what happens
+    # there does not concern this one.) Nor is a home directory that is a repository worth the walk.
     local top=""
     top=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || return 0
     [ ! "$top" -ef "${HOME:-}" ] || return 0
@@ -436,7 +450,7 @@ ha_code_state() {
         tmp=$(ha_temp -d) || exit 0
         trap 'rm -rf "$tmp"' EXIT
         git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard \
-            -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' > "$tmp/names" || exit 0
+            -- ':(top)' ':(top,exclude,glob)**/.harness-anchor/**' ':(top,exclude).claude/worktrees' > "$tmp/names" || exit 0
         [ "$(tr -dc '\0' < "$tmp/names" | wc -c)" -le "${HA_MAX_FILES:-10000}" ] || exit 0
         if stat -c %s . >/dev/null; then stat=(stat -c '%f %s %y %n'); else stat=(stat -f '%p %z %Fm %N'); fi
         xargs -0 "${stat[@]}" -- < "$tmp/names" > "$tmp/facts" 2>&1   # an error for a deleted file

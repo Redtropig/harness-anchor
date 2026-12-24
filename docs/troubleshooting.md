@@ -12,7 +12,6 @@
 - [A tool is "not found", and you know it is there](#a-tool-is-not-found-and-you-know-it-is-there)
 - [What a message means](#what-a-message-means)
 - [init.sh fails](#initsh-fails)
-- [The drift report says that its scan is incomplete](#the-drift-report-says-that-its-scan-is-incomplete)
 - [Windows](#windows)
 - [After updating from an earlier version](#after-updating-from-an-earlier-version)
 
@@ -72,8 +71,7 @@ Claude Code reads `AGENTS.md` by itself only if there is no `CLAUDE.md`, `.claud
 `CLAUDE.local.md` in the project or in a folder above it. Where one of these exists, it is read
 *instead*. `golden-rules.md` is never read by itself. `/memory` lists what was loaded.
 
-Two lines settle it, outside backticks. `/harness-anchor:anchor` offers the first and points out the
-second:
+Two lines settle it, outside backticks. `/harness-anchor:anchor` offers to add them:
 
 - `@AGENTS.md` in the `CLAUDE.md` next to `AGENTS.md`. Create that file if the one in the way is
   elsewhere. If `CLAUDE.md` is a link to a shared file, put `@../AGENTS.md` into `.claude/CLAUDE.md`
@@ -117,7 +115,7 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 
 | Message | Meaning |
 |---|---|
-| `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file and take it out of the list in `init.sh` |
+| `session-handoff.md is N commits behind` | You see this once per session, when the handoff is three or more commits old, and not while a command runs in the background. `/harness-anchor:session-end` rewrites it. If you do not use it, delete the file and take it out of the list in `init.sh` |
 | `This … call has failed 3 times with the same input, and the files git can see were in the same state each time` | For the agent, once, until a file changes. Nothing is said outside git, with more than 10,000 files, or with another repository inside, such as a submodule, because then the state of the files is not known |
 | `… is evidence for '…', which has the status pass` | The agent has edited a file that a passed feature names as its evidence |
 | `'…' is marked pass, but: …` | For the agent, right after it has marked a feature: a criterion has no evidence, the code has changed since the check, or a file it names is not there. `evidence.mjs pass` marks a feature only if all of that is in order |
@@ -145,8 +143,10 @@ once as there are files. Replace `-j` with `-j 8` there, or have `/harness-ancho
 ## Windows
 
 The hooks need Git Bash, which comes with [Git for Windows](https://git-scm.com/downloads/win).
-`hooks/run-hook.cmd` finds it. It skips the bash of WSL, which cannot open Windows paths. If there is no
-Git Bash, the hooks do nothing.
+`hooks/run-hook.cmd` finds it. It skips the bash of WSL, which cannot open Windows paths. Without Git Bash,
+Claude Code [runs hooks in PowerShell](https://code.claude.com/docs/en/hooks), which cannot start this file.
+According to that page you then see a notice that a hook has failed, and nothing is blocked. This has not been tried.
+Install Git for Windows, or disable the plugin.
 
 - **`$'\r': command not found`** when you run a script by hand: the file was checked out with Windows line
   endings. Delete it and run `git checkout -- .`; `.gitattributes` sets the right ones.

@@ -227,15 +227,18 @@ if (isEdit) {
     const files = passed.some((f) => isNew(f) && checksOf(f).length) ? codeFiles(root) : null;
     const now = files && sameCode(fingerprint(files), checksIn(data));
     const unknown = unknownCommits(passed.filter(isNew));
+    let more = 0, said = 0;   // above 10,000 characters the agent would get the beginning only
     for (const f of passed) {
         const [commit] = unknown.get(f.id) ?? [];
         const against = isNew(f)
             ? [...gaps(f, true), ...doubts(f, root, files, now), ...(/^[0-9a-f]{7,64}$/i.test(commit) ? [`there is no commit ${commit}`] : [])]
             : gaps(f).filter((gap) => !gaps(was(f)).includes(gap));
         if (against.length === 0) continue;
-        console.log(`'${f.id}' is marked pass, but:\n${against.map((reason) => `- ${reason}`).join('\n')}`);
         bad = true;
+        if (++said > 10) { more++; continue; }
+        console.log(`'${f.id}' is marked pass, but:\n${cut(against.map((reason) => `- ${reason}`).join('\n'), 600)}`);
     }
+    if (more) console.log(`The same goes for ${more} more.`);
     // What was checked for a criterion does not count for another one in its place. A check
     // that knows the text goes along with it, one that was written by hand has only the number.
     for (const f of entries) {

@@ -126,7 +126,7 @@ Text that is always there is sent with every request. With the model held consta
 effect on how often a task succeeds and a larger one on what it costs, and much of that is the system prompt,
 the tool definitions and the conversation so far, sent again with every call [3].
 
-So there are limits: 1,800 characters for the start-up text of a project that uses the plugin, or 2,600 if its
+So there are limits: 1,800 characters for the start-up text of a project that uses the plugin, or 2,900 if its
 files are full of text that is too long, 200 for any other project, and 3,600 for the list of skills, commands
 and subagents. CI fails above them, and a test compares the count with a real session. A line of the start-up text
 has to be a fact that Claude Code does not supply. The rest waits in a skill until it is needed.

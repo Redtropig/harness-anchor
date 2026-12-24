@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for the limit every hook runs under (ha_hook in scripts/lib/portable.sh).
+# Contract test for the limit every hook runs under (ha_hook in scripts/lib/portable.sh), and
+# for what is left when Claude Code stops one.
 #
 # Python and Node hang here. Each hook still has to end after about 5 seconds, with exit
 # 0 and without a word, and must leave nothing running: a hook that is called again and
@@ -64,6 +65,20 @@ for h in $hooks; do
     if [ ! -s "$T/$h.out" ] && [ ! -s "$T/$h.err" ]; then ok "$h: not a word"; else bad "$h: said $(head -c 200 "$T/$h.out" "$T/$h.err")"; fi
     if [ ! -s "$T/$h.left" ]; then ok "$h: nothing is left running"; else bad "$h: left running: $(paste -sd ' ' - < "$T/$h.left")"; fi
 done
+
+# Claude Code stops its hooks when the user presses Esc. What a hook has started runs in a
+# group of its own, so nobody else would stop that.
+mkdir "$T/tmp" "$T/bin2"; input stop > "$T/esc.in"; : > "$T/esc.pids"
+printf '#!/bin/sh\n[ "$*" != -d ] || set -- -d "%s/XXXXXX"\nexec "%s" "$@"\n' "$T/tmp" "$(command -v mktemp)" > "$T/bin2/mktemp"; chmod +x "$T/bin2/mktemp"
+(cd "$P" && HANGING="$T/esc.pids" CLAUDE_PROJECT_DIR="$P" HA_JSON_ENGINE='' HA_PY='' PATH="$T/bin2:$T/bin:/usr/bin:$PATH" \
+    exec bash "$PLUGIN_ROOT/hooks/stop" < "$T/esc.in" > /dev/null 2>&1) &
+hook=$!
+for _ in $(seq 1 40); do [ ! -s "$T/esc.pids" ] || break; sleep 0.1; done
+running=$(ls "$T/tmp"); kill -TERM "$hook"; wait "$hook" 2>/dev/null; sleep 1
+left=$(while IFS= read -r pid; do ! kill -0 "$pid" 2>/dev/null || echo "process $pid"; done < "$T/esc.pids")
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) left="$left$(ls "$T/tmp")" ;; esac   # Windows keeps a folder as long as a program has a file open in it
+if [ -s "$T/esc.pids" ] && [ -n "$running" ] && [ -z "$left" ]; then ok "a hook that is stopped takes with it what it has started, and its folder"
+else bad "stopped while it ran (pid $(tr '\n' ' ' < "$T/esc.pids"), folder $running), left: $left"; fi
 
 echo ""
 echo " Pass: $PASS    Fail: $FAIL"

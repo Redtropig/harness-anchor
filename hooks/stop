@@ -16,7 +16,8 @@
 #     Residual blind spots (silence is NOT proof that the handoff is current):
 #     - work that was never committed, and decisions that exist only in the chat;
 #     - a handoff git does not track, which looks new after a copy or a checkout;
-#     - projects outside git.
+#     - projects outside git;
+#     - a session in which a command goes on running, such as a server: it never seems to end.
 
 set -uo pipefail
 
@@ -28,6 +29,7 @@ COMMITS_BEHIND=3
 main() {
     [ -n "$HOOK_STDIN" ] || return 0
     local session="" cwd="" again="" root="" dir="" said="" behind=""
+    ! ha_unused cwd || return 0
 
     # With work still running, or a wakeup scheduled, this is a pause and not an end.
     # Quotes inside a JSON string are escaped, so a message cannot look like this.
