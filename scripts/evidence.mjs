@@ -46,8 +46,8 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
-    accessSync, appendFileSync, chmodSync, closeSync, constants as mode, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, open, openSync,
-    readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, writeSync,
+    appendFileSync, closeSync, constants as mode, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, open, openSync,
+    readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -56,9 +56,14 @@ import {
     byHand, checksIn, checksOf, criteria, criteriaOf, cut, doubts, gaps, idOf, isText, named, numbersOf, outdated, sameCode, scopeOf, showing, unshown,
     whatChanged,
 } from './lib/evidence.mjs';
+import { indentOf, locked, replace } from './lib/files.mjs';
 import { changes, codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
 
+if (![].at) {
+    console.error(`evidence: this needs Node 16.6 or later, and this is ${process.version}. Nothing was run`);
+    process.exit(2);
+}
 const here = process.cwd();
 const root = projectDir(here);
 const ledgerPath = join(root, 'feature_list.json');
@@ -71,7 +76,6 @@ const refuse = (message) => { throw new Refusal(message); };
 let held = null;   // while the ledger is open: what to say once it has been written
 const say = (line) => { if (held) held.push(line); else console.log(`[evidence] ${line}`); };
 const few = (names) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`;
-const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 const slashes = (path) => path.replaceAll('\\', '/');
 const shown = (path) => slashes(path.startsWith(root) ? relative(here, path) : path);
 const seconds = (time) => String(time).replace(/\.\d+Z$/, 'Z');
@@ -84,7 +88,7 @@ function read() {
     let ledger = null;
     try { ledger = JSON.parse(raw); } catch (error) { refuse(`feature_list.json is not valid JSON: ${error.message}`); }
     if (!Array.isArray(ledger?.features)) refuse('feature_list.json has no list of features');
-    return { ledger, indent: /^[ \t]+(?=")/m.exec(raw)?.[0] ?? 2 };
+    return { ledger, indent: indentOf(raw) };
 }
 
 function pick(ledger, id) {
@@ -95,52 +99,16 @@ function pick(ledger, id) {
     return refuse(`${found.length ? `${found.length} features are` : 'no feature is'} in-progress, so name the one you mean with --feature <id>`);
 }
 
-/**
- * Changes the ledger with `edit`, which returns whether there is something to write. Several
- * checks can end at the same moment, so one waits for the other.
- */
+/** Changes the ledger with `edit`, which returns whether there is something to write. */
 function change(edit) {
-    const lock = join(logs, 'ledger.lock');
-    mkdirSync(logs, { recursive: true });
-    for (let tries = 0; ; tries++) {
-        try { mkdirSync(lock); break; } catch (error) {
-            // EPERM: on Windows, for a moment after somebody else has removed it.
-            if (tries > 300 || !['EEXIST', 'EPERM'].includes(error.code)) throw error;
-            // Nobody holds it for longer than an instant, so an old one was left behind.
-            const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
-            if (Date.now() - since > 10_000) try { rmdirSync(lock); } catch { /* somebody was faster */ }
-            pause();
-        }
-    }
     const said = held = [];
     try {
-        const { ledger, indent } = read();
-        if (edit(ledger)) write(`${JSON.stringify(ledger, null, indent)}\n`);
-    } finally { held = null; rmdirSync(lock); }
+        locked(logs, () => {
+            const { ledger, indent } = read();
+            if (edit(ledger)) replace(ledgerPath, `${JSON.stringify(ledger, null, indent)}\n`, logs);
+        });
+    } finally { held = null; }
     said.forEach(say);
-}
-
-/** Puts `text` in place of the ledger in one step: nobody reads half of it, and whatever goes wrong leaves the old one. */
-function write(text) {
-    accessSync(ledgerPath, mode.W_OK);
-    const target = realpathSync(ledgerPath);
-    // The first place is one that git does not look at. If the ledger is a link to another disk, only the second will do.
-    const places = [join(logs, 'ledger.new'), `${target}.new`];
-    for (const next of places) {
-        try {
-            writeFileSync(next, text);
-            chmodSync(next, statSync(target).mode);
-            for (let tries = 0; ; tries++) {
-                try { return renameSync(next, target); } catch (error) {
-                    if (tries > 60 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
-                    pause();   // on Windows, while somebody has it open
-                }
-            }
-        } catch (error) {
-            rmSync(next, { force: true });
-            if (error.code !== 'EXDEV' || next === places.at(-1)) throw error;
-        }
-    }
 }
 
 /** What a check is for: the numbers of the criteria, and an id for the text of each. */
@@ -315,7 +283,20 @@ function keep(output, command) {
         const path = join(logs, `${name}-${time}${n > 1 ? `-${n}` : ''}.log`);
         try { copyFileSync(output, path, mode.COPYFILE_EXCL); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
         rmSync(dirname(output), { recursive: true });
+        sweep();
         return path;
+    }
+}
+
+/** Removes the logs of checks that are more than a month old and that no ledger names. */
+function sweep() {
+    const texts = ['feature_list.json', 'feature_archive.json'].map((file) => { try { return readFileSync(join(root, file), 'utf8'); } catch { return ''; } }).join('');
+    for (const name of readdirSync(logs)) {
+        const isOurs = /-\d{8}T\d{6}Z(-\d+)?\.log$/.test(name);
+        if (!isOurs || texts.includes(name)) continue;
+        try {
+            if (Date.now() - statSync(join(logs, name)).mtimeMs > 30 * 86_400_000) rmSync(join(logs, name));
+        } catch { /* a check that has ended at the same time was faster */ }
     }
 }
 

@@ -86,7 +86,7 @@ Golden rules:    3, in golden-rules.md
 |---|---|
 | Claude Code, git and bash | Everything. On Windows, bash comes from [Git for Windows](https://git-scm.com/downloads/win) |
 | Python 3 or Node.js, either one | Reading `feature_list.json`. With neither, the hooks still run and skip the checks that depend on it |
-| Node.js | Entering evidence and checking it, and the archiving and sorting in `/session-end`. Without it, the agent writes the entries by hand |
+| Node.js 18 or later | Entering evidence and checking it, and the archiving in `/session-end`. Without it, the agent writes the entries by hand |
 
 From your shell:
 

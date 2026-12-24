@@ -34,10 +34,10 @@ Leave the project so that the next session, which knows nothing of this one, can
    node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>
    ```
 
-5. **Update `feature_list.json`**, if a status has changed. If the user asks for `pass` and a criterion has no evidence, say which, and leave the feature `in-progress`. Then sort: `node "${CLAUDE_PLUGIN_ROOT}/scripts/feature-list-sort.mjs" feature_list.json`.
+5. **Update `feature_list.json`**, if a status has changed. If the user asks for `pass` and a criterion has no evidence, say which, and leave the feature `in-progress`.
 
    Two problems the facts may show:
-   - Two features with one id: the newer one gets another.
+   - Two entries with one id. If a merge has left one feature twice, keep the entry that is right. If they are two features, the newer one gets another id.
    - A `pass` without evidence, with evidence that was not found, or whose own code has changed since (a log that is only in another checkout is fine): name the feature and ask whether to run the check now or to take the `pass` back. Taken back, it becomes `in-progress`, or `planned` while another feature is active. Never change it without asking.
 
 6. **Ask about the rest**, in one question, and only about what applies:

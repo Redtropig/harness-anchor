@@ -122,7 +122,7 @@ If `AGENTS.md` says that a tool was not found, that was true on the date it name
 | `… is evidence for '…', which has the status pass` | The agent has edited a file that a passed feature names as its evidence |
 | `'…' is marked pass, but: …` | For the agent, right after it has marked a feature: a criterion has no evidence, the code has changed since the check, or a file it names is not there. `evidence.mjs pass` marks a feature only if all of that is in order |
 | `'…': criterion N has changed, and what shows it was a check of the old one` | Evidence is for what the criterion said, and no longer counts. Run a check for what it says now |
-| `Duplicate feature id(s): …`, or without Node `… has more than one feature with the id '…'` | Status and evidence are looked up by id. The newer feature needs another |
+| `Duplicate feature id(s): …`, or without Node `… has more than one feature with the id '…'` | Status and evidence are looked up by id. If a merge has left one feature twice, delete the entry that is wrong. If they are two features, the newer one gets another id |
 | `Blocked, and nothing says what for: …` | The entry has the status `blocked` and no `blockedReason`. Whoever reads it has to know what it waits for |
 | `Unknown status: …` | It is one of `planned`, `in-progress`, `blocked` and `pass`. With any other, the feature is neither open nor finished |
 | `feature_list.json is not valid JSON after this edit`, `… has no list of features …` | The agent has just broken it. `git diff feature_list.json` shows how |

@@ -13,7 +13,7 @@ Three files carry the work from one session to the next. Git tracks them.
 | `session-handoff.md` | Where things stand now, and the next action |
 | `progress.md` | What each session did, newest first |
 
-To pick up the work, read the handoff and the top of `feature_list.json`, where the open features are. `progress.md` answers questions about the past.
+To pick up the work, read the handoff and the open features in `feature_list.json`. `progress.md` answers questions about the past.
 
 ## The active feature
 
@@ -68,7 +68,7 @@ Bring both up to date once per piece of work, when it is done or has to stop. Ea
 - **progress.md** gets one short entry: a heading `## <date and time> — <feature>`, and `###` for headings inside it, because every `##` counts as an entry. `node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>` puts it on top without loading the file. Earlier entries stay as they are.
 - **session-handoff.md** is rewritten. It starts with `## Next action`: the one concrete thing to do first. The next session is shown that paragraph. After it: what is half done, what was checked (the command, the result, the time), what is only believed, open questions, and what not to touch. 300 words are enough.
 
-`/harness-anchor:session-end` writes both at the end of a session. It also sorts the features and, if the user agrees, moves old ones to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.
+`/harness-anchor:session-end` writes both at the end of a session. If the user agrees, it moves old features to `feature_archive.json` and old sessions to `progress-archive.md`, unchanged. Search the archives instead of loading them, and do not edit them.
 
 ## With subagents, worktrees and superpowers
 

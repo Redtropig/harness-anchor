@@ -48,7 +48,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { argv, exit } from 'node:process';
 import {
-    artifactsOf, byHand, checksIn, checksOf, criteriaOf, cut, doubts, gaps, isText, isThere, named, sameCode, showing, unshown,
+    artifactsOf, byHand, checksIn, checksOf, criteria, criteriaOf, cut, doubts, gaps, isText, isThere, named, sameCode, showing, unshown,
 } from './lib/evidence.mjs';
 import { codeFiles, fingerprint } from './lib/fingerprint.mjs';
 import { projectDir } from './lib/project.mjs';
@@ -163,7 +163,7 @@ const cross = [...new Set(ids)].filter(id => archivedIds.has(id));
 let bad = false;
 if (dups.length > 0) {
     const listed = dups.map(([id, n]) => `'${id}' (×${n})`).join(', ');
-    console.log(`Duplicate feature id(s): ${listed}. Feature ids must be unique — they key status/evidence updates. Rename the newer entry to a unique id.`);
+    console.log(`Duplicate feature id(s): ${listed}. Status and evidence are looked up by id. If a merge has left one feature twice, keep the entry that is right and delete the other. If they are two features, the newer one gets another id.`);
     bad = true;
 }
 if (cross.length > 0) {
@@ -286,16 +286,22 @@ if (elsewhere.size > 0) {
     console.log(`Evidence that is not in this checkout: ${listed(elsewhere)}. Fine if the check ran in another one; otherwise the entry is wrong.`);
 }
 // The code goes on changing after a feature has passed. Whether that concerns the feature can
-// be told only if it has said where it lives, and so has its latest check. That is the one that
-// ran last: a log can be entered late.
-const scoped = passed.map((f) => [f, checksOf(f).filter((check) => check.scope?.fingerprint && Array.isArray(check.scope.paths))
-    .sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1)]).filter(([, check]) => check);
+// be told only if it has said where it lives, and so have its checks. If that was changed on the
+// way, the check that ran last knows best: a log can be entered late.
+const inScope = (f) => checksOf(f).filter((check) => check.scope?.fingerprint && Array.isArray(check.scope.paths));
+const scoped = passed.filter((f) => inScope(f).length);
 const files = scoped.length ? codeFiles(root) : null;
-for (const [f, { scope }] of files ? scoped : []) {
-    const others = checksOf(f).map((check) => check.scope).filter((other) => text(other?.paths) === text(scope.paths));
-    if (sameCode(fingerprint(files, scope.paths), others)?.has(scope.fingerprint)) continue;
-    const last = git('', 'log', '-1', '--format=%h of %as', '--', ...scope.paths).stdout?.trim();
-    console.log(`The code of '${f.id}' (${scope.paths.join(', ')}) has changed since its checks${last ? `; the last commit there is ${last}` : ''}. /harness-anchor:verify checks it again.`);
+for (const f of files ? scoped : []) {
+    const { paths } = inScope(f).sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1).scope;
+    const checks = inScope(f).filter((check) => text(check.scope.paths) === text(paths));
+    const now = sameCode(fingerprint(files, paths), checks.map((check) => check.scope));
+    const old = criteriaOf(f).map((_, i) => i + 1).filter((n) => {
+        const those = checks.filter((check) => showing(f, n).includes(check));
+        return those.length && !those.some((check) => now?.has(check.scope.fingerprint));
+    });
+    if (!old.length) continue;
+    const last = git('', 'log', '-1', '--format=%h of %as', '--', ...paths).stdout?.trim();
+    console.log(`The code of '${f.id}' (${paths.join(', ')}) has changed since ${criteria(old.map((n) => named(f, n)))} ${old.length > 1 ? 'were' : 'was'} checked${last ? `; the last commit there is ${last}` : ''}. /harness-anchor:verify checks it again.`);
 }
 const unknown = unknownCommits(passed);
 for (const id of bare) unknown.delete(id.slice(1, -1));

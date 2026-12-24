@@ -68,11 +68,15 @@ else:
 
 id_pat = feat["properties"]["id"]["pattern"]
 
-allof = json.dumps(feat.get("allOf", []))
-if '"const": "pass"' in allof and "evidence" in allof:
-    ok("Default-FAIL rule present (status=pass requires evidence object)")
-else:
-    bad("Default-FAIL allOf missing from schema")
+# What a status asks for, as the schema says it: "if the status is this, then these fields".
+asked = {rule["if"]["properties"]["status"]["const"]: rule["then"] for rule in feat.get("allOf", [])}
+def lacks(ft):
+    rule = asked.get(ft.get("status"), {})
+    return [k for k in rule.get("required", []) if k not in ft] + \
+           [k for k, r in rule.get("properties", {}).items() if k in ft and "type" in r and not isinstance(ft[k], {"object": dict, "string": str}[r["type"]])]
+for doc, missing in (({"status": "pass"}, ["evidence"]), ({"status": "pass", "evidence": None}, ["evidence"]), ({"status": "pass", "evidence": {}}, []),
+                     ({"status": "blocked"}, ["blockedReason"]), ({"status": "blocked", "blockedReason": "r"}, []), ({"status": "planned"}, [])):
+    (ok if lacks(doc) == missing else bad)(f"the schema on {json.dumps(doc)}: lacks {lacks(doc) or 'nothing'}")
 
 # --- validator driven by the schema-derived rules ---
 def violations(doc):
@@ -91,8 +95,7 @@ def violations(doc):
             errs.append(f"{fid}: id violates pattern")
         if not ft.get("done_criteria"):
             errs.append(f"{fid}: empty done_criteria")
-        if ft.get("status") == "pass" and not isinstance(ft.get("evidence"), dict):
-            errs.append(f"{fid}: status=pass without evidence object")
+        errs += [f"{fid}: status={ft.get('status')} without '{k}'" for k in lacks(ft)]
     return errs
 
 with open(fixture_path) as fh:

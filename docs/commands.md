@@ -191,15 +191,15 @@ Leaves the project so that a session that knows nothing of this one can go on:
    and how many commits old it is. What was checked stands apart from what is only said, because the next
    session cannot ask and takes both for true.
 4. `progress.md` gets an entry at the top, for the work that is not in it yet.
-5. `feature_list.json` is updated and sorted, open features first. `pass` needs evidence for every
-   criterion, and the command refuses without it. If an older `pass` has none, or its files are gone,
+5. `feature_list.json` is updated. `pass` needs evidence for every criterion, and the command refuses
+   without it. If an older `pass` has none, or its files are gone,
    you are asked whether to run the check or to take the `pass` back.
 6. One question covers the rest, as far as it applies: archive old entries, write down a lesson that is
    only in the chat, correct `AGENTS.md`, commit the state files.
 
 **Archiving** keeps the newest 20 sessions in `progress.md` and the newest 10 passed features in
-`feature_list.json`, and moves the others, unchanged, to `progress-archive.md` and
-`feature_archive.json`. It refuses to touch a ledger that does not parse.
+`feature_list.json`, or fewer if the file is longer than 32 KB, and moves the others, unchanged, to
+`progress-archive.md` and `feature_archive.json`. It refuses to touch a ledger that does not parse.
 
 Before any commit the state files are searched once more, and a line that looks like a password or a key is
 named. Your code is never committed.

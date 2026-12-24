@@ -14,8 +14,10 @@
  * unreadable, or does not have the one `## ` heading at its top that makes it an entry).
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { argv, exit } from 'node:process';
+import { replace } from './lib/files.mjs';
 import { entryTrouble, insertEntry } from './lib/progress.mjs';
 
 const target = argv[2];
@@ -59,7 +61,7 @@ try {
         exit(1);
     }
 
-    writeFileSync(target, insertEntry(body, entry));
+    replace(target, insertEntry(body, entry), join(dirname(target), '.harness-anchor'));
     exit(0);
 } catch (err) {
     console.error(`progress-prepend: ${err && err.message ? err.message : err}`);

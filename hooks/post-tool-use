@@ -62,7 +62,7 @@ def artifacts(f):  # as paths in the project
 out = []
 if file == "feature_list.json":
     for i in sorted({str(i) for i in ids if i and ids.count(i) > 1}):
-        out.append(f"feature_list.json has more than one feature with the id '{i}'. Status and evidence are looked up by id, so the newer one needs another.")
+        out.append(f"feature_list.json has more than one feature with the id '{i}'. Status and evidence are looked up by id, so only one can keep it.")
 for f in features:
     # "docs/a.md:12" points into the file.
     if f.get("status") == "pass" and any(a == file or a.startswith(file + ":") for a in artifacts(f)):
@@ -84,7 +84,7 @@ const artifacts = (f) => [f.evidence?.artifacts, [f.evidence?.checks].flat().map
 const out = [];
 if (file === "feature_list.json") {
   for (const id of [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].sort()) {
-    out.push(`feature_list.json has more than one feature with the id '${id}'. Status and evidence are looked up by id, so the newer one needs another.`);
+    out.push(`feature_list.json has more than one feature with the id '${id}'. Status and evidence are looked up by id, so only one can keep it.`);
   }
 }
 for (const f of features) {

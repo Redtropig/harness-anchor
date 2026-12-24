@@ -213,14 +213,18 @@ without it.
 
 ## State that stays readable
 
-The files are plain text in the repository. `feature_list.json` keeps the open features first and the ten newest
-passed ones, `progress.md` the twenty newest sessions. `/session-end` moves the rest to archive files, unchanged,
-if you agree. A ledger that does not parse is left alone: one that a script has guessed back together would be
-worth nothing as a record.
+The files are plain text in the repository. `feature_list.json` keeps the open features and the ten newest passed
+ones, or fewer if it gets too long, `progress.md` the twenty newest sessions. `/session-end` moves the rest to
+archive files, unchanged, if you agree. A ledger that does not parse is left alone: one that a script has guessed
+back together would be worth nothing as a record.
+
+The order of the features is left alone, too. Until v0.20.0 they were sorted at the end of every session. To git a
+feature that has moved is one deleted and one added. So two branches that had each finished a feature could not be
+merged, and one feature changed on both could end up in the file twice without a conflict.
 
 ## Scripts for what needs no judgement
 
-Writing templates, collecting facts, sorting, archiving and checking the ledger are done by scripts with unit tests.
+Writing templates, collecting facts, archiving and checking the ledger are done by scripts with unit tests.
 The commands add the questions and the decisions. That is cheaper than a model doing it, and it makes promises
 that instructions cannot: `scripts/scaffold.sh` has no way to replace a file unless the file is named in
 `--overwrite`.
