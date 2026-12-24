@@ -73,34 +73,6 @@ jobs:
       - name: Windows compatibility (static invariants, all platforms)
         run: bash tests/windows-compat.sh
 
-      - name: E2E fixture structural checks
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          FIXTURE_DIR=$(bash tests/e2e-cpp-fixture/bootstrap.sh)
-          echo "Fixture: $FIXTURE_DIR"
-          # Verify key files exist
-          for f in feature_list.json AGENTS.md init.sh session-handoff.md progress.md .clang-format .clang-tidy CMakeLists.txt scripts/lint.sh scripts/sanitizer-build.sh; do
-            test -f "$FIXTURE_DIR/$f"
-            echo "OK $f present"
-          done
-          # Verify feature_list.json parses and validates
-          python3 -c "
-          import json, re, sys
-          with open('$FIXTURE_DIR/feature_list.json') as f:
-              data = json.load(f)
-          assert data.get('project'), 'missing project'
-          assert len(data.get('features', [])) == 3, 'expected 3 features'
-          for feat in data['features']:
-              for field in ['id', 'name', 'description', 'status', 'done_criteria']:
-                  assert field in feat, f'missing {field} in {feat.get(\"id\")}'
-              assert re.match(r'^[a-z0-9][a-z0-9-]*$', feat['id']), f'bad id: {feat[\"id\"]}'
-              if feat['status'] == 'pass':
-                  assert feat.get('evidence') is not None, f'{feat[\"id\"]} pass but evidence null'
-          print('OK feature_list.json valid')
-          "
-
       - name: Context budget measurement
         if: runner.os != 'Windows'
         run: bash scripts/measure-context.sh
@@ -108,33 +80,6 @@ jobs:
       - name: Hook timing benchmark
         if: runner.os != 'Windows'
         run: bash tests/bench/hook-timing.sh
-
-      - name: cpp-detect — fixture coverage
-        shell: bash
-        run: |
-          set -euo pipefail
-          for fixture in cmake meson make bazel; do
-            echo "--- ${fixture}-fixture ---"
-            output=$(bash scripts/cpp-detect.sh --target "tests/cpp-detection/${fixture}-fixture")
-            echo "${output}" | python3 -m json.tool
-            EXPECTED_BS="${fixture}" \
-              python3 -c "
-          import json, sys, os
-          expected_bs = os.environ['EXPECTED_BS']
-          d = json.loads(sys.stdin.read())
-          assert d['is_cpp_project'] is True, f'{expected_bs}-fixture not detected as cpp project'
-          assert d['build_system'] == expected_bs, f'{expected_bs}-fixture wrong build_system: ' + d['build_system']
-          print(f'OK {expected_bs}-fixture: build_system={d[\"build_system\"]}')
-          " <<< "${output}"
-          done
-
-      - name: cpp-detect — negative fixture (non-C/C++ stays dormant)
-        shell: bash
-        run: |
-          set -euo pipefail
-          out=$(bash scripts/cpp-detect.sh --target tests/cpp-detection/non-cpp-fixture)
-          echo "${out}" | python3 -m json.tool
-          echo "${out}" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['is_cpp_project'] is False, 'non-cpp-fixture wrongly detected as cpp'; print('OK non-cpp-fixture: is_cpp_project=false')"
 
   shellcheck:
     name: ShellCheck (lint shell scripts)

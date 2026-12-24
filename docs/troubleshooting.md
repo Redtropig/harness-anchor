@@ -137,8 +137,8 @@ Every message is a hint. Nothing is ever blocked.
 
 It names what is missing. A state file: `/harness-anchor:anchor` writes it. A tool: `init.sh` looks on
 `PATH` only, so check the entry above before you install a second copy. For CMake, the reason is in
-`.harness-anchor/init-configure.log` or `.harness-anchor/init-build.log`. In an `init.sh` from before v0.20.0
-they are `.build-configure.log` and `.build-build.log`.
+`.build/init.log`. An `init.sh` from before v0.21.0 also builds the whole project, with as many compilers at
+once as there are files. Replace `-j` with `-j 8` there, or have `/harness-anchor:cpp-init` write today's.
 
 ---
 

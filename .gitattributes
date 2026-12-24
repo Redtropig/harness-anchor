@@ -24,5 +24,4 @@ hooks/rules.md text eol=lf
 *.md.tpl linguist-language=Markdown
 *.json.tpl linguist-language=JSON
 templates/cpp/.clang-*.tpl linguist-language=YAML
-tests/cpp-detection/** linguist-vendored
 tests/e2e-cpp-fixture/** linguist-vendored

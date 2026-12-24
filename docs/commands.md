@@ -29,8 +29,8 @@ asked about: each program and each edit it needs goes by your own permissions. O
 
 Three things hold for all of them:
 
-- **A file you have is never replaced without a question.** `scripts/scaffold.sh` has no way to do it
-  except by naming the file in `--overwrite`.
+- **A file you have is never replaced without a question.** `scripts/scaffold.sh` replaces only what is
+  named in `--overwrite`, and an `init.sh` from `/anchor` that nobody has changed since.
 - **You commit.** `/session-end` offers a commit of the state files. No command commits your code.
 - **Logs and reports go to `.harness-anchor/`**, which git ignores.
 
@@ -77,9 +77,13 @@ Adds what a C/C++ project needs, after `/anchor`:
 | File | |
 |---|---|
 | `.clang-format`, `.clang-tidy` | A baseline to change: LLVM style with 4 spaces and 100 columns; bugprone, cert, analyzer and core guidelines checks |
-| `scripts/lint.sh` | Runs clang-tidy with the right build directory and, on macOS, the SDK it needs |
-| `init.sh` | For CMake and Meson: checks the tools, configures, builds |
-| `scripts/sanitizer-build.sh` | For CMake: build and tests with ASan and UBSan |
+| `scripts/lint.sh` | Runs clang-tidy with the right build directory and, on macOS, the SDK it needs. It ends with 1 if there are findings |
+| `init.sh` | For CMake and Meson: looks for the tools and configures. It does not build |
+| `scripts/sanitizer-build.sh` | For CMake: build and tests with ASan and UBSan, or with TSan |
+
+They build in `.build/`, or with Meson in `builddir/`. Git does not see either. `init.sh` makes a link
+`compile_commands.json` to the one in there, unless you have one. A `.clang-format` or `.clang-tidy` further up
+in the repository holds for a folder below it, so none is written next to it.
 
 It looks for the tools first, also where installers put them without adding them to `PATH`. If one was
 found off `PATH`, `scripts/lint.sh` looks on `PATH` first and falls back to that place, so that the file
@@ -153,14 +157,15 @@ You can name a feature or a path.
 ## `/sanitize`
 
 Builds a C/C++ project with sanitizers and runs its tests: ASan and UBSan together, or TSan if the
-symptom points to threads. It uses `scripts/sanitizer-build.sh` if there is one. The output is saved as
+symptom points to threads. It uses `scripts/sanitizer-build.sh` if there is one, which refuses to call a run
+green in which no test ran or the flags never reached the compiler. The output is saved as
 `.harness-anchor/sanitize-<which>-<time>.log`, and the result is one of three:
 
 | Result | Meaning |
 |---|---|
 | CLEAN | Nothing was found on the paths the tests took |
 | DIRTY | Something was found: what, where, and a proposal |
-| NOT RUN | The tools failed before a test ran. That says nothing about the code |
+| NOT RUN | No test ran, or none was built with a sanitizer. That says nothing about the code |
 
 TSan does not exist on Windows, and MSVC has no UBSan. The `cpp-sanitizers` skill has the alternatives.
 The command refuses in a project that is not C/C++.

@@ -2,7 +2,7 @@
 # Unit test for templates/cpp/lint.sh.tpl — the sysroot-aware clang-tidy wrapper.
 #
 # Pins the behaviours code review demanded of the template:
-#   1. no compile_commands.json anywhere  -> clear generate-hint + exit 1
+#   1. no compile_commands.json anywhere  -> clear generate-hint + exit 2
 #   2. DB at repo root                    -> clang-tidy invoked with `-p .`
 #   3. DB only in .build/                 -> `-p .build` (PostToolUse-hook search parity)
 #   4. explicit file args                 -> bypass the git ls-files default set
@@ -38,10 +38,10 @@ run_lint() {  # $1 = fixture dir; remaining args passed through
     (cd "$t" && PATH="$t/bin:$PATH" bash scripts/lint.sh "$@" 2>&1)
 }
 
-echo "=== 1. no compile DB -> exit 1 + hint ==="
+echo "=== 1. no compile DB -> exit 2 + hint ==="
 T=$(make_fixture)
 out=$(run_lint "$T"); rc=$?
-if [ "$rc" -eq 1 ]; then ok "exit 1"; else fail "expected rc=1, got rc=$rc"; fi
+if [ "$rc" -eq 2 ]; then ok "exit 2"; else fail "expected rc=2, got rc=$rc"; fi
 if grep -q 'compile_commands.json not found' <<< "$out"; then ok "generate-hint present"; else fail "missing hint: $out"; fi
 rm -rf "$T"
 
@@ -69,6 +69,21 @@ echo 'int x;' > "$T/src/b.cpp"
 out=$(run_lint "$T" src/b.cpp)
 if grep -q 'src/b.cpp' <<< "$out"; then ok "explicit file passed through"; else fail "explicit file missing: $out"; fi
 if grep -q 'src/a.cpp' <<< "$out"; then fail "ls-files default leaked into explicit run"; else ok "no default-set leakage"; fi
+rm -rf "$T"
+
+echo "=== 4b. files are named from where one stands ==="
+T=$(make_fixture); echo '[]' > "$T/compile_commands.json"
+out=$(cd "$T/src" && PATH="$T/bin:$PATH" bash ../scripts/lint.sh a.cpp 2>&1)
+if grep -q "/src/a.cpp" <<< "$out"; then ok "a.cpp, from src/"; else fail "it looks for another file: $out"; fi
+
+echo "=== 4c. what it finds is an error, or a green lint would mean nothing ==="
+printf '#!/bin/sh\necho "a.cpp:1:1: warning: %s [bugprone-x]"\n' 'something' > "$T/bin/clang-tidy"
+out=$(run_lint "$T"); rc=$?
+if [ "$rc" -eq 1 ] && grep -q bugprone-x <<< "$out"; then ok "a warning: exit 1, and it is shown"; else fail "exit $rc: $out"; fi
+printf '#!/bin/sh\necho "12 warnings generated." >&2\n' > "$T/bin/clang-tidy"
+run_lint "$T" >/dev/null; rc=$?; if [ "$rc" -eq 0 ]; then ok "warnings it has kept to itself: exit 0"; else fail "exit $rc"; fi
+rm "$T/bin/clang-tidy"; out=$(cd "$T" && PATH="/usr/bin:/bin" CLANG_TIDY=ha-no-such-tool bash scripts/lint.sh 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && grep -q 'ha-no-such-tool' <<< "$out"; then ok "no clang-tidy: exit 2, and it is not taken for clean"; else fail "exit $rc: $out"; fi
 rm -rf "$T"
 
 echo "=== 5. Darwin sysroot injection (conditional) ==="

@@ -299,6 +299,13 @@ out=$(bash "$SC" --target "$ROOT/cpp-proj" --cpp)
 expect_contains "cpp rerun conflicts" "conflicts (need decision):" "$out"
 expect_eq "cpp rerun inert"        "$sum_cf" "$(cksum < "$ROOT/cpp-proj/.clang-format")"
 expect_true "gitignore: --cpp leaves it alone" "[ ! -e '$ROOT/cpp-proj/.gitignore' ]"
+# Step 3 needs a compile_commands.json, and step 1 says how to get one.
+expect_contains "the first step for CMake" "configures into .build/" "$out"
+for kind in "meson.build|project('m', 'cpp')|configures into builddir/" "Makefile|all:|bear -- make"; do
+  IFS='|' read -r file text step1 <<< "$kind"; P="$ROOT/with-$file"; mkgit "$P"
+  echo "$text" > "$P/$file"; echo 'int x;' > "$P/x.c"; echo '{ "features": [] }' > "$P/feature_list.json"; git -C "$P" add -A
+  expect_contains "and for a project with a $file" "$step1" "$(bash "$SC" --target "$P" --cpp | grep '^  1\.')"
+done
 # The step that previews the formatting, in a project where git tracks no such file yet:
 # clang-format without a file reads what is typed, and waits.
 step=$(printf '%s\n' "$out" | sed -nE 's/^  4\. Run `(.*)` to preview\.$/\1/p')

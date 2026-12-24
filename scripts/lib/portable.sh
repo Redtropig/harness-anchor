@@ -11,7 +11,7 @@
 # (warn-only: silent skip, never an infra error in agent context).
 #
 # Functions: ha_platform_init, ha_hook, ha_temp, ha_normalize_path, ha_find_project_root,
-#   ha_session_project, ha_project_dir, ha_build_dir, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
+#   ha_session_project, ha_project_dir, ha_build_dir, ha_above, ha_json_engine_init, ha_json_field, ha_json_fields, ha_json_escape,
 #   ha_json_valid, ha_flist_facts, ha_flist_active, ha_flist_trouble, ha_mtime, ha_python, ha_code_state,
 #   ha_commits_behind, ha_next_action, ha_cut, ha_first, ha_within, ha_limited, ha_evidence.
 
@@ -148,6 +148,17 @@ ha_build_dir() {
         dir=$(dirname "$dir")
     done
     printf '%s' "${found:-$here}"
+}
+
+ha_above() {
+    # $1 = the name of a settings file → where it is, in the current folder or one above, up
+    # to the top of the repository.
+    local dir="$PWD"
+    while :; do
+        [ ! -f "$dir/$1" ] || { printf '%s' "$dir/$1"; return 0; }
+        [ ! -e "$dir/.git" ] && [ "$(dirname "$dir")" != "$dir" ] || return 0
+        dir=$(dirname "$dir")
+    done
 }
 
 # ---- engine detection (cached per process) ----

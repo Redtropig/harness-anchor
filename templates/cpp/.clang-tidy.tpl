@@ -15,6 +15,7 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
   -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-narrowing-conversions,
   -cppcoreguidelines-non-private-member-variables-in-classes,
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
@@ -27,7 +28,11 @@ Checks: >
 
 WarningsAsErrors: ''
 
-HeaderFilterRegex: '^((?!/build/|/\.build/|/third_party/|/external/).)*$'
+# Findings in headers count as well, except for those of the system. This is a POSIX regular
+# expression: it knows no (?!...), and one it cannot read matches nothing, without a word.
+HeaderFilterRegex: '.*'
+# To leave out what others have written, from clang-tidy 19 on. An older one refuses this line.
+# ExcludeHeaderFilterRegex: '/(build|\.build|_deps|third_party|external)/'
 
 FormatStyle: file
 

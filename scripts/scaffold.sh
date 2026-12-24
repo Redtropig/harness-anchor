@@ -14,6 +14,8 @@
 # and lines to add.
 # .gitignore, CLAUDE.md and a manual that is not ours are only ever APPENDED to:
 # --render prints the user's file with the addition, and --overwrite appends it.
+# One file is replaced without a question: --cpp writes its init.sh over the one from
+# /anchor, if that is still the template byte for byte.
 # .gitignore is a target only while git does not ignore .harness-anchor/, and
 # CLAUDE.md only where Claude Code would otherwise never read AGENTS.md.
 #
@@ -221,9 +223,15 @@ else
         *) echo "scaffold: --cpp on a non-C/C++ project (cpp-detect: is_cpp_project false)" >&2; exit 3 ;;
     esac
     build_system=$(printf '%s' "$detect" | sed -n 's/.*"build_system":"\([a-z]*\)".*/\1/p')
-    MAP="cpp/.clang-format.tpl|.clang-format|verbatim
-cpp/.clang-tidy.tpl|.clang-tidy|verbatim
-cpp/lint.sh.tpl|scripts/lint.sh|verbatim"
+    MAP="cpp/lint.sh.tpl|scripts/lint.sh|verbatim"
+    for line in "cpp/.clang-tidy.tpl|.clang-tidy|verbatim" "cpp/.clang-format.tpl|.clang-format|verbatim"; do
+        # The tools take the nearest one. A baseline here would override the project's own.
+        f="${line%|*}"; f="${f#*|}"
+        above=$(cd "$TARGET" && ha_above "$f")
+        if [ -n "$above" ] && [ ! "$above" -ef "$TARGET/$f" ]; then note "$above holds here as well, so there is none of its own"
+        else MAP="$line
+$MAP"; fi
+    done
     case "$build_system" in
         cmake)
             MAP="cpp/cmake-init.sh.tpl|init.sh|verbatim
@@ -357,12 +365,19 @@ if [ "$CPP" -eq 0 ]; then
      the agent its rules and the state, when a session starts. This one has neither.
 NEXT
 else
+    folder=""
+    case "$build_system" in cmake) folder=.build/ ;; meson) folder=builddir/ ;; esac
+    if [ -n "$folder" ]; then
+        echo "  1. Run \`bash init.sh\`. It configures into $folder, which git does not see, and makes the link"
+        echo "     compile_commands.json if there is none. That one goes into your .gitignore."
+    else
+        echo "  1. Get a compile_commands.json, which clang-tidy needs. With Make: \`bear -- make\`."
+    fi
     cat <<'NEXT'
-  1. Run `bash init.sh` — should succeed if your project is well-configured.
   2. Review .clang-tidy and disable any checks too noisy for this codebase.
   3. Run `bash scripts/lint.sh` for a sysroot-correct clang-tidy pass.
   4. Run `git ls-files -z '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 clang-format --dry-run -Werror` to preview.
-  5. (CMake) scripts/sanitizer-build.sh runs the ASan+UBSan pass — see /harness-anchor:sanitize.
+  5. (CMake) scripts/sanitizer-build.sh runs the tests with ASan and UBSan, or with TSan: see /harness-anchor:sanitize.
   6. For findings after every edit: /plugin install clangd-lsp@claude-plugins-official. It needs clangd on PATH.
 NEXT
 fi

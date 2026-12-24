@@ -242,7 +242,9 @@ Two gates keep these parts out of other projects. `scripts/cpp-detect.sh` makes 
 and decides whether the start-up text mentions C/C++. The skills are chosen by their descriptions, so each names
 C/C++ in its first words.
 
-Builds with sanitizers take minutes, so they are a command and not a hook.
+Builds with sanitizers take minutes, so they are a command and not a hook. A result that is green although
+nothing was looked at is worse than none: a project that sets its compiler flags itself loses the ones that turn a
+sanitizer on, and every test passes. So `scripts/sanitizer-build.sh` looks whether they have arrived.
 
 ## How it is tested
 
