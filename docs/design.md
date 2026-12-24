@@ -1,6 +1,6 @@
 # Design notes
 
-<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
+<!-- doc-align: 97388c65fd907867dc1eb6fccc65f784e3e85a8d · 2026-12-24 · harness-anchor v0.22.0 -->
 
 Why harness-anchor is built the way it is, and what was tried and dropped. [README.md](../README.md) says
 what it does, the [command manual](commands.md) how to use it. What these notes say about Claude Code was
@@ -185,7 +185,11 @@ id of its text. With the number alone, a new criterion at the top of the list wo
 
 The age of evidence is looked at when a feature is marked, and not later. The code goes on changing because of other
 features, and a message that comes up every day is one nobody reads. The exception is a feature that has said where
-it lives (`scope_paths`): whether those files have changed is a fact and not a guess.
+it lives (`scope_paths`): whether those files have changed is a fact and not a guess. Whether a finished feature
+still works is a question for whoever wants to know, because the answer takes as long as all its checks:
+`evidence.mjs recheck` runs them again. The question that Claude Code puts to the user then names the script and not
+the commands, and those come with the repository. So they are listed first, and nothing runs without the key that
+stands for that list.
 
 What a check has shown is written into the ledger, which git tracks. The log is not. Sessions in another checkout
 used to look for logs that could not be there and then doubted the feature. Now they find the command, its result

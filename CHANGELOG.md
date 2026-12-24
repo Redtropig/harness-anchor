@@ -4,6 +4,23 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
+The evals were not run for this version. Apart from a new section in `/harness-anchor:verify`,
+nothing that the agent is given to read has changed. That section was tried with Claude Haiku 5.5:
+in 4 of 4 sessions the agent showed the list and waited for an answer.
+
+### Added
+
+- **Do the finished features still work?** Once a feature is `pass`, nobody looks at it again, and a
+  later change can break it. The ledger has the commands that have shown it, and
+  `scripts/evidence.mjs recheck` runs them again, each once, for every feature that is `pass`. It says
+  which ones fail now and what only a person can look at, and leaves the ledger as it is. Features in
+  the archive are left out. The commands come with the repository, and Claude Code's question before
+  running them would not show them. So `recheck` lists them and runs nothing. Only `--run` with the
+  key at the end of that list runs just these. `/harness-anchor:verify` does this if you ask whether
+  everything still works.
+
 ## [0.21.1] - 2026-12-23
 
 ### Fixed
@@ -1470,7 +1487,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/Redtropig/harness-anchor/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/Redtropig/harness-anchor/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/Redtropig/harness-anchor/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Redtropig/harness-anchor/compare/v0.19.0...v0.20.0

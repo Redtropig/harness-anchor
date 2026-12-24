@@ -1,7 +1,7 @@
 # Command manual
 
-<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
-> **Aligned with commit** [`9f8b100`](https://github.com/Redtropig/harness-anchor/commit/9f8b100af9771e3e4ead6120a167a1b89c84b49c) (harness-anchor v0.21.0, 2026-12-23).
+<!-- doc-align: 97388c65fd907867dc1eb6fccc65f784e3e85a8d · 2026-12-24 · harness-anchor v0.22.0 -->
+> **Aligned with commit** [`97388c6`](https://github.com/Redtropig/harness-anchor/commit/97388c65fd907867dc1eb6fccc65f784e3e85a8d) (harness-anchor v0.22.0, 2026-12-24).
 > Each command was read against its file under `commands/` and the script behind it. Which
 > commands the agent can run, and that the others work when typed, is tested in real sessions
 > (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.
@@ -108,6 +108,9 @@ the code has changed since the subagent looked, the feature is not marked.
 
 A green report says that the tests pass, and not that they are the right ones. Where a mistake would be
 expensive, run [`/test-plan`](#test-plan) first.
+
+If you ask whether everything still works, it does not need the subagent: it runs the commands again that have
+shown the finished features, after you have seen [the list](#evidence).
 
 **`--fix`** repairs what the report names, shows every change, and has a new subagent check again. After
 two rounds it stops, whatever the result. Without `--fix`, nothing in your project changes.
@@ -229,9 +232,11 @@ prints the plugin's folder as `installPath`.
 | `add <log>` | Enters what a reviewer has checked or noted with `--log-only`, which leaves the ledger alone. A check that failed takes the earlier success of the same command out, so give it all logs of the review at once |
 | `pass` | Marks the feature, if every criterion has a check or a note and the code has not changed since. Otherwise it says what is missing |
 | `show` | What there is for each criterion, and what the blocked features wait for |
+| `recheck` | Lists the commands that have shown the features that are `pass`, each once. The line at its end, `recheck --run <key>`, runs them and says which ones fail now. The ledger stays as it is |
 | `goal` | The line for `/goal` that `/status` ends with |
 
-All of them are about the active feature, or the one after `--feature`. An entry looks like this:
+`recheck` is about every feature that is `pass`, the others are about the active one. With `--feature`, each is
+about the one you name. An entry looks like this:
 
 ```json
 {
@@ -266,12 +271,23 @@ All of them are about the active feature, or the one after `--feature`. An entry
   `"scope_paths": ["src/pay", "migrations/*pay*"]`. `/status` and `/session-end` then tell when the files
   there are no longer the ones that were checked, and the agent hears, once per file, when it edits another
   one while the feature is active. Tests and documents are left out of that.
+- **Does it still hold?** Nobody looks at a feature again once it has passed, and a later change can break it.
+  `recheck` runs its commands with the code as it is now. A command that changes the code while it runs shows
+  nothing, even if it ends well. What somebody has only looked at is named, because no command can do that again,
+  and so is `feature_archive.json`, whose features are left out. If a check has left a server running, stop it
+  before the next time, or the old one may answer.
+- **Whose commands are they?** The ledger comes with the repository, so in one that you have cloned, somebody else
+  has written them, and when they are run, Claude Code's question names only the script. That is why they are
+  listed first, in full, and why `--run` takes a key that stands for that list. If the ledger has been written
+  since, you get the list again. A list of more than 20,000 characters has no key, because an agent would see
+  only its beginning: take the features one by one.
 - **By hand** is for a computer without Node: `timestamp`, `commit`, `artifacts` with files, `notes`, and the
   status. That does not say which criterion it is for, so where there is Node, neither `pass` nor the hook
   takes it for enough. A feature that has passed on such evidence before stays as it is.
 
-`run` runs what it is given. Claude Code asks you before the agent does that, as for any command. If you
-tell it not to ask for this script any more, you allow every command that goes through it. The command is
+`run` runs what it is given, and `recheck --run` what is in the ledger. Claude Code asks you before the agent
+does that, as for any command. If you tell it not to ask for this script any more, you allow every command
+that goes through it. The command is
 entered as it was given, into a file that git tracks, so keep secrets out of it: in single quotes, `'$TOKEN'`
 stays a name.
 

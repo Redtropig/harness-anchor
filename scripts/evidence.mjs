@@ -31,19 +31,24 @@
  *        Prints what there is for each criterion, for the features that are in-progress and
  *        those that have passed since session-handoff.md was written, and what the blocked
  *        ones wait for.
+ *   recheck [--feature <id>] [--run <key>]
+ *        For whether what has passed still holds. Lists the commands that have shown it, each
+ *        once, runs none of them, and ends with a key. With --run and that key it runs them
+ *        and says which ones fail now. The ledger stays as it is.
  *   goal [--feature <id>]
  *        Prints a line for Claude Code's /goal, which keeps a session at work until a second
  *        model finds that the condition is met.
  *
- * Without --feature it is the one that is in-progress. The project is the one around the
- * current folder. Only the exit code of a command counts, so it has to fail if the criterion
- * does not hold: -- 'tool total | grep -x 360', or -- '! tool broken.csv'
+ * Without --feature it is the one that is in-progress, and for recheck every one that is pass,
+ * apart from those in the archive. The project is the one around the current folder. Only the
+ * exit code of a command counts, so it has to fail if the criterion does not hold:
+ * -- 'tool total | grep -x 360', or -- '! tool broken.csv'
  *
  * Exit: for run, the exit code of the command, also if it could not be entered. Otherwise
  *       0 done · 3 not passed. 2: refused, before anything was run or written.
  *
- * `run` runs whatever it is given. Whoever allows this script without a question allows
- * every command.
+ * `run` runs whatever it is given, and `recheck --run` what is in the ledger. Whoever allows
+ * this script without a question allows every command.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -235,21 +240,27 @@ async function leave({ path, out }, ended, stopped) {
     closeSync(from);
 }
 
+let child = null, stopped = false;   // the last command that was started, and whether somebody has stopped this
+
 /**
- * Runs `command`, shows what it prints as it comes in, and writes it to `path`. That is not in
- * the project, or a search through the project would find what it has just found.
- * → its exit code, and whether somebody has stopped it.
+ * Runs `command` in `folder`, shows what it prints as it comes in, unless `isQuiet`, and writes
+ * it to `path`. That is not in the project, or a search through the project would find what it
+ * has just found.
+ * → its exit code, and whether something it has started goes on.
  */
-async function execute(command, path) {
+async function execute(command, path, folder = here, isQuiet = false) {
     const file = openSync(path, 'w');
     const pipe = await makePipe(dirname(path));
-    const [program, args, options] = shellFor(command);
-    const child = spawn(program, args, { ...options, stdio: ['ignore', pipe?.into ?? 'pipe', pipe?.into ?? 'pipe'] });
+    const [program, args, options] = shellFor(command), isFirst = !child;
+    child = spawn(program, args, { ...options, cwd: folder, stdio: ['ignore', pipe?.into ?? 'pipe', pipe?.into ?? 'pipe'] });
     if (pipe) closeSync(pipe.into);
-    let stopped = false, over = false, last = 10;
-    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopped = true; child.kill(signal); });
-    process.stdout.on('error', () => {});   // whoever reads this may have seen enough
-    const take = (chunk) => { if (!over) { writeSync(file, chunk); process.stdout.write(chunk); last = chunk.at(-1); } };
+    if (isFirst) {
+        for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { stopped = true; child.kill(signal); });
+        process.stdout.on('error', () => {});   // whoever reads this may have seen enough
+    }
+    if (stopped) child.kill();   // between two commands
+    let over = false, last = 10;
+    const take = (chunk) => { if (!over) { writeSync(file, chunk); if (!isQuiet) process.stdout.write(chunk); last = chunk.at(-1); } };
     const streams = pipe ? [pipe.out] : [child.stdout, child.stderr];
     const ended = Promise.all(streams.map((stream) => new Promise((done) => { stream.on('data', take).on('close', done); })));
     const exit = await new Promise((done) => {
@@ -263,7 +274,7 @@ async function execute(command, path) {
     if (late && pipe) await leave(pipe, ended, stopped);
     else for (const stream of streams) stream.destroy();   // on Windows this does end a server at its next line
     closeSync(file);
-    return { exit, stopped };
+    return { exit, isLeft: late };
 }
 
 /** A folder of its own, outside the project. */
@@ -313,7 +324,7 @@ async function run({ feature: id, criteria: wanted, logOnly, words }) {
 
     const before = codeFiles(root);
     const output = join(temporary(), 'output.log');
-    const { exit, stopped } = await execute(command, output);
+    const { exit } = await execute(command, output);
     process.exitCode = exit;   // whatever becomes of the result
     let path = output;
     try { path = keep(output, command); } catch (error) { say(`the output cannot be kept in the project: ${error.message}`); }
@@ -436,6 +447,91 @@ function show({ feature: id }) {
     }
 }
 
+/** `text`, with everything that cannot be seen, or that hides something, such as a carriage return, as \u{d}. */
+const visible = (text) => text.replace(/(?![\n\t ])[\p{C}\p{Z}\p{DI}\u2800]/gu, (char) => `\\u{${char.codePointAt(0).toString(16)}}`);
+const oneLine = (text) => visible(text.replace(/\s+/g, ' '));
+
+/**
+ * The ledger comes with the repository, so anybody can have written these commands, and whoever
+ * is asked whether `recheck --run` may run does not see them. So they are listed first, just as
+ * they are, and the key stands for this list. It also depends on when the ledger was written on
+ * this computer. No text in a repository can know that, or it could give the key along.
+ */
+async function recheck({ feature: id, key: given }) {
+    const written = statSync(ledgerPath, { throwIfNoEntry: false })?.ctimeMs;
+    const { ledger } = read();
+    const features = id === undefined ? ledger.features.filter((feature) => feature?.status === 'pass') : [pick(ledger, id)];
+    if (!features.length) refuse('no feature is pass, so there is nothing to look at again');
+    const commands = new Map(), others = [];   // what no command shows
+    for (const feature of features) {
+        if (!criteriaOf(feature).length) others.push(oneLine(`'${feature.id}' (it has no done_criteria)`));
+        criteriaOf(feature).forEach((_, i) => {
+            const what = oneLine(`'${feature.id}' ${named(feature, i + 1)}`);
+            const checks = showing(feature, i + 1).filter((check) => isText(check.command) && check.exit === 0);
+            if (!checks.length) others.push(what);
+            for (const { command, dir } of checks) {
+                const folder = isText(dir) ? dir : '', each = JSON.stringify([command, folder]);
+                if (!commands.has(each)) commands.set(each, { command, folder, shows: new Set() });
+                commands.get(each).shows.add(what);
+            }
+        });
+    }
+    const key = idOf([written, ...commands.keys()]), all = [...commands.values()];
+    const place = (folder) => (folder ? ` in ${visible(JSON.stringify(folder))}` : '');
+    const isArchived = id === undefined && existsSync(join(root, 'feature_archive.json'));
+    if (given !== key || !all.length) {
+        const list = all.map(({ command, folder, shows }, i) => `${i + 1}. \`${visible(command).replaceAll('\n', '\n      ')}\`${place(folder)}\n   shows ${[...shows].join(', ')}`);
+        if (others.length) list.push(`No command shows these, so somebody has to look: ${others.join(', ')}`);
+        if (isArchived) list.push('The features in feature_archive.json are left out.');
+        const text = list.join('\n');
+        // Of an output above 30,000 characters Claude Code shows the agent the first 2,000 (seen on 2026-12-23), and a
+        // hostile command could forge an end there.
+        if (text.length > 20_000) refuse(`the list has ${text.length} characters, and of that much an agent sees only the beginning. For a shorter one, name a feature: --feature <id>`);
+        console.log(text);
+        if (!all.length) refuse('there is no command to run again');
+        console.log(`Nothing was run${given === undefined ? '' : ', because --run takes the key of this list'}. These commands come with the project, in feature_list.json, so read them first. This runs them:`);
+        console.log(`  node ${quoted(slashes(fileURLToPath(import.meta.url)))} recheck${id === undefined ? '' : ` --feature ${quoted(id)}`} --run ${key}`);
+        if (given !== undefined) process.exitCode = 2;
+        return;
+    }
+
+    let before = codeFiles(root), isKnown = true, good = 0;
+    for (const [i, { command, folder, shows }] of all.entries()) {
+        const what = `\`${cut(oneLine(command), 200)}\`${place(folder)}, for ${[...shows].join(', ')}`;
+        const against = [];   // why it shows nothing now
+        let output = '', exit = 1, isLeft = false;
+        // Whatever goes wrong with one command, those after it are still run.
+        try {
+            const where = resolve(root, folder);
+            if (!statSync(where, { throwIfNoEntry: false })?.isDirectory()) refuse('there is no such folder');
+            output = join(temporary(), 'output.log');
+            ({ exit, isLeft } = await execute(command, output, where, true));
+            if (exit) against.push(`exit ${exit}`);
+        } catch (error) { against.push(cut(oneLine(error.message), 200)); }
+        const files = before && codeFiles(root), changed = files ? changes(before, files).code : [];
+        if (!files) isKnown = false;
+        before = files;
+        if (changed.length) against.push(`${few(changed)} changed while it ran`);
+        if (against.length && !stopped && existsSync(output)) {
+            try { output = keep(output, command); } catch { /* it stays where it is */ }
+            against.push(`output in ${shown(output)}`);
+        } else if (output) rmSync(dirname(output), { recursive: true, force: true });
+        if (stopped) {
+            process.exitCode = exit || 130;   // a command can end well when it is told to stop
+            const missing = all.length - i - 1;
+            return say(`stopped while this ran: ${what}. ${missing} of ${all.length} ${missing === 1 ? 'was' : 'were'} not run`);
+        }
+        if (!against.length) good++;
+        say(`${!against.length ? 'passes' : `${exit ? 'fails' : 'shows nothing'} (${against.join(', ')})`}: ${what}${
+            isLeft ? '. Something that it has started is still running, and could answer in its place the next time' : ''}`);
+    }
+    say(`${good} of ${all.length} commands pass with the code as it is now${good < all.length ? '. Find out whether the code or the check is wrong, before you change either' : ''}`);
+    if (!isKnown) say(`Whether one of them has changed the code cannot be told, because ${why()}`);
+    if (others.length) say(`Nothing was run for ${others.join(', ')}`);
+    if (isArchived) say('The features in feature_archive.json were left out');
+    process.exitCode = good < all.length ? 3 : 0;
+}
+
 /**
  * The model that judges a goal reads the conversation and nothing else, so the condition names
  * something that `pass` prints there (https://code.claude.com/docs/en/goal, 2026-12-23).
@@ -464,12 +560,13 @@ function parse(what, args) {
                 if (!options.criteria.includes(Number(n))) options.criteria.push(Number(n));
             }
         } else if (name === '--log-only') options.logOnly = true;
+        else if (name === '--run' && what === 'recheck') options.key = attached ?? args[++i] ?? '';
         else if (args[i].startsWith('--')) refuse(`there is no option ${args[i]}`);
         else if (what === 'run') { options.words.push(...args.slice(i)); break; }   // the options after that are those of the command
         else options.words.push(args[i]);
     }
     options.criteria.sort((a, b) => a - b);
-    if (options.words.length && ['pass', 'show', 'goal'].includes(what)) refuse(`${what} takes the name of a feature as an option: --feature ${options.words[0]}`);
+    if (options.words.length && ['pass', 'show', 'recheck', 'goal'].includes(what)) refuse(`${what} takes the name of a feature as an option: --feature ${options.words[0]}`);
     return options;
 }
 
@@ -479,7 +576,7 @@ const usage = () => readFileSync(new URL(import.meta.url), 'utf8').split(' * cod
 
 try {
     const [what, ...args] = process.argv.slice(2);
-    const command = { run, note, add, pass, show, goal }[what];
+    const command = { run, note, add, pass, show, recheck, goal }[what];
     if (command && args[0] !== '--help') await command(parse(what, args));
     else { console.log(usage()); process.exitCode = what === '--help' || command ? 0 : 2; }
 } catch (error) {
