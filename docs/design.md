@@ -60,7 +60,7 @@ tool call. The assumptions behind that dated from late 2025. They were looked at
 | A reminder of the active feature every 25 calls, a count of identical calls | Repeating instructions on a schedule was for older models [5]. Calls that run in parallel broke the counting |
 | Guessing from words such as "also" that a request is out of scope | The agent reads the request itself. The hook also ran on messages nobody had typed |
 | "Source change may invalidate its evidence" and "new module created" after an edit | Seven warnings in five ordinary edits, all of them wrong |
-| Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Long instructions lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
+| Skills on how to debug, how to look things up, when to run `init.sh`, how to save context | They describe what a model does unasked. Instructions that prescribe what a model does anyway lower the quality of the work [5], and focused skills beat exhaustive ones [6] |
 
 v0.20.0 dropped what was left in doubt then, after another look:
 
@@ -159,7 +159,8 @@ rules make that more than a form.
   fills in its own evidence can name a log that does not exist. `scripts/evidence.mjs` runs the command and enters
   what has happened.
 - **A check is entered for the criteria it shows,** and a criterion without one is named. A green suite is
-  evidence for what it tests. `verification-runner` goes through the criteria one by one and tries the program
+  evidence for what it tests. The script can only see whether a command has ended well, so a command that prints a
+  number has to compare it as well. The skill says so, and nothing enforces it. `verification-runner` goes through the criteria one by one and tries the program
   itself where no test does.
 - **Evidence is about a state of the code.** In one study, a small model working from outdated test output broke 34
   of 135 correct programs, and 4 of 135 with current output [8]. So an entry has a fingerprint of the code it was
@@ -233,8 +234,8 @@ merged, and one feature changed on both could end up in the file twice without a
 
 Writing templates, collecting facts, archiving and checking the ledger are done by scripts with unit tests.
 The commands add the questions and the decisions. That is cheaper than a model doing it, and it makes promises
-that instructions cannot: `scripts/scaffold.sh` has no way to replace a file unless the file is named in
-`--overwrite`.
+that instructions cannot: `scripts/scaffold.sh` replaces nothing that you have changed unless the file is named in
+`--overwrite`, and never a manual of your own.
 
 ## C/C++
 

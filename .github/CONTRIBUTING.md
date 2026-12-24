@@ -60,7 +60,8 @@ bash tests/platform/run.sh
 |---|---|
 | A hook | Add or extend a contract test in `tests/hook-contracts/`, and a case in `tests/platform/cases/` that runs it in a real session. State in the hook's header what it observes and what it cannot see |
 | A skill or its description | Keep the description to one line of at most 250 characters. A new skill needs a case in `tests/evals/` whose prompt never names it. Changing a description needs a run of the evals before and after ([how](../tests/evals/README.md)) |
-| A subagent | Keep the line that stops it from calling other subagents. `validate-anchor.sh` checks for it |
+| A subagent | Its `tools` leave out `Agent`, `Write` and `Edit`, so that it can neither start others nor change the work, and its text says so. `validate-anchor.sh` checks for both |
+| A command | No `allowed-tools`, unless for one script that only reads. That line does not limit a command: it lets the agent run these tools without asking the user |
 | Anything a user would notice | Add an entry under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) |
 
 ## What won't be merged

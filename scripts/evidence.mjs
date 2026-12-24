@@ -36,7 +36,8 @@
  *        model finds that the condition is met.
  *
  * Without --feature it is the one that is in-progress. The project is the one around the
- * current folder. A check that should fail says so itself: -- '! tool broken.csv'
+ * current folder. Only the exit code of a command counts, so it has to fail if the criterion
+ * does not hold: -- 'tool total | grep -x 360', or -- '! tool broken.csv'
  *
  * Exit: for run, the exit code of the command, also if it could not be entered. Otherwise
  *       0 done · 3 not passed. 2: refused, before anything was run or written.

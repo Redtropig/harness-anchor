@@ -16,7 +16,7 @@ Leave the project so that the next session, which knows nothing of this one, can
 
    A line `Project folder:` means that you are in a folder below the project. The files in the next steps are in the folder it names.
 
-2. **Mark what is finished.** If nothing is left to do or to wait for in the active feature, enter a check for each criterion that has none, or none since the last change, and mark it:
+2. **Mark what is finished.** If nothing is left to do or to wait for in the active feature, enter a check for each criterion that has none, or none since the last change, and mark it. It has to be one that fails if the criterion does not hold:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/evidence.mjs" run --criterion <n> -- <command>
@@ -27,10 +27,13 @@ Leave the project so that the next session, which knows nothing of this one, can
 
 3. **Write `session-handoff.md`.** The `feature-state-keeper` skill has the format. `## Next action` comes first, because the next session is shown that paragraph. What was checked goes under `## Checked`, with the command, the result and the time. What nobody has checked goes under `## Said, not checked`, also if it is probably right: whoever reads this cannot ask, and takes it as it stands.
 
-4. **Add an entry to `progress.md`** for the work that is not in it yet: what was achieved, the evidence, what is open, what was decided and why. It starts with one heading, `## <date and time> — <feature>`. Headings inside it are `###`, because every `##` counts as an entry.
+4. **Add an entry to `progress.md`** for the work that is not in it yet: what was achieved, the evidence, what is open, what was decided and why. It starts with one heading, `## <date> — <feature>`. Headings inside it are `###`, because every `##` counts as an entry.
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md <file with the entry>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/progress-prepend.mjs" progress.md - <<'ENTRY'
+   ## <date> — <feature>
+   ...
+   ENTRY
    ```
 
 5. **Update `feature_list.json`**, if a status has changed. If the user asks for `pass` and a criterion has no evidence, say which, and leave the feature `in-progress`.
