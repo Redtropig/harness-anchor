@@ -51,12 +51,16 @@ ha_hook() {
     # started is stopped then. A hook never fails the event it runs on, so this ends the
     # script with 0 in every case.
     # Claude Code closes the input right away. A caller that leaves it open is waited for
-    # no longer than a second.
-    local work="" guard=""
+    # no longer than a second. With an edit comes all that was in the file before, and `read -d`
+    # takes a pipe byte by byte: in Git Bash 20 to 30 KB in that second, and the rest is lost.
+    # `read -N` takes blocks, there about a hundred times as fast. Before bash 5 it garbles
+    # what is not ASCII (seen with 4.3 and 4.4), and in the 3.2 of macOS -d is fast enough.
+    local work="" guard="" how=(-d '')
     ha_platform_init hook
     HOOK_STDIN=""
+    [ "${BASH_VERSINFO[0]}" -lt 5 ] || how=(-N 100000000)
     # shellcheck disable=SC2034  # the hook's own function reads it
-    [ -t 0 ] || IFS= read -r -d '' -t 1 HOOK_STDIN || true
+    [ -t 0 ] || IFS= read -r "${how[@]}" -t 1 HOOK_STDIN || true
     HA_TEMP=""
     HA_TEMP=$(ha_temp -d) || exit 0
     # With job control, each job has a process group of its own, and a signal to the group

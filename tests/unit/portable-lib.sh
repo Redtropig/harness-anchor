@@ -40,6 +40,11 @@ remaining() { # <process id>...
     echo "$left"
 }
 expect_eq "hook: what it prints comes out"         "$(hook 'echo "got $HOOK_STDIN"' <<< '{"a":1}')" 'got {"a":1}'
+# With an edit comes all that was in the file before. Through a pipe, as from Claude Code: a long <<< is a file.
+long=$(printf '%0200000d' 0)
+expect_eq "hook: a long input arrives in full"     "$(printf '%s' "$long" | hook 'echo "${#HOOK_STDIN} characters"')" "200000 characters"
+odd=' {"a": "C:\\x \"é\" 中文 😀"}	'
+expect_eq "hook: and each character as it was"     "$(printf '%s' "$odd" | hook 'printf "%s" "$HOOK_STDIN"')" "$odd"
 expect_eq "hook: nothing comes out if it fails"    "$(hook 'echo half a sentence; return 3' <<< x; echo "exit $?")" "exit 0"
 expect_eq "hook: an error message stays inside"    "$(hook 'echo oops >&2; echo fine' <<< x; cat "$F/err")" "fine"
 expect_eq "hook: git is told to keep its hands off" "$(hook 'echo "$GIT_OPTIONAL_LOCKS $GIT_NO_LAZY_FETCH"' <<< x)" "0 1"
