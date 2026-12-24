@@ -29,12 +29,12 @@ EOF
 # ---- full pass path ----
 mkproj "$ROOT/ok"
 printf '#!/bin/sh\necho env ok\nexit 0\n' > "$ROOT/ok/init.sh"; chmod +x "$ROOT/ok/init.sh"
-mkdir "$ROOT/ok/sub dir"; echo a > "$ROOT/ok/sub dir/session-handoff.md"
+mkdir "$ROOT/ok/sub dir" "$ROOT/ok/docs"; echo a > "$ROOT/ok/sub dir/session-handoff.md"; echo a > "$ROOT/ok/docs/progress.md"
 ( cd "$ROOT/ok" && git add -A && git commit -qm init )
 echo new > "$ROOT/ok/newfile.c"
 echo new > "$ROOT/ok/模块 b.c"   # git prints such a path escaped
 echo touch >> "$ROOT/ok/progress.md"
-echo touch >> "$ROOT/ok/sub dir/session-handoff.md"
+echo touch >> "$ROOT/ok/sub dir/session-handoff.md"; echo touch >> "$ROOT/ok/docs/progress.md"
 
 out=$(bash "$PC" --target "$ROOT/ok")
 expect_contains "header"        "## Session-end pre-check" "$out"
@@ -47,6 +47,7 @@ expect_contains "tree source col"  "source/other:" "$out"
 expect_contains "tree source entry" "newfile.c" "$out"
 expect_contains "a file with the name of a state file, in another folder, is none" "sub dir/session-handoff.md" \
   "$(printf '%s\n' "$out" | sed -n '/^source/,/^$/p')"
+expect_contains "nor without a space in its path" "docs/progress.md" "$(printf '%s\n' "$out" | sed -n '/^source/,/^$/p')"
 expect_contains "a path outside ASCII, in the tree" "?? \"模块 b.c\"" "$out"
 if command -v node >/dev/null 2>&1; then
   expect_contains "archival relay" "nothing to archive" "$out"

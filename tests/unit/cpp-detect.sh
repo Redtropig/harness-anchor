@@ -73,6 +73,7 @@ done
 J="$T/js"; mkdir -p "$J/node_modules/nan" "$J/ios"; git init -q "$J"; echo node_modules/ > "$J/.gitignore"; echo 'test:' > "$J/Makefile"
 echo '//' | tee "$J/node_modules/nan/nan.h" "$J/node_modules/nan/nan.c" > "$J/ios/App-Bridging-Header.h"
 is "what git ignores does not count, nor does a header alone" "$J" '"is_cpp_project":false'
+mkdir "$J/.deps"; echo x > "$J/.deps/a.c"; echo .deps/ >> "$J/.gitignore"; is "whatever the folder is called" "$J" '"is_cpp_project":false'
 mkdir -p "$J/testdata" "$J/third_party/zlib"; echo x | tee "$J/testdata/a.c" > "$J/third_party/zlib/zlib.c"
 is "nor do test data and what others have written" "$J" '"is_cpp_project":false'
 echo x > "$J/calc.hpp"; is "a header of C++ does" "$J" '"is_cpp_project":true'

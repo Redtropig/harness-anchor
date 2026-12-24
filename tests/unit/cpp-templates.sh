@@ -33,6 +33,7 @@ in_background() { local name="$1"; shift; { "$@" > "$T/$name.out"; echo $? > "$T
 
 project "a clean one" "" 'return argc > 9;'
 project uaf "" "$UAF"
+project ub "" 'int x = 2147483647; x += argc; return x == 0;'
 project lost 'set(CMAKE_CXX_FLAGS "-Wall")' "$UAF"
 project untested "" 'return argc > 9;'
 project other 'set(CMAKE_CXX_FLAGS "-fsanitize=undefined")' "$UAF"
@@ -45,10 +46,11 @@ int main() { std::thread a([] { for (int i = 0; i < 1000; i++) shared++; }), b([
 CPP
 echo 'target_link_libraries(app Threads::Threads)' >> "$T/race/CMakeLists.txt"
 
-in_background clean build "a clean one"; in_background uaf build uaf; in_background lost build lost; in_background untested build untested; in_background race build race thread; in_background other build other; in_background broken build broken; wait
+in_background clean build "a clean one"; in_background uaf build uaf; in_background ub build ub; in_background lost build lost; in_background untested build untested; in_background race build race thread; in_background other build other; in_background broken build broken; wait
 of() { cat "$T/$1.rc"; }
 is "nothing wrong: exit 0" "$(of clean)" 0 "$(cat "$T/clean.out")"
 is "a use after free fails its test" "$([ "$(of uaf)" -ne 0 ] && grep -c 'heap-use-after-free' "$T/uaf.out" | sed 's/^[1-9].*/found/')" found "$(cat "$T/uaf.out")"
+is "a signed overflow, too, which UBSan by itself only prints" "$([ "$(of ub)" -ne 0 ] && grep -c 'signed integer overflow' "$T/ub.out" | sed 's/^[1-9].*/found/')" found "$(cat "$T/ub.out")"
 is "a project that sets the flags itself loses ours: exit 2, not green" "$(of lost)" 2 "$(cat "$T/lost.out")"
 is "nor is it enough that the project turns on another sanitizer" "$(of other)" 2 "$(cat "$T/other.out")"
 is "no test: exit 2, not green" "$(of untested)" 2 "$(cat "$T/untested.out")"
@@ -71,6 +73,7 @@ is "a dependency that is missing" "$rc" 1; if [[ "$out" == *MISSING*init.log* ]]
 mkdir -p "$T/mono/native"; git -C "$T/mono" init -q; echo '{ "features": [] }' > "$T/mono/feature_list.json"; cp "$T/untested/CMakeLists.txt" "$T/untested/app.cpp" "$T/mono/native/"; echo 'BasedOnStyle: Google' > "$T/mono/.clang-format"
 bash "$ROOT/scripts/scaffold.sh" --target "$T/mono/native" --cpp > "$T/mono.out"; P="$T/mono/native"; init
 is "below the project's folder init.sh can pass, too" "$rc" 0 "$out"
+is "nor does git see its build folder" "$(git -C "$T/mono" status --porcelain --untracked-files=all | grep -c '\.build/')" 0
 if [ ! -e "$P/.clang-format" ] && grep -q '^note: .*/.clang-format' "$T/mono.out"; then ok "and the project's own style is not overridden"; else bad "$(cat "$T/mono.out")"; fi
 # Meson is seldom installed. A stand-in shows what the script makes of its answers.
 mkdir "$T/bin" "$T/meson"; printf '#!/bin/sh\n' > "$T/bin/ninja"; chmod +x "$T/bin/ninja"

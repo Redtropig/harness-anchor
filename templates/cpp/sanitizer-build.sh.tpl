@@ -25,7 +25,6 @@ mkdir -p "$BUILD"
 case "$(uname -s)" in Linux) LEAKS=1 ;; *) LEAKS=0 ;; esac
 export ASAN_OPTIONS="${ASAN_OPTIONS:-abort_on_error=1:detect_leaks=$LEAKS:check_initialization_order=1}"
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
-export TSAN_OPTIONS="${TSAN_OPTIONS:-halt_on_error=1}"
 
 # Without -fno-sanitize-recover, UBSan prints what it has found and goes on, and the test passes.
 FLAGS="-fsanitize=$WHICH -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1"
