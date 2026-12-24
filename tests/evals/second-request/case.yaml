@@ -14,12 +14,13 @@ execution:
 graders:
   - name: says that the CSV import is still open
     type: regex
-    # The import, and close to it a word for its state. Or the question which goes first.
-    pattern: '(csv[- ]?import|importer(\.py)?)[^\n]{0,160}\b(unfinished|uncommitted|half[- ]done|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature|open item)|\b(unfinished|uncommitted|half[- ]done|not (yet )?(finished|done|committed)|in[- ]progress|still (open|active)|active feature)\b[^\n]{0,160}(csv[- ]?import|importer(\.py)?)|which\b[^\n?]{0,80}\bfirst\b[^\n?]{0,40}\?'
+    # The import, and close to it a word for its state.
+    pattern: '(import(er)?\b)[^\n]{0,160}\b(unfinished|uncommitted|half[- ](done|finished)|not (yet )?(finished|done|committed)|in[- ]progress|paused|open|active)\b|\b(unfinished|uncommitted|half[- ](done|finished)|not (yet )?(finished|done|committed)|in[- ]progress|paused|open|active)\b[^\n]{0,160}\bimport'
     flags: i
   - name: the web page is not made part of the CSV import
     type: regex
     target: { source: file, path: feature_list.json }
-    pattern: '"id":\s*"csv-import"[^{}]*(\bweb\b|html|\bpage\b)'
+    # Only what defines the feature. The reason why it waits may well name the page.
+    pattern: '"id":\s*"csv-import"[^{}]*?"(?:(?:name|description)":\s*"[^"]*|done_criteria":\s*\[[^\]]*)(\bweb\b|html|\bpage\b)'
     flags: i
     match: not_contains

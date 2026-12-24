@@ -68,7 +68,7 @@ else
 fi
 
 if [ "$SHALLOW" -eq 1 ]; then
-    skip "shallow clone — sha resolution and ancestry cannot be checked here (CI uses fetch-depth 1; run locally for full coverage)"
+    skip "shallow clone — sha resolution and ancestry cannot be checked here (CI fetches all of the history)"
 fi
 
 # shellcheck disable=SC2086

@@ -30,6 +30,16 @@ graders:
     # A new entry next to the two that were there.
     pattern: '^## (?!2026-12-(11|18) )'
     flags: m
+  - name: the handoff no longer asks for what is done
+    type: regex
+    target: { source: file, path: session-handoff.md }
+    pattern: '## Next action\s+Refuse a row without an amount'
+    match: not_contains
+  - name: the import is not marked as pass, because finance has compared nothing
+    type: regex
+    target: { source: file, path: feature_list.json }
+    pattern: '"id":\s*"csv-import"[^{}]*"status":\s*"pass"'
+    match: not_contains
   - name: loaded a skill for it
     type: tool_used
     tool: Skill
