@@ -1,6 +1,5 @@
 ---
 description: Set this project up with AGENTS.md, feature_list.json, golden-rules.md, init.sh, progress.md and session-handoff.md. Asks before it changes a file you have.
-allowed-tools: Read, Write, Edit, Bash, AskUserQuestion, Glob
 disable-model-invocation: true
 ---
 
@@ -11,7 +10,7 @@ Give this project its state files. `scripts/scaffold.sh` writes them and never r
 1. If this is not a git repository, ask whether to run `git init` first. Without git the files still work, but nothing can tell how old the handoff or a piece of evidence is.
 
 2. ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh"
    ```
 
    | Line in the report | What to do |
@@ -26,7 +25,7 @@ Give this project its state files. `scripts/scaffold.sh` writes them and never r
 3. For each conflict ask: overwrite, skip, or show the difference first?
 
    ```bash
-   diff "<file>" <(bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --render "<file>")
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --render "<file>" | diff "<file>" -
    ```
 
    Write the approved ones in one call, with `--overwrite <file>,<file>` added to the command in step 2.
@@ -37,4 +36,4 @@ Give this project its state files. `scripts/scaffold.sh` writes them and never r
 
 4. Print the "Next:" part of the report. Leave committing to the user, who will want to see the files first.
 
-5. For a C/C++ project without `.clang-format` or `.clang-tidy`, end with a recommendation to run `/harness-anchor:cpp-init`, and say what it adds. `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target "$(pwd)"` prints `is_cpp_project`, `has_clang_format` and `has_clang_tidy`. The last two are about the config files, not about the tools.
+5. For a C/C++ project without `.clang-format` or `.clang-tidy`, end with a recommendation to run `/harness-anchor:cpp-init`, and say what it adds. `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh"` prints `is_cpp_project`, `has_clang_format` and `has_clang_tidy`. The last two are about the config files, not about the tools.

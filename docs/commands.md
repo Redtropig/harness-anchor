@@ -23,7 +23,9 @@ prefix matters most for `/status` and `/verify`: on their own, those run Claude 
 | [`/session-end`](#session-end) | Leave the project for the next session | You and the agent | The state files |
 
 "The agent" means that Claude can start the command with its Skill tool when it fits. Claude Code asks
-you first, unless you have allowed it. No hook starts a command.
+you first, unless you have allowed it. No hook starts a command. Nor does a command change what you are
+asked about: each program and each edit it needs goes by your own permissions. Only the script behind
+`/status`, which reads and prints, runs without a question.
 
 Three things hold for all of them:
 

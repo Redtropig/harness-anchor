@@ -60,12 +60,6 @@ jobs:
       - name: Manifest negative fixtures
         run: bash scripts/validate-manifests.sh --fixtures tests/manifest-fixtures
 
-      # Windows arm runs the curated core subset first release (spec §9); expand once
-      # proven stable — a flaky gate is worse than none.
-      - name: Command frontmatter negative fixtures
-        if: runner.os != 'Windows'
-        run: bash scripts/check-allowed-tools.sh --fixtures tests/command-fixtures
-
       # Several at a time: one by one they took 8 minutes on Windows. The runner finds
       # the tests by their folder, so a new one cannot be forgotten here.
       - name: Unit tests and hook contracts

@@ -1,6 +1,6 @@
 ---
 description: Show where the project stands, with the active feature, counts, git status and handoff. Read-only.
-allowed-tools: Bash, Read
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-report.sh")
 ---
 
 # /harness-anchor:status
@@ -8,7 +8,7 @@ allowed-tools: Bash, Read
 Show where the project stands. This changes nothing.
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-report.sh" --target "$(pwd)"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/status-report.sh"
 ```
 
 Print the output as it is. Below it, add at most one line, if one of these applies:

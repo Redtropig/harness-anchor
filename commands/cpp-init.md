@@ -1,6 +1,5 @@
 ---
 description: Add the C/C++ files to a project that is set up. Writes .clang-format, .clang-tidy, a lint script, a sanitizer build, and an init.sh for CMake or Meson.
-allowed-tools: Read, Write, Edit, Bash, AskUserQuestion
 disable-model-invocation: true
 ---
 
@@ -19,7 +18,7 @@ Add the C/C++ files to a project that has been set up with `/harness-anchor:anch
 2. Write the files:
 
    ```bash
-   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --target "$(pwd)" --cpp
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" --cpp
    ```
 
    The report reads like that of `/harness-anchor:anchor`, and conflicts are settled in the same way, with `--cpp` in each call. An existing `init.sh` or `.clang-tidy` holds somebody's decisions, so ask. Exit 4 means that the project has no state files yet, exit 3 that it is no C/C++ project; pass that on and stop.

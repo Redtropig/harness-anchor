@@ -44,7 +44,7 @@ project, such as a submodule: the hooks stay with the project the session was st
 
 - `cpp-detection/`: a small project for each build system, and one that is not C/C++.
 - `e2e-cpp-fixture/`: a CMake project with state files. `bootstrap.sh` makes a repository of it.
-- `manifest-fixtures/`, `command-fixtures/`: broken files that the validators have to reject.
+- `manifest-fixtures/`: broken files that `scripts/validate-manifests.sh` has to reject.
 
 ## CI
 

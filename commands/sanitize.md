@@ -1,13 +1,12 @@
 ---
 description: Build a C/C++ project with sanitizers (ASan and UBSan, or TSan) and run its tests. For crashes, leaks, undefined behaviour and data races.
-allowed-tools: Read, Write, Bash, AskUserQuestion
 ---
 
 # /harness-anchor:sanitize
 
 Build with sanitizers, run the tests, and report what they found, with the log. The `cpp-sanitizers` skill says what each sanitizer finds, where it does not exist, and how to read a report.
 
-1. `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh" --target "$(pwd)"` tells whether this is a C/C++ project, what builds it, and in which `folder`. Work in that one. If it is no C/C++ project, say so and stop.
+1. `bash "${CLAUDE_PLUGIN_ROOT}/scripts/cpp-detect.sh"` tells whether this is a C/C++ project, what builds it, and in which `folder`. Work in that one. If it is no C/C++ project, say so and stop.
 
 2. Choose: ASan and UBSan together, unless the symptom points to threads. Then TSan, in a build directory of its own.
 

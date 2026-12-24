@@ -1,6 +1,5 @@
 ---
 description: Check whether recent changes still fit the project. Finds broken golden rules, helpers written twice, dead code and outdated documents. Reports only. Not git gc.
-allowed-tools: Task, Read, Bash
 ---
 
 # /harness-anchor:gc
