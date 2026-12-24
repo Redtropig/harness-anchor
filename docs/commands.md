@@ -1,7 +1,7 @@
 # Command manual
 
-<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
-> **Aligned with commit** [`e0058e4`](https://github.com/Redtropig/harness-anchor/commit/e0058e4ee7dbd0b36de647f1dd9b7298051e2646) (harness-anchor v0.20.0, 2026-12-23).
+<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
+> **Aligned with commit** [`9f8b100`](https://github.com/Redtropig/harness-anchor/commit/9f8b100af9771e3e4ead6120a167a1b89c84b49c) (harness-anchor v0.21.0, 2026-12-23).
 > Each command was read against its file under `commands/` and the script behind it. Which
 > commands the agent can run, and that the others work when typed, is tested in real sessions
 > (`tests/platform/cases/commands.test.mjs`). How the agent words its questions is up to the model.

@@ -4,6 +4,8 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
 Repairs from a review of the whole project. The two that matter most: a command of this plugin
 no longer lets the agent run other commands without asking you, and the agent is told that a
 check has to fail if the criterion does not hold.
@@ -1453,7 +1455,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/Redtropig/harness-anchor/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Redtropig/harness-anchor/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Redtropig/harness-anchor/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/Redtropig/harness-anchor/compare/v0.18.1...v0.18.2

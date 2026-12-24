@@ -84,7 +84,7 @@ A session then opens with this in the agent's context, followed by the
 
 ```text
 <harness-anchor-state>
-Plugin:          harness-anchor v0.20.0
+Plugin:          harness-anchor v0.21.0
 Active feature:  feat-3: PDF export pipeline
 Next action:     Wire the renderer into the CLI, then run `scripts/lint.sh`. (session-handoff.md, 1 commit behind)
 Golden rules:    3, in golden-rules.md

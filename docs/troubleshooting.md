@@ -1,7 +1,7 @@
 # Troubleshooting
 
-<!-- doc-align: e0058e4ee7dbd0b36de647f1dd9b7298051e2646 · 2026-12-23 · harness-anchor v0.20.0 -->
-> **Aligned with commit** [`e0058e4`](https://github.com/Redtropig/harness-anchor/commit/e0058e4ee7dbd0b36de647f1dd9b7298051e2646) (harness-anchor v0.20.0, 2026-12-23).
+<!-- doc-align: 9f8b100af9771e3e4ead6120a167a1b89c84b49c · 2026-12-23 · harness-anchor v0.21.0 -->
+> **Aligned with commit** [`9f8b100`](https://github.com/Redtropig/harness-anchor/commit/9f8b100af9771e3e4ead6120a167a1b89c84b49c) (harness-anchor v0.21.0, 2026-12-23).
 > What the hooks do was checked against the code and in real sessions (`tests/platform/`). The Windows
 > entries were checked on CI and not on a desktop.
 
