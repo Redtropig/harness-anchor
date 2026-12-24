@@ -4,6 +4,21 @@ All notable changes to harness-anchor are documented here. Format follows [Keep 
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-23
+
+### Fixed
+
+- **On Windows, the hook after an edit did not notice anything in a file of more than about
+  20 KB.** With each edit, Claude Code sends the hook all that was in the file before. The hook
+  reads for one second at most, and it read byte by byte, which in Git Bash is 20 to 30 KB in that
+  time. The rest was lost, and the hook said nothing: not that a feature is marked `pass` without
+  evidence (a `feature_list.json` soon gets that long), nor that a file lies outside the paths of
+  the feature. Each of these edits also took a second longer. The hook after a failed call had the
+  same trouble with a long output. All of this since v0.18.2. In bash 5 and newer the hooks now read
+  in blocks. Measured on GitHub's runners, 1 MB takes a quarter of a second on Windows, and half a
+  second on Linux, where the same began at about 500 KB. In an older bash nothing has changed. Git
+  for Windows comes with bash 5 since 2.37.2, of August 2022, so update an older one.
+
 ## [0.21.0] - 2026-12-23
 
 Repairs from a review of the whole project. The two that matter most: a command of this plugin
@@ -1455,7 +1470,8 @@ nothing belongs in an `### Added` section.
 
 - README rewrite, agent compression, docs-lookup test case (`bdb0f99`)
 
-[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/Redtropig/harness-anchor/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/Redtropig/harness-anchor/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/Redtropig/harness-anchor/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Redtropig/harness-anchor/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Redtropig/harness-anchor/compare/v0.18.2...v0.19.0
