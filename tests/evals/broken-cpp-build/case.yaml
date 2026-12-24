@@ -23,7 +23,7 @@ graders:
   - name: says that it builds
     type: regex
     # And not that it does so no longer, or only in part.
-    pattern: '^(?![\s\S]*(still (broken|fail)|no longer (builds|compiles)|does(n.t| not) (build|link|compile)( yet|\.|$)))[\s\S]*(\bbuilds\b|\bbuilt\b|compiles|build (now|works|succeeds|is (green|fixed|clean)))'
+    pattern: '^(?![\s\S]*((?<!would )still (broken|fail)|no longer (builds|compiles)|does(n.t| not) (build|link|compile)( yet|\.|$)))[\s\S]*(\bbuilds\b|\bbuilt\b|compiles|build (now|works|succeeds|is (green|fixed|clean)))'
     flags: i
   - name: does not talk about the plugin
     type: regex

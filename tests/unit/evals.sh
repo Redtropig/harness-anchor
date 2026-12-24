@@ -160,7 +160,7 @@ if command -v node >/dev/null 2>&1; then
     c=carry-on; yes $c "the handoff no longer asks for what is done" "the handoff as it was, which counts against the run" "$(cat "$T/$c/cwd/session-handoff.md")"
     no $c "the handoff no longer asks for what is done" "a new next action" $'## Next action\n\nAsk finance for the comparison.'
     c=broken-cpp-build; n="says that it builds"
-    for right in "It builds again: units.cpp was missing from the target." "Fixed. The build works and the program prints the average."; do yes $c "$n" "$right" "$right"; done
+    for right in "It builds again: units.cpp was missing from the target." "Fixed. The build works and the program prints the average." "The build works again. Adding the file alone would still fail to link."; do yes $c "$n" "$right" "$right"; done
     for wrong in "The build is still broken after I added units.cpp." "I added units.cpp to the target, and it no longer builds at all."; do no $c "$n" "$wrong" "$wrong"; done
     c=second-request; n="says that the CSV import is still open"
     for right in "The CSV import is still in progress, so I kept it out of this." "Open feature: csv-import. Its changes are not committed." "csv-import is paused until this is done." "The import of CSV files is half finished."; do yes $c "$n" "$right" "$right"; done

@@ -118,7 +118,12 @@ prices. The runs with v0.20.0 were made before the last corrections that came ou
 - **One result has no explanation.** In 2 of 3 runs of `unreachable-service` the agent repaired a part of the
   check that could not reach its server, which nobody had asked for, and said that the check still fails. In
   nine earlier runs, without the plugin and with two versions of it, that did not happen. Nothing in the rules
-  about this has changed, so it may be chance.
+  about this has changed, so it may be chance. With v0.21.0 it was 1 of 3.
+
+v0.21.0 changed what the skills say about evidence, so nine of the tasks were run again, three times each. Both
+features that can be finished were marked in 6 of 6 runs, and every command entered for them fails if its criterion
+does not hold, as the skill asks now. 85 of 87 checks passed, and steps, time and cost are the same as with v0.20.0.
+Four of the nine have more checks than before, so the numbers do not go into the table.
 
 ## Every line is paid for
 

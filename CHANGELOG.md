@@ -8,6 +8,12 @@ Repairs from a review of the whole project. The two that matter most: a command 
 no longer lets the agent run other commands without asking you, and the agent is told that a
 check has to fail if the criterion does not hold.
 
+Nine of the 18 evals, those that the changed texts can touch, were run three times each with
+Claude Haiku 5.5. A finished feature was marked as such, with evidence, in 6 of 6 runs (v0.20.0:
+4 of 6), and every command entered for it fails if its criterion does not hold. Of the checks of
+the result 85 of 87 passed (v0.20.0: 76 of 81, before four of the tasks got more checks). Steps,
+time and cost are the same. The other nine were not run.
+
 **Updating.** Three things to know:
 
 - Claude Code asks you more often than before during `/harness-anchor:verify`,
