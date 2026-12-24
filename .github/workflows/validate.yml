@@ -62,16 +62,9 @@ jobs:
 
       # Several at a time: one by one they took 8 minutes on Windows. The runner finds
       # the tests by their folder, so a new one cannot be forgotten here.
-      - name: Unit tests and hook contracts
+      - name: Unit tests, hook contracts, checks for other systems
         shell: bash
         run: bash tests/run.sh --verbose
-
-      - name: POSIX compatibility
-        if: runner.os != 'Windows'
-        run: bash tests/posix-compat.sh
-
-      - name: Windows compatibility (static invariants, all platforms)
-        run: bash tests/windows-compat.sh
 
       - name: Context budget measurement
         if: runner.os != 'Windows'

@@ -139,7 +139,7 @@ Before any commit that touches skills/hooks:
 
 ```bash
 bash scripts/validate-anchor.sh
-bash tests/run.sh                # unit tests and hook contracts, about a minute
+bash tests/run.sh                # unit tests, hook contracts, other systems: about a minute
 bash tests/platform/run.sh       # real sessions with a scripted model: needs Claude Code, but no login
 # Before a release: the evals, which need an account and cost money. See tests/evals/README.md
 ```

@@ -35,11 +35,11 @@ None of these need a Claude session:
 ```bash
 bash scripts/validate-anchor.sh
 bash scripts/validate-manifests.sh
-bash tests/windows-compat.sh
 bash tests/run.sh
 ```
 
-The last one runs the unit tests and the hook contracts, several at a time. If your
+The last one runs the unit tests, the hook contracts and the checks for other systems
+(`tests/*-compat.sh`), several at a time. If your
 test measures how long something takes, give it a line `# Runs alone: <why>`, or it
 will fail on a busy machine with nothing wrong in the code. If a case needs something
 that is not there, print `  SKIP <which case, and why>`: the runner counts these.
